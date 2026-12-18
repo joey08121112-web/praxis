@@ -1,0 +1,217 @@
+{
+  "version": "Hub-1",
+  "manifest": "193e2cf6a972c209bed6a69a431d7f340ef32ba355b9ddec163f6bb2c0045950",
+  "utc": "2026-12-15T12:09:47.003Z",
+  "node": "v24.15.0",
+  "mode": "local-simulation",
+  "passed": 25,
+  "tests": [
+    {
+      "suite": "test",
+      "pass": true,
+      "ms": 7426,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "check",
+      "pass": true,
+      "ms": 765,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "client-test",
+      "pass": true,
+      "ms": 1796,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "sweep-test",
+      "pass": true,
+      "ms": 265,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "expert-test",
+      "pass": true,
+      "ms": 263,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "domain-test",
+      "pass": true,
+      "ms": 283,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "interview-test",
+      "pass": true,
+      "ms": 248,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc-test",
+      "pass": true,
+      "ms": 1872,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "ui-test",
+      "pass": true,
+      "ms": 4899,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-check",
+      "pass": true,
+      "ms": 3888,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-browser-test",
+      "pass": true,
+      "ms": 6643,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc3-test",
+      "pass": true,
+      "ms": 525,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc4-test",
+      "pass": true,
+      "ms": 490,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc5-test",
+      "pass": true,
+      "ms": 498,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc6-test",
+      "pass": true,
+      "ms": 262,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "q1-test",
+      "pass": true,
+      "ms": 497,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "provision-test.cjs",
+      "pass": true,
+      "ms": 279,
+      "exit": 0,
+      "summary": [
+        "PASS mock SDK initialization, intent, config query, fail-closed missing artifacts, wrong chain, code, hash and roles"
+      ]
+    },
+    {
+      "suite": "ops/test.cjs",
+      "pass": true,
+      "ms": 274,
+      "exit": 0,
+      "summary": [
+        "PASS 6 contract messages and order state gates",
+        "PASS mock SDK to RPC + REST escrow confirmation",
+        "PASS wrong chain/price/hash/roles, early refund, replay and uncertain receipt",
+        "PASS synthetic Qwen 1/2, conflict blocked, auth fail-stop"
+      ]
+    },
+    {
+      "suite": "live/model-test.cjs",
+      "pass": true,
+      "ms": 744,
+      "exit": 0,
+      "summary": [
+        "PASS mock extraction to version, quote, no plaintext and no fallback on inconsistent cap"
+      ]
+    },
+    {
+      "suite": "live/test.cjs",
+      "pass": true,
+      "ms": 3711,
+      "exit": 0,
+      "summary": [
+        "PASS temporary synthetic wallet isolation and encrypted storage",
+        "PASS refund on rejection/pause, stale approval, buyer-only timeout and double refund guard",
+        "PASS fixture publish, attest, buyer quote, buy A/B, claim, seller execution, verify, accept, refund, reconcile, retire, pause",
+        "PASS denied mismatched role, preclaim, tampered task/report, terminal replay, refund 899/900"
+      ]
+    },
+    {
+      "suite": "live/deployment-test.cjs",
+      "pass": true,
+      "ms": 272,
+      "exit": 0,
+      "summary": [
+        "PASS synthetic store/instantiate receipt, gzip checksum, wrong creator, address, code ID, admin, reviewer"
+      ]
+    },
+    {
+      "suite": "live/browser-test.cjs",
+      "pass": true,
+      "ms": 3015,
+      "exit": 0,
+      "summary": [
+        "PASS Chromium renders 23 actions, authenticated check; denied unauthenticated, cross-origin and extraneous arguments"
+      ]
+    },
+    {
+      "suite": "hub-test.js",
+      "pass": true,
+      "ms": 10286,
+      "exit": 0,
+      "summary": [
+        "PASS 12/12 OpenAPI operations / 160 HTTP checks including access, replay, invalid bodies, expiry",
+        "PASS two sellers, two buyers, concurrent holds, restart after save, recovery, payouts and withdrawals"
+      ]
+    },
+    {
+      "suite": "hub-browser-test.js",
+      "pass": true,
+      "ms": 5500,
+      "exit": 0,
+      "summary": [
+        "PASS Chromium author x2, review, ranking, quote, buy, re-pair, replay, payout and sales"
+      ]
+    },
+    {
+      "suite": "hub-tls-test.js",
+      "pass": true,
+      "ms": 1182,
+      "exit": 0,
+      "summary": [
+        "PASS HTTPS with verified temporary cert, 5 independent connections, wrong origin denied"
+      ]
+    }
+  ],
+  "external": {
+    "qwen": "not_run",
+    "rust": "not_run",
+    "testnet": "not_run",
+    "independentReview": "pending",
+    "physicalDevices": "not_run"
+  }
+}

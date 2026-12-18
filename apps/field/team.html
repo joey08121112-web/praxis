@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Praxis · 报名超时双单测试</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1190px;background:#f2f4ef;color:#143634;font:15px/1.65 system-ui,"Microsoft YaHei";padding:20px 4% 48px}
+header,.line,nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #cbd7cf;padding-bottom:16px}strong{font:700 30px Georgia}small,footer{color:#526962;font-size:13px}.tag{background:#e1ebe3;padding:5px 12px;border-radius:20px;font-size:13px}h1{font-size:clamp(24px,3.2vw,36px);margin:22px 0 4px;letter-spacing:-.5px}p{margin:6px 0 14px}article,section{background:white;padding:22px;border-radius:16px;border:1px solid #dbe3dc;margin-bottom:16px;min-width:0}section{background:#0f3737;color:#ecfff7;border:0}section small{color:#a6d4c8}section .tag{background:#25514f;color:#e5fff1}section b{color:#98f3ca;font:600 27px monospace;display:block}h2{margin:0 0 10px;font-size:18px}main{display:grid;grid-template-columns:1fr 1.42fr;gap:16px}main>div{min-width:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.stats div+div{border-left:1px solid #42716c;padding-left:14px}
+button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #b4ccc3;padding:8px 12px;max-width:100%;border-radius:9px}button,select,summary{font-weight:600;cursor:pointer}button:hover{outline:2px solid #53b098}button.primary{background:#12685a;color:white;border:0;padding:12px 20px}button:disabled{opacity:.45;cursor:default}
+ol{margin:12px 0;padding:0;list-style:none}li{display:flex;align-items:center;gap:12px;padding:7px 0;color:#617673}li b{display:inline-grid;place-items:center;font:600 13px monospace;background:#edf1ec;border-radius:20px;width:28px;height:28px}li.active{color:#00564f;font-weight:700}li.active b{background:#125d54;color:white}li.done b{background:#caf3df;color:#0b5d50}aside{padding:14px;border-radius:10px;background:#eff6f1;margin:10px 0;overflow-wrap:anywhere}#error:not(:empty){background:#ffe5d5;color:#853820;padding:12px;margin-bottom:10px}#log{max-height:260px;overflow:auto}#log p{border-top:1px solid #dae4dd;padding:8px 0;font-size:14px}#report{overflow-wrap:anywhere}.track{background:#e0ebe6;height:10px;border-radius:9px;overflow:hidden;margin:6px 0 10px}.track i{display:block;height:100%;background:#189977}details{margin:12px 0}summary{color:#0d6856}textarea{display:block;width:100%;margin:8px 0}nav{justify-content:flex-start}#pin{overflow-wrap:anywhere}footer{margin-top:10px}label{display:block;margin:10px 0}
+@media(max-width:780px){main{display:block}article,section{padding:16px}section b{font-size:21px}header small{display:none}}
+</style>
+<header><strong>◈ Praxis</strong><small>TEAM TEST　 /　 RC2</small><span class="tag" id="mode">本地联调 · 无真实资金</span></header>
+<h1>报名已提交，没收到回复，还要再点一次吗？</h1>
+<p id="intro">一单交付并核验，另一单故意不交付。观察相同的超时如何触发不同决策。</p>
+<div id="error" role="alert"></div>
+<main><div>
+<article><div class="line"><h2>林澈　<span class="tag">虚构专家</span></h2><small>报名系统工程师</small></div>
+<p>“有次报名已写入，回执却丢了。第二次提交让一个人占了两个名额。”</p>
+<label>服务端能否对同一编号和内容可靠去重？<br><select id="choice"><option value="no">不能保证</option><option value="yes">可以保证</option><option value="unknown">尚未确认</option></select></label>
+<small>买家允许最多补试两次。可以先写下自己的判断，再观察专家会怎么做。</small>
+<textarea id="before" rows="2" maxlength="350" placeholder="我原本会怎么处理？请勿填写客户信息"></textarea></article>
+<article><h2>双单进度</h2><ol id="steps"></ol><small id="pin"></small></article></div>
+<div><section><div class="line"><h2>模拟账本</h2><span class="tag">单位 · MEC</span></div>
+<div class="stats"><div><small>托管中</small><b id="held">0.00</b></div><div><small>作者实收</small><b id="paid">0.00</b></div><div><small>买家退回</small><b id="returned">0.00</b></div></div><small id="orders">A　待处理　　 B　待处理</small></section>
+<article><h2 id="heading">正在准备测试</h2><p id="help"></p><nav><button class="primary" id="next" disabled>准备中</button><button id="auto" disabled>自动跑完本轮</button></nav>
+<div id="report"></div><div id="log" aria-live="polite"></div></article>
+<article id="feedback" hidden><h2>测试反馈</h2><label>你会再用它判断下一题吗？ <select id="again"><option>还没决定</option><option>愿意</option><option>不愿意</option></select></label>
+<textarea rows="2" id="change" maxlength="500" placeholder="你具体改了哪一步？哪一步不清楚？"></textarea>
+<nav><button id="download">导出反馈与结果</button><button id="receipt">导出签名回执</button></nav><small>不自动上传。反馈文件含两处填写的内容和本次用时，请检查后自行分享。</small></article></div></main>
+<footer id="footer">模拟许可仅限虚构案例。演练使用独立内存库，时间只在最后一步快进。中途请勿刷新，重新测试请关闭命令窗口后重新启动。</footer>
+<script src="source.js"></script><script src="extract.js"></script><script src="handoff.js"></script><script src="audit.js"></script><script src="verify.js"></script><script src="journey.js"></script><script src="team-ui.js"></script></html>

@@ -1,0 +1,129 @@
+{
+  "version": "RC6Q1",
+  "mode": "local-simulation",
+  "node": "v24.15.0",
+  "platform": "win32",
+  "utc": "2026-12-15T10:35:11.966Z",
+  "tests": [
+    {
+      "suite": "test",
+      "pass": true,
+      "ms": 6382,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "check",
+      "pass": true,
+      "ms": 751,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "client-test",
+      "pass": true,
+      "ms": 1637,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "sweep-test",
+      "pass": true,
+      "ms": 262,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "expert-test",
+      "pass": true,
+      "ms": 226,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "domain-test",
+      "pass": true,
+      "ms": 244,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "interview-test",
+      "pass": true,
+      "ms": 263,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc-test",
+      "pass": true,
+      "ms": 1548,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "ui-test",
+      "pass": true,
+      "ms": 4120,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-check",
+      "pass": true,
+      "ms": 4298,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-browser-test",
+      "pass": true,
+      "ms": 7161,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc3-test",
+      "pass": true,
+      "ms": 484,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc4-test",
+      "pass": true,
+      "ms": 460,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc5-test",
+      "pass": true,
+      "ms": 541,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc6-test",
+      "pass": true,
+      "ms": 285,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "q1-test",
+      "pass": true,
+      "ms": 440,
+      "exit": 0,
+      "error": null
+    }
+  ],
+  "external": {
+    "qwen": "not_run",
+    "rust": "not_run",
+    "testnet": "not_run",
+    "independentReview": "pending"
+  },
+  "build": "33ef1696708652f314328ad506b58fbc0c39bf9cb00ede7ca5713899dffafc8a",
+  "passed": 16
+}

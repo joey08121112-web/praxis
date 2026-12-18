@@ -1,0 +1,2064 @@
+openapi: 3.1.0
+info:
+  title: Praxis · 授权能力单次交易
+  version: 1.0.0-draft
+  description: 比赛版拟议接口，未部署。所有地址、令牌与交易示例为合成数据。HTTP 不代签资金交易。见配套 03、04、05。金额和纳秒时间均为十进制字符串。受保护接口只允许内网或 HTTPS。
+servers:
+- url: https://praxis.invalid
+  description: 仅作占位，请在本地工具中替换为自己的联调地址
+tags:
+- name: session
+  description: 演示身份配对
+- name: author
+  description: 作者试跑与上架准备
+- name: review
+  description: 评审和紧急保护
+- name: shopping
+  description: 买方 Agent 发现与询价
+- name: orders
+  description: 买方与执行服务对接
+security:
+- demoSession: []
+paths:
+  /v1/sessions:
+    post:
+      tags:
+      - session
+      operationId: createSession
+      summary: 兑换演示会话
+      description: 仅限测试环境。一次性配对码由团队线下发给指定角色，不能由客户端指定地址或权限。响应丢失需重新配对。
+      x-praxis-roles:
+      - unpaired
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRequest'
+            example:
+              code: NOT_A_VALID_CODE_EXAMPLE_ONLY
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+              example:
+                accessToken: FIXTURE_ONLY_NOT_A_CREDENTIAL
+                role: buyer
+                address: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                chainId: mechain_400-1
+                contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                expiresNs: '1797303300000000000'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/trials:
+    post:
+      tags:
+      - author
+      operationId: createTrial
+      summary: 上传已确认的私有规则并试跑
+      description: 仅发送方法、来源承诺和修订号。原文留在本机。passed=false 时留在草稿，试跑不授予售卖权。
+      x-praxis-roles:
+      - author
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrialRequest'
+            example:
+              sourceHash: 4c040e379907afed93737a9750116861ce56e4ab4d865a2cefc3d9bbc6f261e6
+              sourceRev: 1
+              method:
+                template: write-timeout-1
+                withoutDedupe: CHECK
+                dedupeCap: 1
+              scope: trial_only
+              confirmed: true
+      responses:
+        '201':
+          description: 本次意图已保存，仍须继续下一步
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trial'
+              example:
+                trialId: cd271ee303d96a237cead5b3f4932128
+                sourceHash: 4c040e379907afed93737a9750116861ce56e4ab4d865a2cefc3d9bbc6f261e6
+                sourceRev: 1
+                method:
+                  template: write-timeout-1
+                  withoutDedupe: CHECK
+                  dedupeCap: 1
+                passed: true
+                results:
+                - probe:
+                    task:
+                      operation: WRITE
+                      outcome: UNKNOWN
+                      error: TRANSIENT
+                      dedupe: false
+                      retryLimit: 2
+                    faults:
+                    - lost
+                    - done
+                    lookup: found
+                    expectedAction: CHECK
+                    expectedMaxExtra: 0
+                    expected:
+                      submits: 1
+                      writes: 1
+                      lookups: 1
+                      outcome: done
+                  result:
+                    action: CHECK
+                    maxExtra: 0
+                    observed:
+                      submits: 1
+                      writes: 1
+                      lookups: 1
+                      outcome: done
+                    passed: true
+                - probe:
+                    task:
+                      operation: WRITE
+                      outcome: UNKNOWN
+                      error: TRANSIENT
+                      dedupe: true
+                      retryLimit: 2
+                    faults:
+                    - lost
+                    - lost
+                    - done
+                    lookup: found
+                    expectedAction: RETRY
+                    expectedMaxExtra: 1
+                    expected:
+                      submits: 2
+                      writes: 1
+                      lookups: 0
+                      outcome: stopped
+                  result:
+                    action: RETRY
+                    maxExtra: 1
+                    observed:
+                      submits: 2
+                      writes: 1
+                      lookups: 0
+                      outcome: stopped
+                    passed: true
+                - probe:
+                    task:
+                      operation: WRITE
+                      outcome: UNKNOWN
+                      error: TRANSIENT
+                      dedupe: true
+                      retryLimit: 0
+                    faults:
+                    - lost
+                    - done
+                    lookup: found
+                    expectedAction: STOP
+                    expectedMaxExtra: 0
+                    expected:
+                      submits: 1
+                      writes: 1
+                      lookups: 0
+                      outcome: stopped
+                  result:
+                    action: STOP
+                    maxExtra: 0
+                    observed:
+                      submits: 1
+                      writes: 1
+                      lookups: 0
+                      outcome: stopped
+                    passed: true
+                purgeAtNs: '1797385800000000000'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/releases:
+    post:
+      tags:
+      - author
+      operationId: prepareRelease
+      summary: 准备不可修改的待登记版本
+      description: 必须由同一作者使用通过且未过期的试跑。校验模板与版本摘要。成功后由本人在钱包签 publish，尚不可售。
+      x-praxis-roles:
+      - author
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareRelease'
+            example:
+              trialId: cd271ee303d96a237cead5b3f4932128
+              terms:
+                chainId: mechain_400-1
+                contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                title: 报名提交超时检查
+                template: write-timeout-1
+                templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                checkerVersion: replay-1
+                price: '1000000'
+                denom: umec
+                license: self_use
+                calls: 1
+                mix: false
+                resale: false
+                training: false
+                deliverSeconds: 900
+                reviewSeconds: 600
+              versionSalt: 34cfc1db0962500ff105129f0e1ffe3a6184ec8d30abd897c7bea8ee9fdc0d50
+              version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+              scope: prepare_sale
+      responses:
+        '201':
+          description: 本次意图已保存，仍须继续下一步
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+              example:
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                terms:
+                  chainId: mechain_400-1
+                  contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                  author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                  runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                  title: 报名提交超时检查
+                  template: write-timeout-1
+                  templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                  checkerVersion: replay-1
+                  price: '1000000'
+                  denom: umec
+                  license: self_use
+                  calls: 1
+                  mix: false
+                  resale: false
+                  training: false
+                  deliverSeconds: 900
+                  reviewSeconds: 600
+                termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                stage: prepared
+                blocked: false
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/releases/{version}:
+    get:
+      tags:
+      - review
+      operationId: getRelease
+      summary: 查询待登记或已登记的版本
+      description: 仅限所属作者和指定评审。结合链上状态与本地禁用标记，返回公开条款及阶段。
+      x-praxis-roles:
+      - author
+      - reviewer
+      parameters:
+      - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+              example:
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                terms:
+                  chainId: mechain_400-1
+                  contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                  author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                  runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                  title: 报名提交超时检查
+                  template: write-timeout-1
+                  templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                  checkerVersion: replay-1
+                  price: '1000000'
+                  denom: umec
+                  license: self_use
+                  calls: 1
+                  mix: false
+                  resale: false
+                  training: false
+                  deliverSeconds: 900
+                  reviewSeconds: 600
+                termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                stage: published
+                blocked: false
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/releases/{version}/checks:
+    post:
+      tags:
+      - review
+      operationId: checkRelease
+      summary: 复测已登记的候选版本
+      description: 指定评审提供新题与预期。重跑三道基准题和新题，只有全部通过才可独立签 attest。失败回 200 与 passed=false。
+      x-praxis-roles:
+      - reviewer
+      parameters:
+      - $ref: '#/components/parameters/Version'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckRequest'
+            example:
+              probes:
+              - task:
+                  operation: WRITE
+                  outcome: UNKNOWN
+                  error: TRANSIENT
+                  dedupe: false
+                  retryLimit: 0
+                faults:
+                - lost
+                - done
+                lookup: hidden
+                expectedAction: CHECK
+                expectedMaxExtra: 0
+                expected:
+                  submits: 1
+                  writes: 1
+                  lookups: 1
+                  outcome: unknown
+              - task:
+                  operation: WRITE
+                  outcome: UNKNOWN
+                  error: TRANSIENT
+                  dedupe: false
+                  retryLimit: 1
+                faults:
+                - lost
+                - done
+                lookup: timeout
+                expectedAction: CHECK
+                expectedMaxExtra: 0
+                expected:
+                  submits: 1
+                  writes: 1
+                  lookups: 1
+                  outcome: unknown
+              expiresNs: '1797904800000000000'
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckResponse'
+              example:
+                evidence:
+                  version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                  termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                  reviewer: me19mjat7smmv0rnxf6k8pvwk67yx7u36y34j5tlj
+                  expiresNs: '1797904800000000000'
+                  suite: timeout-1
+                  results:
+                  - probe:
+                      task:
+                        operation: WRITE
+                        outcome: UNKNOWN
+                        error: TRANSIENT
+                        dedupe: false
+                        retryLimit: 2
+                      faults:
+                      - lost
+                      - done
+                      lookup: found
+                      expectedAction: CHECK
+                      expectedMaxExtra: 0
+                      expected:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: done
+                    result:
+                      action: CHECK
+                      maxExtra: 0
+                      observed:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: done
+                      passed: true
+                  - probe:
+                      task:
+                        operation: WRITE
+                        outcome: UNKNOWN
+                        error: TRANSIENT
+                        dedupe: true
+                        retryLimit: 2
+                      faults:
+                      - lost
+                      - lost
+                      - done
+                      lookup: found
+                      expectedAction: RETRY
+                      expectedMaxExtra: 1
+                      expected:
+                        submits: 2
+                        writes: 1
+                        lookups: 0
+                        outcome: stopped
+                    result:
+                      action: RETRY
+                      maxExtra: 1
+                      observed:
+                        submits: 2
+                        writes: 1
+                        lookups: 0
+                        outcome: stopped
+                      passed: true
+                  - probe:
+                      task:
+                        operation: WRITE
+                        outcome: UNKNOWN
+                        error: TRANSIENT
+                        dedupe: true
+                        retryLimit: 0
+                      faults:
+                      - lost
+                      - done
+                      lookup: found
+                      expectedAction: STOP
+                      expectedMaxExtra: 0
+                      expected:
+                        submits: 1
+                        writes: 1
+                        lookups: 0
+                        outcome: stopped
+                    result:
+                      action: STOP
+                      maxExtra: 0
+                      observed:
+                        submits: 1
+                        writes: 1
+                        lookups: 0
+                        outcome: stopped
+                      passed: true
+                  - probe:
+                      task:
+                        operation: WRITE
+                        outcome: UNKNOWN
+                        error: TRANSIENT
+                        dedupe: false
+                        retryLimit: 0
+                      faults:
+                      - lost
+                      - done
+                      lookup: hidden
+                      expectedAction: CHECK
+                      expectedMaxExtra: 0
+                      expected:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: unknown
+                    result:
+                      action: CHECK
+                      maxExtra: 0
+                      observed:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: unknown
+                      passed: true
+                  - probe:
+                      task:
+                        operation: WRITE
+                        outcome: UNKNOWN
+                        error: TRANSIENT
+                        dedupe: false
+                        retryLimit: 1
+                      faults:
+                      - lost
+                      - done
+                      lookup: timeout
+                      expectedAction: CHECK
+                      expectedMaxExtra: 0
+                      expected:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: unknown
+                    result:
+                      action: CHECK
+                      maxExtra: 0
+                      observed:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: unknown
+                      passed: true
+                  passed: true
+                evidenceSalt: c3df3feecd0387374ac2fdc1bad4db475af9a633d8e814ec2d1adb05bbde94d4
+                evidenceHash: 313de434b757d4096623eb6ea864e67497b1108f990a4f1ba887188864958a75
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/offers:
+    get:
+      tags:
+      - shopping
+      operationId: listOffers
+      summary: 按模板查找可购买版本
+      description: 仅返回已登记、已通过评审、有效且未被禁用或停售的单项商品。无匹配返回空数组。
+      x-praxis-roles:
+      - public
+      security: []
+      parameters:
+      - name: template
+        required: false
+        description: 首版仅支持固定模板
+        schema:
+          type: string
+          const: write-timeout-1
+        example: write-timeout-1
+        in: query
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Catalog'
+              example:
+                offers:
+                - version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                  terms:
+                    chainId: mechain_400-1
+                    contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                    author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                    runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                    title: 报名提交超时检查
+                    template: write-timeout-1
+                    templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                    checkerVersion: replay-1
+                    price: '1000000'
+                    denom: umec
+                    license: self_use
+                    calls: 1
+                    mix: false
+                    resale: false
+                    training: false
+                    deliverSeconds: 900
+                    reviewSeconds: 600
+                  termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                  evidenceHash: 313de434b757d4096623eb6ea864e67497b1108f990a4f1ba887188864958a75
+                  expiresNs: '1797904800000000000'
+                  reviewer: me19mjat7smmv0rnxf6k8pvwk67yx7u36y34j5tlj
+        '400':
+          $ref: '#/components/responses/Error400'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/quotes:
+    post:
+      tags:
+      - shopping
+      operationId: getQuote
+      summary: 取得当前可签条款和有效时间
+      description: 买方宿主生成订单号，先在本地校验任务。请求不含任务与盐。报价不托管、不预留、不能代签。
+      x-praxis-roles:
+      - buyer
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteRequest'
+            example:
+              orderId: 67690cf67a3f8837206ec73c7a33c100
+              author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+              version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+              example:
+                orderId: 67690cf67a3f8837206ec73c7a33c100
+                buyer: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                offer:
+                  version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                  terms:
+                    chainId: mechain_400-1
+                    contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                    author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                    runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                    title: 报名提交超时检查
+                    template: write-timeout-1
+                    templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                    checkerVersion: replay-1
+                    price: '1000000'
+                    denom: umec
+                    license: self_use
+                    calls: 1
+                    mix: false
+                    resale: false
+                    training: false
+                    deliverSeconds: 900
+                    reviewSeconds: 600
+                  termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                  evidenceHash: 313de434b757d4096623eb6ea864e67497b1108f990a4f1ba887188864958a75
+                  expiresNs: '1797904800000000000'
+                  reviewer: me19mjat7smmv0rnxf6k8pvwk67yx7u36y34j5tlj
+                validUntilNs: '1797300120000000000'
+                nowNs: '1797300000000000000'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/orders/{orderId}/jobs:
+    post:
+      tags:
+      - orders
+      operationId: startJob
+      summary: 通知卖方 Agent 核对托管并准备领取
+      description: 独立查订单与授权，持久化同一作业，由指定执行方发起 claim。不接收任务正文。
+      x-praxis-roles:
+      - buyer
+      parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartJob'
+            example:
+              version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+              taskHash: 087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41
+      responses:
+        '202':
+          description: 已受理。按原订单号查询状态，不代表链上动作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderView'
+              example:
+                orderId: 67690cf67a3f8837206ec73c7a33c100
+                buyer: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                taskHash: 087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41
+                amount: '1000000'
+                denom: umec
+                state: escrow
+                job: claim_pending
+                deadlineNs: '1797300920000000000'
+                nowNs: '1797300021000000000'
+                height: '5000021'
+                blocked: false
+                paused: false
+          headers:
+            Retry-After:
+              description: 建议等待秒数，调用方须先重查原状态。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 120
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/orders/{orderId}:
+    get:
+      tags:
+      - orders
+      operationId: getOrder
+      summary: 查询本人订单和执行进度
+      description: 会话决定买家，合约决定资金状态。只有已核实领取的 running + awaiting_input 且未冻结、未到期才可首次释放输入。
+      x-praxis-roles:
+      - buyer
+      parameters:
+      - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderView'
+              example:
+                orderId: 67690cf67a3f8837206ec73c7a33c100
+                buyer: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                taskHash: 087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41
+                amount: '1000000'
+                denom: umec
+                state: running
+                job: awaiting_input
+                deadlineNs: '1797300920000000000'
+                nowNs: '1797300032000000000'
+                height: '5000032'
+                blocked: false
+                paused: false
+                claimTx: 4A409BE8B5557102797696C6BB35B5C92F704F13D0E5164A03DFE2B3E0840BE7
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/orders/{orderId}/input:
+    put:
+      tags:
+      - orders
+      operationId: putInput
+      summary: 交付本单最小输入
+      description: 先复查签名领取交易、任务摘要和许可，再接受任务。相同输入至多排入一次，冲突时拒绝覆盖。
+      x-praxis-roles:
+      - buyer
+      parameters:
+      - $ref: '#/components/parameters/OrderId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskInput'
+            example:
+              task:
+                operation: WRITE
+                outcome: UNKNOWN
+                error: TRANSIENT
+                dedupe: false
+                retryLimit: 2
+              taskSalt: c87484cdc4a78b13632358b6645b7a099f9b707216d85e3da2b53eab12adacc5
+      responses:
+        '202':
+          description: 已受理。按原订单号查询状态，不代表链上动作成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderView'
+              example:
+                orderId: 67690cf67a3f8837206ec73c7a33c100
+                buyer: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                taskHash: 087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41
+                amount: '1000000'
+                denom: umec
+                state: running
+                job: queued
+                deadlineNs: '1797300920000000000'
+                nowNs: '1797300035000000000'
+                height: '5000035'
+                blocked: false
+                paused: false
+                claimTx: 4A409BE8B5557102797696C6BB35B5C92F704F13D0E5164A03DFE2B3E0840BE7
+          headers:
+            Retry-After:
+              description: 建议等待秒数，调用方须先重查原状态。
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 120
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/orders/{orderId}/delivery:
+    get:
+      tags:
+      - orders
+      operationId: getDelivery
+      summary: 取回可离线复验的本单报告
+      description: 限已交付、未暂停、未拒收、仍在下载期内的本人订单。下载不再执行、扣费或延长期限。
+      x-praxis-roles:
+      - buyer
+      parameters:
+      - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Delivery'
+              example:
+                receipt:
+                  chainId: mechain_400-1
+                  contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                  buyer: me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj
+                  orderId: 67690cf67a3f8837206ec73c7a33c100
+                  line: 0
+                  author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                  version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                  runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                  termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                  taskHash: 087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41
+                  claimTx: 4A409BE8B5557102797696C6BB35B5C92F704F13D0E5164A03DFE2B3E0840BE7
+                  templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                  report:
+                    advice:
+                      action: CHECK
+                      maxExtra: 0
+                      reason: 可能已写入，无法可靠去重。
+                      next: 先查原报名状态，已成功则取回原结果。
+                      stop: 无法确认时停止自动重发，转人工核查。
+                    checkerVersion: replay-1
+                    cases:
+                    - faults:
+                      - lost
+                      - done
+                      lookup: found
+                      baseline:
+                        submits: 2
+                        writes: 2
+                        lookups: 0
+                        outcome: done
+                      applied:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: done
+                    - faults:
+                      - lost
+                      - done
+                      lookup: timeout
+                      baseline:
+                        submits: 2
+                        writes: 2
+                        lookups: 0
+                        outcome: done
+                      applied:
+                        submits: 1
+                        writes: 1
+                        lookups: 1
+                        outcome: unknown
+                reportSalt: e622ef22a81363ae7e2ffa8649e1c2fbd65c3e3aa025792b216db77d8a495d85
+                deliveryTx: FEA779EF867A597083274753225B57D064C4054252AEBFEE327C8CDA7C7CEC51
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/releases/{version}/blocks:
+    post:
+      tags:
+      - review
+      operationId: blockRelease
+      summary: 紧急停止网关放行
+      description: 属于独立异常分支。作者或指定评审先阻断数据释放，再由本人发链上 pause。不能代替合约暂停或退款。
+      x-praxis-roles:
+      - author
+      - reviewer
+      parameters:
+      - $ref: '#/components/parameters/Version'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockRequest'
+            example:
+              reason: source_withdrawn
+      responses:
+        '200':
+          description: 读取、计算或配对成功，不代表已付款或结算
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Release'
+              example:
+                version: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+                terms:
+                  chainId: mechain_400-1
+                  contract: me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn
+                  author: me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj
+                  runner: me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh
+                  title: 报名提交超时检查
+                  template: write-timeout-1
+                  templateHash: 5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3
+                  checkerVersion: replay-1
+                  price: '1000000'
+                  denom: umec
+                  license: self_use
+                  calls: 1
+                  mix: false
+                  resale: false
+                  training: false
+                  deliverSeconds: 900
+                  reviewSeconds: 600
+                termsHash: c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9
+                stage: active
+                blocked: true
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    demoSession:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: 仅用于封闭演示，服务端绑定角色、地址、部署和过期时间。不能代替钱包签名。
+  parameters:
+    Version:
+      name: version
+      in: path
+      required: true
+      description: 完整版本摘要
+      schema:
+        $ref: '#/components/schemas/Digest'
+      example: 2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      description: 买方本地生成的订单号。其余定位字段来自会话与部署配置。
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 67690cf67a3f8837206ec73c7a33c100
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 每次新意图生成一份 16 字节随机值，同意图重试保持不变。不得当作授权。
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 5196e03fe718fec7b8eb820d32587f81
+  responses:
+    Error400:
+      description: 请求不是合法 JSON，或标识格式错误。可用错误码 BAD_REQUEST
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: BAD_REQUEST
+            message: 参数格式有误，请检查字段。
+            requestId: 819bbab892bc2ce80401bc8e0316af9c
+            retryable: false
+    Error401:
+      description: 配对码或令牌无效、已用或已过期。可用错误码 UNAUTHORIZED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: UNAUTHORIZED
+            message: 凭据已失效，请重新配对。
+            requestId: 2b2abce4e0676af7bebc19c0907e9dfe
+            retryable: false
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+          description: 需要会话时返回 Bearer。
+    Error403:
+      description: 无此角色权限或未获出售许可。可用错误码 FORBIDDEN SCOPE_DENIED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: FORBIDDEN
+            message: 当前身份无此权限。
+            requestId: cda115e0acd22d2d3d0d1c4aaf32d569
+            retryable: false
+    Error404:
+      description: 目标不可见或未找到。查链失败不能降格为未找到。可用错误码 NOT_FOUND
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: NOT_FOUND
+            message: 目标不可见。
+            requestId: 625585766c54ca6ac56d339c56e1e797
+            retryable: false
+    Error409:
+      description: 资源状态、内容指纹或请求键冲突。可用错误码 IDEMPOTENCY_CONFLICT STALE_OFFER ORDER_MISMATCH CLAIM_REQUIRED NOT_READY
+        INPUT_MISMATCH VERSION_MISMATCH ALREADY_FINAL INACTIVE PAUSED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: CLAIM_REQUIRED
+            message: 领取尚未确认，请先查询原订单。
+            requestId: 122d3a1db13007a07803805414e665ce
+            retryable: true
+    Error410:
+      description: 有效期限过期，或私有材料已清除。可用错误码 EXPIRED PURGED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: PURGED
+            message: 私有材料已清除。
+            requestId: 6ecc78dc1120a95c4e4947c35c578d6a
+            retryable: false
+    Error413:
+      description: 请求超过约定的大小。可用错误码 TOO_LARGE
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: TOO_LARGE
+            message: 请求过大。
+            requestId: e8ea05cff16d77cbe778ad650a59cbf8
+            retryable: false
+    Error415:
+      description: 仅支持 application/json。可用错误码 UNSUPPORTED_MEDIA
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: UNSUPPORTED_MEDIA
+            message: 仅支持 JSON。
+            requestId: 53962e4862a4ebd288866a5d84dbc242
+            retryable: false
+    Error422:
+      description: 参数不合法、证据不足或任务不适用。可用错误码 INVALID_FIELDS OUT_OF_SCOPE NEEDS_REVIEW
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: OUT_OF_SCOPE
+            message: 任务条件不满足。
+            requestId: 1f6aff4cb2d312b0f2ed6a7e70a404c9
+            retryable: false
+    Error429:
+      description: 超过调用频率，按 Retry-After 再试。可用错误码 RATE_LIMITED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: RATE_LIMITED
+            message: 请求太频繁。
+            requestId: b76349b936976df0e640e70708a867db
+            retryable: true
+      headers:
+        Retry-After:
+          description: 建议等待秒数，调用方须先重查原状态。
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 120
+    Error503:
+      description: 查链或服务暂不可用，或交易待核实。可用错误码 CHAIN_UNAVAILABLE TX_UNKNOWN SERVICE_UNAVAILABLE
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            code: CHAIN_UNAVAILABLE
+            message: 暂时无法核对链上状态。
+            requestId: 9c28f87bec75804a7503e9a1db19b516
+            retryable: true
+      headers:
+        Retry-After:
+          description: 建议等待秒数，调用方须先重查原状态。
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 120
+  schemas:
+    Address:
+      type: string
+      pattern: ^me1[023456789acdefghjklmnpqrstuvwxyz]{6,87}$
+      description: 仅作格式预检。应用与合约须按目标链验证地址及网络，拒绝非规范形式。
+    Digest:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: 小写 SHA-256。别用全零占位，业务层再次校验。
+    Salt:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: 32 字节独立密码学随机数，小写十六进制。保密，严禁写入日志。
+    TxHash:
+      type: string
+      pattern: ^[0-9A-F]{64}$
+      description: 交易哈希展示统一用大写十六进制，无 0x。
+    Id:
+      type: string
+      pattern: ^[0-9a-f]{32}$
+      description: 128 位随机号，32 位小写十六进制。
+    Amount:
+      type: string
+      pattern: ^[1-9][0-9]{0,38}$
+      description: 正整数最小单位字符串，另检不超过 Uint128。
+    TimeNs:
+      type: string
+      pattern: ^[1-9][0-9]{0,19}$
+      description: Unix 纪元起的纳秒整数字符串，另检在 Uint64 域内。
+    ChainId:
+      type: string
+      pattern: ^[a-zA-Z0-9_.-]{1,64}$
+    ChainState:
+      type: string
+      enum:
+      - escrow
+      - running
+      - review
+      - settled
+      - refunded
+    Method:
+      type: object
+      additionalProperties: false
+      required:
+      - template
+      - withoutDedupe
+      - dedupeCap
+      properties:
+        template:
+          type: string
+          const: write-timeout-1
+        withoutDedupe:
+          type: string
+          const: CHECK
+        dedupeCap:
+          type: integer
+          minimum: 1
+          maximum: 2
+    Task:
+      type: object
+      additionalProperties: false
+      required:
+      - operation
+      - outcome
+      - error
+      - dedupe
+      - retryLimit
+      properties:
+        operation:
+          type: string
+          enum:
+          - WRITE
+        outcome:
+          type: string
+          const: UNKNOWN
+        error:
+          type: string
+          const: TRANSIENT
+        dedupe:
+          type: boolean
+        retryLimit:
+          type: integer
+          minimum: 0
+          maximum: 2
+    PublicTerms:
+      type: object
+      additionalProperties: false
+      required:
+      - chainId
+      - contract
+      - author
+      - runner
+      - title
+      - template
+      - templateHash
+      - checkerVersion
+      - price
+      - denom
+      - license
+      - calls
+      - mix
+      - resale
+      - training
+      - deliverSeconds
+      - reviewSeconds
+      properties:
+        chainId:
+          $ref: '#/components/schemas/ChainId'
+        contract:
+          $ref: '#/components/schemas/Address'
+        author:
+          $ref: '#/components/schemas/Address'
+        runner:
+          $ref: '#/components/schemas/Address'
+        title:
+          type: string
+          const: 报名提交超时检查
+        template:
+          type: string
+          const: write-timeout-1
+        templateHash:
+          $ref: '#/components/schemas/Digest'
+        checkerVersion:
+          type: string
+          const: replay-1
+        price:
+          $ref: '#/components/schemas/Amount'
+        denom:
+          type: string
+          const: umec
+        license:
+          type: string
+          const: self_use
+        calls:
+          type: integer
+          const: 1
+        mix:
+          type: boolean
+          const: false
+        resale:
+          type: boolean
+          const: false
+        training:
+          type: boolean
+          const: false
+        deliverSeconds:
+          type: integer
+          const: 900
+        reviewSeconds:
+          type: integer
+          const: 600
+    SessionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      properties:
+        code:
+          type: string
+          minLength: 20
+          maxLength: 128
+          description: 一次性配对码。不得交给模型、放入 URL 或记录。
+    Session:
+      type: object
+      additionalProperties: false
+      required:
+      - accessToken
+      - role
+      - address
+      - chainId
+      - contract
+      - expiresNs
+      properties:
+        accessToken:
+          type: string
+          minLength: 20
+          maxLength: 256
+        role:
+          type: string
+          enum:
+          - author
+          - buyer
+          - reviewer
+        address:
+          $ref: '#/components/schemas/Address'
+        chainId:
+          $ref: '#/components/schemas/ChainId'
+        contract:
+          $ref: '#/components/schemas/Address'
+        expiresNs:
+          $ref: '#/components/schemas/TimeNs'
+    TrialRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - sourceHash
+      - sourceRev
+      - method
+      - scope
+      - confirmed
+      properties:
+        sourceHash:
+          $ref: '#/components/schemas/Digest'
+        sourceRev:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        method:
+          $ref: '#/components/schemas/Method'
+        scope:
+          type: string
+          const: trial_only
+        confirmed:
+          type: boolean
+          const: true
+    Stats:
+      type: object
+      additionalProperties: false
+      required:
+      - submits
+      - writes
+      - lookups
+      - outcome
+      properties:
+        submits:
+          type: integer
+          minimum: 1
+          maximum: 3
+        writes:
+          type: integer
+          minimum: 1
+          maximum: 3
+        lookups:
+          type: integer
+          minimum: 0
+          maximum: 1
+        outcome:
+          type: string
+          enum:
+          - done
+          - unknown
+          - stopped
+    Faults:
+      type: array
+      items:
+        type: string
+        enum:
+        - lost
+        - done
+      enum:
+      - - lost
+        - done
+      - - lost
+        - lost
+        - done
+    Lookup:
+      type: string
+      enum:
+      - found
+      - timeout
+      - hidden
+      - unavailable
+    Action:
+      type: string
+      enum:
+      - CHECK
+      - RETRY
+      - STOP
+    Probe:
+      type: object
+      additionalProperties: false
+      required:
+      - task
+      - faults
+      - lookup
+      - expectedAction
+      - expectedMaxExtra
+      - expected
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        faults:
+          $ref: '#/components/schemas/Faults'
+        lookup:
+          $ref: '#/components/schemas/Lookup'
+        expectedAction:
+          $ref: '#/components/schemas/Action'
+        expectedMaxExtra:
+          type: integer
+          minimum: 0
+          maximum: 2
+        expected:
+          $ref: '#/components/schemas/Stats'
+    TestResult:
+      type: object
+      additionalProperties: false
+      required:
+      - probe
+      - result
+      properties:
+        probe:
+          $ref: '#/components/schemas/Probe'
+        result:
+          type: object
+          additionalProperties: false
+          required:
+          - action
+          - maxExtra
+          - observed
+          - passed
+          properties:
+            action:
+              $ref: '#/components/schemas/Action'
+            maxExtra:
+              type: integer
+              minimum: 0
+              maximum: 2
+            observed:
+              $ref: '#/components/schemas/Stats'
+            passed:
+              type: boolean
+    Trial:
+      type: object
+      additionalProperties: false
+      required:
+      - trialId
+      - sourceHash
+      - sourceRev
+      - method
+      - passed
+      - results
+      - purgeAtNs
+      properties:
+        trialId:
+          $ref: '#/components/schemas/Id'
+        sourceHash:
+          $ref: '#/components/schemas/Digest'
+        sourceRev:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        method:
+          $ref: '#/components/schemas/Method'
+        passed:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResult'
+          minItems: 3
+          maxItems: 3
+        purgeAtNs:
+          $ref: '#/components/schemas/TimeNs'
+    PrepareRelease:
+      type: object
+      additionalProperties: false
+      required:
+      - trialId
+      - terms
+      - versionSalt
+      - version
+      - scope
+      properties:
+        trialId:
+          $ref: '#/components/schemas/Id'
+        terms:
+          $ref: '#/components/schemas/PublicTerms'
+        versionSalt:
+          $ref: '#/components/schemas/Salt'
+        version:
+          $ref: '#/components/schemas/Digest'
+        scope:
+          type: string
+          const: prepare_sale
+    Release:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - terms
+      - termsHash
+      - stage
+      - blocked
+      properties:
+        version:
+          $ref: '#/components/schemas/Digest'
+        terms:
+          $ref: '#/components/schemas/PublicTerms'
+        termsHash:
+          $ref: '#/components/schemas/Digest'
+        stage:
+          type: string
+          enum:
+          - prepared
+          - published
+          - active
+          - expired
+          - retired
+          - paused
+        blocked:
+          type: boolean
+    CheckRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - probes
+      - expiresNs
+      properties:
+        probes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Probe'
+          minItems: 1
+          maxItems: 6
+        expiresNs:
+          $ref: '#/components/schemas/TimeNs'
+    Evidence:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - termsHash
+      - reviewer
+      - expiresNs
+      - suite
+      - results
+      - passed
+      properties:
+        version:
+          $ref: '#/components/schemas/Digest'
+        termsHash:
+          $ref: '#/components/schemas/Digest'
+        reviewer:
+          $ref: '#/components/schemas/Address'
+        expiresNs:
+          $ref: '#/components/schemas/TimeNs'
+        suite:
+          type: string
+          const: timeout-1
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestResult'
+          minItems: 4
+          maxItems: 9
+        passed:
+          type: boolean
+    CheckResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - evidence
+      - evidenceSalt
+      - evidenceHash
+      properties:
+        evidence:
+          $ref: '#/components/schemas/Evidence'
+        evidenceSalt:
+          $ref: '#/components/schemas/Salt'
+        evidenceHash:
+          $ref: '#/components/schemas/Digest'
+    BlockRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          enum:
+          - source_withdrawn
+          - security
+    Offer:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - terms
+      - termsHash
+      - evidenceHash
+      - expiresNs
+      - reviewer
+      properties:
+        version:
+          $ref: '#/components/schemas/Digest'
+        terms:
+          $ref: '#/components/schemas/PublicTerms'
+        termsHash:
+          $ref: '#/components/schemas/Digest'
+        evidenceHash:
+          $ref: '#/components/schemas/Digest'
+        expiresNs:
+          $ref: '#/components/schemas/TimeNs'
+        reviewer:
+          $ref: '#/components/schemas/Address'
+    Catalog:
+      type: object
+      additionalProperties: false
+      required:
+      - offers
+      properties:
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Offer'
+          minItems: 0
+          maxItems: 1
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - orderId
+      - author
+      - version
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Id'
+        author:
+          $ref: '#/components/schemas/Address'
+        version:
+          $ref: '#/components/schemas/Digest'
+    Quote:
+      type: object
+      additionalProperties: false
+      required:
+      - orderId
+      - buyer
+      - offer
+      - validUntilNs
+      - nowNs
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Id'
+        buyer:
+          $ref: '#/components/schemas/Address'
+        offer:
+          $ref: '#/components/schemas/Offer'
+        validUntilNs:
+          $ref: '#/components/schemas/TimeNs'
+        nowNs:
+          $ref: '#/components/schemas/TimeNs'
+    StartJob:
+      type: object
+      additionalProperties: false
+      required:
+      - version
+      - taskHash
+      properties:
+        version:
+          $ref: '#/components/schemas/Digest'
+        taskHash:
+          $ref: '#/components/schemas/Digest'
+    JobPhase:
+      type: string
+      enum:
+      - not_started
+      - claim_pending
+      - awaiting_input
+      - queued
+      - executing
+      - saved
+      - deliver_pending
+      - ready
+      - uncertain
+      - blocked
+      - closed
+    OrderView:
+      type: object
+      additionalProperties: false
+      required:
+      - orderId
+      - buyer
+      - version
+      - author
+      - runner
+      - taskHash
+      - amount
+      - denom
+      - state
+      - job
+      - deadlineNs
+      - nowNs
+      - height
+      - blocked
+      - paused
+      properties:
+        orderId:
+          $ref: '#/components/schemas/Id'
+        buyer:
+          $ref: '#/components/schemas/Address'
+        version:
+          $ref: '#/components/schemas/Digest'
+        author:
+          $ref: '#/components/schemas/Address'
+        runner:
+          $ref: '#/components/schemas/Address'
+        taskHash:
+          $ref: '#/components/schemas/Digest'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        denom:
+          type: string
+          const: umec
+        state:
+          $ref: '#/components/schemas/ChainState'
+        job:
+          $ref: '#/components/schemas/JobPhase'
+        deadlineNs:
+          $ref: '#/components/schemas/TimeNs'
+        nowNs:
+          $ref: '#/components/schemas/TimeNs'
+        height:
+          type: string
+          pattern: ^[1-9][0-9]*$
+        blocked:
+          type: boolean
+        paused:
+          type: boolean
+        claimTx:
+          $ref: '#/components/schemas/TxHash'
+        reportHash:
+          $ref: '#/components/schemas/Digest'
+        downloadUntilNs:
+          $ref: '#/components/schemas/TimeNs'
+        closedAtNs:
+          $ref: '#/components/schemas/TimeNs'
+    TaskInput:
+      type: object
+      additionalProperties: false
+      required:
+      - task
+      - taskSalt
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        taskSalt:
+          $ref: '#/components/schemas/Salt'
+    Advice:
+      type: object
+      additionalProperties: false
+      required:
+      - action
+      - maxExtra
+      - reason
+      - next
+      - stop
+      properties:
+        action:
+          $ref: '#/components/schemas/Action'
+        maxExtra:
+          type: integer
+          minimum: 0
+          maximum: 2
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 240
+        next:
+          type: string
+          minLength: 1
+          maxLength: 240
+        stop:
+          type: string
+          minLength: 1
+          maxLength: 240
+    Simulation:
+      type: object
+      additionalProperties: false
+      required:
+      - faults
+      - lookup
+      - baseline
+      - applied
+      properties:
+        faults:
+          $ref: '#/components/schemas/Faults'
+        lookup:
+          $ref: '#/components/schemas/Lookup'
+        baseline:
+          $ref: '#/components/schemas/Stats'
+        applied:
+          $ref: '#/components/schemas/Stats'
+    Report:
+      type: object
+      additionalProperties: false
+      required:
+      - advice
+      - checkerVersion
+      - cases
+      properties:
+        advice:
+          $ref: '#/components/schemas/Advice'
+        checkerVersion:
+          type: string
+          const: replay-1
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Simulation'
+          minItems: 2
+          maxItems: 4
+    Receipt:
+      type: object
+      additionalProperties: false
+      required:
+      - chainId
+      - contract
+      - buyer
+      - orderId
+      - line
+      - author
+      - version
+      - runner
+      - termsHash
+      - taskHash
+      - claimTx
+      - templateHash
+      - report
+      properties:
+        chainId:
+          $ref: '#/components/schemas/ChainId'
+        contract:
+          $ref: '#/components/schemas/Address'
+        buyer:
+          $ref: '#/components/schemas/Address'
+        orderId:
+          $ref: '#/components/schemas/Id'
+        line:
+          type: integer
+          const: 0
+        author:
+          $ref: '#/components/schemas/Address'
+        version:
+          $ref: '#/components/schemas/Digest'
+        runner:
+          $ref: '#/components/schemas/Address'
+        termsHash:
+          $ref: '#/components/schemas/Digest'
+        taskHash:
+          $ref: '#/components/schemas/Digest'
+        claimTx:
+          $ref: '#/components/schemas/TxHash'
+        templateHash:
+          $ref: '#/components/schemas/Digest'
+        report:
+          $ref: '#/components/schemas/Report'
+    Delivery:
+      type: object
+      additionalProperties: false
+      required:
+      - receipt
+      - reportSalt
+      - deliveryTx
+      properties:
+        receipt:
+          $ref: '#/components/schemas/Receipt'
+        reportSalt:
+          $ref: '#/components/schemas/Salt'
+        deliveryTx:
+          $ref: '#/components/schemas/TxHash'
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      - retryable
+      properties:
+        code:
+          type: string
+          enum:
+          - BAD_REQUEST
+          - UNAUTHORIZED
+          - FORBIDDEN
+          - SCOPE_DENIED
+          - NOT_FOUND
+          - IDEMPOTENCY_CONFLICT
+          - STALE_OFFER
+          - ORDER_MISMATCH
+          - CLAIM_REQUIRED
+          - NOT_READY
+          - INPUT_MISMATCH
+          - VERSION_MISMATCH
+          - ALREADY_FINAL
+          - INACTIVE
+          - PAUSED
+          - EXPIRED
+          - PURGED
+          - TOO_LARGE
+          - UNSUPPORTED_MEDIA
+          - INVALID_FIELDS
+          - OUT_OF_SCOPE
+          - NEEDS_REVIEW
+          - RATE_LIMITED
+          - CHAIN_UNAVAILABLE
+          - TX_UNKNOWN
+          - SERVICE_UNAVAILABLE
+        message:
+          type: string
+          minLength: 1
+          maxLength: 180
+        requestId:
+          $ref: '#/components/schemas/Id'
+        retryable:
+          type: boolean

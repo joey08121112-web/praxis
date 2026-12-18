@@ -1,0 +1,43 @@
+PASS extraction, ambiguity, size, 7 digests, sample report, 12 cap combinations
+PASS single-use pairing, role checks, trial idempotency, failed review excluded, approval
+T09 PASS two buyers reuse an ID without reading each other
+T05 PASS encrypted checkpoint before delivery, interruption, restart and exact reuse
+T05 PASS concurrent retry and SQLite restart with identical receipt
+T06 PASS six altered deliveries rejected, original accepted
+PASS signed settled order, wrong issuer and version rejected, other role and buyer excluded
+T06 PASS standalone replay, four corrupted snapshots rejected
+T08 PASS 2000000 -> 1000000 -> 0
+T08 PASS settle then timeout refund; 2000000 -> 1000000 -> 0
+PASS journal: 7 orders, 7000000 simulated umec, no locked funds
+PASS 12 API routes, input binding, receipt, 899/900, 599/600, concurrent settlement/refund, pause, expiration
+140 expected HTTP statuses + one competing request rejected
+PASS local model adapter with synthetic replies: consent, mismatch, false quote, extra field, unavailable
+PASS six-question scoring and Qwen adapter (stub)
+PASS fixture shape checks: 9 execute variants, 3 query variants (not Wasm execution)
+PASS quote cutoff, author-only retirement, prior order survives, inconsistent funding rejected
+PASS client methods with DOM stub + local HTTP: extraction to settlement
+REJECT 1 blind 32 of 48 action,maxExtra,submits,writes,lookups
+REJECT 1 over 8 of 48 action,maxExtra,submits,outcome
+REJECT 1 confirmed 34 of 48 outcome
+REJECT 1 phantom 30 of 48 lookups
+REJECT 1 duplicated 48 of 48 writes
+REJECT 2 blind 40 of 48 action,maxExtra,submits,writes,lookups
+REJECT 2 over 16 of 48 action,maxExtra,submits,outcome
+REJECT 2 confirmed 30 of 48 outcome
+REJECT 2 phantom 30 of 48 lookups
+REJECT 2 duplicated 48 of 48 writes
+PASS 96 bounded cases, 5 mutants rejected under both caps
+PASS graph tamper, 8 divergent cases, 9 council inputs, missing consent and invalid sources
+PASS simulated CosmWasm responses, six mismatches and local receipts rejected (no network)
+PASS three domains, mock draft evidence, blind input rejection, regression, external digest replay and tamper detection
+PASS 9 adaptive interviews across 3 domains, contradiction, history, overlap, answer separation and evolution
+T01 PASS team SKILL.md, single event, duplicate sentences, excluded sources, explicit selection
+T05 PASS separate seller process and buyer release gate, ten invalid handoffs blocked
+T04-T08 PASS five simulated RPC/REST pairs and 30 mismatch or unavailable checks. No blockchain transaction.
+PASS Chrome: T05 wrong runner blocked before input, lost reply recovery, T06 altered receipt blocked before acceptance, author > reviewer > buyer > receipt > settlement, browser vault, tamper rejection, refund, offline replay after pause, 48 cells, mutation and next counterexample, graph, profiles, consensus, signature, forgery rejection, three domains, canvas, locked external prediction and grade, interview corrections, history and holdout
+PASS LOCAL no af02ecc0d19c802c4cb1cfac01c10103 70e38646a3b49e77f286a567ae7dfb16 0 > 0 > 2000000 > 2000000 > 1000000 > 0 CHECK
+PASS LOCAL yes 89e28a83f182f8590f1d4f508d1bf265 ff05b43d999a77ea2b48a358936cf499 0 > 0 > 2000000 > 2000000 > 1000000 > 0 RETRY
+PASS Chrome RC2 no unknown blocked, two orders, ledger, signature and feedback
+PASS Chrome RC2 yes unknown blocked, two orders, ledger, signature and feedback
+PASS RC3 colloquial draft and missing evidence (stub), conflicting limits, session throttle, budget and ranking
+LOCAL ONLY: 12 suites complete. Testnet and external expert acceptance pending.

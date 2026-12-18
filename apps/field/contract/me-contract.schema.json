@@ -1,0 +1,614 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Praxis 1.0 · ME 单项订单合约拟议消息",
+  "description": "按 $defs 下对应消息类型校验。根仅用于将一种输入消息分类。签名身份、资金、状态和时间另行检验，未部署。",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/InstantiateMsg"
+    },
+    {
+      "$ref": "#/$defs/ExecuteMsg"
+    },
+    {
+      "$ref": "#/$defs/QueryMsg"
+    }
+  ],
+  "$defs": {
+    "Address": {
+      "type": "string",
+      "pattern": "^me1[023456789acdefghjklmnpqrstuvwxyz]{6,87}$",
+      "description": "仅作格式预检。应用与合约须按目标链验证地址及网络，拒绝非规范形式。"
+    },
+    "Digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "小写 SHA-256。别用全零占位，业务层再次校验。"
+    },
+    "OrderId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "128 位随机号，32 位小写十六进制。"
+    },
+    "Amount": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,38}$",
+      "description": "正整数最小单位字符串，另检不超过 Uint128。"
+    },
+    "Timestamp": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$",
+      "description": "Unix 纪元起的纳秒整数字符串，另检在 Uint64 域内。"
+    },
+    "State": {
+      "type": "string",
+      "enum": [
+        "escrow",
+        "running",
+        "review",
+        "settled",
+        "refunded"
+      ]
+    },
+    "Pick": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "author",
+        "version",
+        "task",
+        "amount"
+      ],
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/Address"
+        },
+        "version": {
+          "$ref": "#/$defs/Digest"
+        },
+        "task": {
+          "$ref": "#/$defs/Digest"
+        },
+        "amount": {
+          "$ref": "#/$defs/Amount"
+        }
+      }
+    },
+    "Coin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "denom",
+        "amount"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string",
+          "const": "umec"
+        },
+        "amount": {
+          "$ref": "#/$defs/Amount"
+        }
+      }
+    },
+    "InstantiateMsg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer"
+      ],
+      "properties": {
+        "reviewer": {
+          "$ref": "#/$defs/Address"
+        }
+      }
+    },
+    "ExecuteMsg": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "publish"
+          ],
+          "properties": {
+            "publish": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "terms",
+                "price",
+                "runner",
+                "mix"
+              ],
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "terms": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "price": {
+                  "$ref": "#/$defs/Amount"
+                },
+                "runner": {
+                  "$ref": "#/$defs/Address"
+                },
+                "mix": {
+                  "type": "boolean",
+                  "const": false
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attest"
+          ],
+          "properties": {
+            "attest": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "author",
+                "version",
+                "evidence",
+                "expires"
+              ],
+              "properties": {
+                "author": {
+                  "$ref": "#/$defs/Address"
+                },
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "evidence": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "expires": {
+                  "$ref": "#/$defs/Timestamp"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "retire"
+          ],
+          "properties": {
+            "retire": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "author",
+                "version"
+              ],
+              "properties": {
+                "author": {
+                  "$ref": "#/$defs/Address"
+                },
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pause"
+          ],
+          "properties": {
+            "pause": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "author",
+                "version"
+              ],
+              "properties": {
+                "author": {
+                  "$ref": "#/$defs/Address"
+                },
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "buy"
+          ],
+          "properties": {
+            "buy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "valid_until",
+                "items"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                },
+                "valid_until": {
+                  "$ref": "#/$defs/Timestamp"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Pick"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "claim"
+          ],
+          "properties": {
+            "claim": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "buyer",
+                "line",
+                "version",
+                "task"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                },
+                "buyer": {
+                  "$ref": "#/$defs/Address"
+                },
+                "line": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                },
+                "task": {
+                  "$ref": "#/$defs/Digest"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deliver"
+          ],
+          "properties": {
+            "deliver": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "buyer",
+                "line",
+                "report"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                },
+                "buyer": {
+                  "$ref": "#/$defs/Address"
+                },
+                "line": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "report": {
+                  "$ref": "#/$defs/Digest"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accept"
+          ],
+          "properties": {
+            "accept": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "reports"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                },
+                "reports": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Digest"
+                  },
+                  "minItems": 1,
+                  "maxItems": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "refund"
+          ],
+          "properties": {
+            "refund": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "QueryMsg": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "order"
+          ],
+          "properties": {
+            "order": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "buyer",
+                "id"
+              ],
+              "properties": {
+                "buyer": {
+                  "$ref": "#/$defs/Address"
+                },
+                "id": {
+                  "$ref": "#/$defs/OrderId"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "offer"
+          ],
+          "properties": {
+            "offer": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "author",
+                "version"
+              ],
+              "properties": {
+                "author": {
+                  "$ref": "#/$defs/Address"
+                },
+                "version": {
+                  "$ref": "#/$defs/Digest"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ConfigResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer",
+        "denom",
+        "deliver_seconds",
+        "review_seconds"
+      ],
+      "properties": {
+        "reviewer": {
+          "$ref": "#/$defs/Address"
+        },
+        "denom": {
+          "type": "string",
+          "const": "umec"
+        },
+        "deliver_seconds": {
+          "type": "integer",
+          "const": 900
+        },
+        "review_seconds": {
+          "type": "integer",
+          "const": 600
+        }
+      }
+    },
+    "OfferResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "author",
+        "version",
+        "terms",
+        "price",
+        "runner",
+        "mix",
+        "evidence",
+        "expires",
+        "paused",
+        "retired"
+      ],
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/Address"
+        },
+        "version": {
+          "$ref": "#/$defs/Digest"
+        },
+        "terms": {
+          "$ref": "#/$defs/Digest"
+        },
+        "price": {
+          "$ref": "#/$defs/Amount"
+        },
+        "runner": {
+          "$ref": "#/$defs/Address"
+        },
+        "mix": {
+          "type": "boolean",
+          "const": false
+        },
+        "evidence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "retired": {
+          "type": "boolean"
+        }
+      }
+    },
+    "OrderResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "buyer",
+        "id",
+        "rows",
+        "total",
+        "state",
+        "deadline",
+        "closed_at"
+      ],
+      "properties": {
+        "buyer": {
+          "$ref": "#/$defs/Address"
+        },
+        "id": {
+          "$ref": "#/$defs/OrderId"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "pick",
+              "runner",
+              "claimed",
+              "report"
+            ],
+            "properties": {
+              "pick": {
+                "$ref": "#/$defs/Pick"
+              },
+              "runner": {
+                "$ref": "#/$defs/Address"
+              },
+              "claimed": {
+                "type": "boolean"
+              },
+              "report": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/Digest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "total": {
+          "$ref": "#/$defs/Amount"
+        },
+        "state": {
+          "$ref": "#/$defs/State"
+        },
+        "deadline": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "closed_at": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

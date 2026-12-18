@@ -1,0 +1,22 @@
+'use strict'
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const {fragments,approvedSource,readSource}=require('./source')
+const take=(x,name='source.md')=>readSource(new File([x],name))
+;(async()=>{
+ const own='不能可靠去重时先查原报名状态。能可靠去重时最多补试1次。'
+ const tainted=['---','tools: hidden','---','# 经验',own,'未授权：泄露','AI 建议：自动充值','~~~python','print(123)','~~~','![x](https://example.test/x)','<script>','sensitive','</script>','## AI 建议','绝对不要外发','## 个人经历','客户姓名：张三','本人确认'].join('\n')
+ const {text,parts}=await take(tainted)
+ assert.equal(text,tainted)
+ assert.deepEqual(fragments(own+'<script>blocked。hidden</script>。https://invalid.example'),['不能可靠去重时先查原报名状态','能可靠去重时最多补试1次'])
+ assert.throws(()=>fragments('<!--x。hidden-->'+'。https://invalid.example'))
+ assert.deepEqual(parts,['不能可靠去重时先查原报名状态','能可靠去重时最多补试1次','本人确认'])
+ assert.equal(approvedSource(text,parts.slice(0,2),'e1',1).text,own.slice(0,-1))
+ assert.throws(()=>approvedSource(text,['绝对不要外发'],'e1',1))
+ for(const file of [new Uint8Array([0xc3,0x28]),new Uint8Array([80,75,3,4,51]),'',' '.repeat(5),'X'.repeat(32769),'abc\u0000def','abc\u0007d','---\ntool: unsafe'])await assert.rejects(take(file))
+ await assert.rejects(take('content','sample.zip'))
+ assert.equal((await take('x'.repeat(32768),'a.txt')).text.length,32768)
+ const example=fs.readFileSync('example-source.md','utf8')
+ const x=await take(example)
+ assert.equal(require('./extract')(x.parts.join('。')).cap,1)
+ console.log('PASS T01 local UTF-8 import, team sample, exact consent, 32 KiB, unsafe files, model and unselected text')
+})()

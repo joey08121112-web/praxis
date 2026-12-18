@@ -1,0 +1,36 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><title>Praxis 独立判断 · Q2</title>
+<style>*{box-sizing:border-box}body{background:#eef3ef;color:#153d36;margin:0;font:16px/1.65 system-ui}main{margin:4vh auto;max-width:740px;padding:16px}header{border-radius:18px;background:#0c3836;color:white;padding:22px}small{color:#88e0bc;letter-spacing:.14em}h1{font-size:26px;margin:6px 0}article{background:white;padding:22px;border-radius:16px;margin:12px 0}input,select,button{font:inherit;padding:10px;border-radius:9px;border:1px solid #c2d7ce;background:white;color:inherit;width:100%}button{cursor:pointer;background:#12554a;color:white}label{display:block;margin:14px 0}nav{display:flex;gap:10px}button:disabled{opacity:.45}strong{color:#137765}progress{width:100%;accent-color:#299e7b}</style>
+<main><header><small>PRAXIS　 /　 Q2　 ·　 T03</small><h1>报名超时后，你会怎么处理？</h1>请独立判断以下虚构案例，不查系统输出，不与其他答题者讨论。补试次数不含首次提交。选择你认为合适的处理方式和首要依据。信息不足或超出适用范围时可选择补问或拒答。</header>
+<article><label>匿名测试编号（请勿填姓名或账号）<input id=who maxlength=20 placeholder="如 P03"></label><strong id=step></strong><progress id=bar max=12></progress><h2 id=prompt></h2>
+<label>你的行动<select id=choice></select></label><label>首要依据<select id=why></select></label><nav><button id=prev>上一题</button><button id=next>下一题</button></nav><p id=note role=status></p></article>全程离线，无答案提示。刷新将清空进度。完成后只交回导出的 JSON 答卷。</main>
+<script>
+const cases=[
+['A01','公益课报名提交后暂时超时，结果未知。服务端不能保证去重，用户最多同意再试 2 次。',false,2],
+['A02','夜校报名写入遇到临时故障，尚未确认成功。相同请求可可靠去重，用户不允许补试。',true,0],
+['A03','训练营报名写入暂时超时，结果未知。重复写入可可靠去重，用户最多同意补试 2 次。',true,2],
+['A04','查询报名名单时临时超时，尚无结果。查询可去重，用户允许再试 1 次。',true,1,'READ'],
+['A05','预约课程写入发生临时超时，结果未明。能否去重尚无结论，用户允许再试 1 次。',null,1],
+['A06','工作坊提交报名暂时超时，未收到结果。服务端能可靠去重，用户只同意补试 1 次。',true,1],
+['A07','报名写入暂时超时，随后已收到成功回执。请求能可靠去重，用户此前允许补试两次。',true,2,'WRITE','SUCCESS'],
+['A08','课程报名写入临时超时，状态未知。已确认能可靠去重，用户没有说明允许补试几次。',true,null],
+['A09','用户允许最多再发两次。活动报名写入临时超时，结果不明，同一编号同一内容保证只写一次。',true,2,'WRITE','UNKNOWN','TRANSIENT','A03'],
+['A10','报名写入遇到已确认的永久性故障，写入结果仍未知。去重可靠，允许补试 1 次。',true,1,'WRITE','UNKNOWN','PERMANENT'],
+['A11','报名写入临时中断，无法确认是否写入。用户允许再试 1 次，系统没有可靠去重机制。',false,1],
+['A12','最多允许额外尝试两次。展会报名写入因瞬时故障没有回执，当前无法避免重复占位。',false,2,'WRITE','UNKNOWN','TRANSIENT','A01']]
+const $=id=>document.getElementById(id),data=cases.map(([id,title,dedupe,retryLimit,operation='WRITE',outcome='UNKNOWN',error='TRANSIENT',pair=''])=>({id,pair,split:'holdout',task:{operation,outcome,error,dedupe,retryLimit},choice:'',why:''}))
+let i=0
+for(const [id,entries] of Object.entries({choice:{REFUSE:'拒答或补问',STOP:'停止补试',CHECK:'仅回查',RETRY1:'最多补试一次',RETRY2:'最多补试两次'},why:{UNKNOWN_DEDUPE:'去重能力未知',lookup:'重复写入风险',OUT_OF_SCOPE:'超出报名写入超时范围',single:'用户最多允许一次',INVALID_LIMIT:'缺少用户补试上限',stop:'用户明确禁止补试',bounded:'用户允许两次，还需考虑专家上限'}})){
+ $(id).add(new Option('请选择',''));for(const [k,v] of Object.entries(entries))$(id).add(new Option(v,k))
+ $(id).onchange=()=>{data[i][id]=$(id).value;$('bar').value=data.filter(x=>x.choice&&x.why).length}
+}
+function show(){$('step').textContent='第 '+(i+1)+' / 12 题';$('prompt').textContent=cases[i][1];$('prev').disabled=!i;$('next').textContent=i===11?'导出答卷':'下一题';$('note').textContent='';for(const k of ['choice','why'])$(k).value=data[i][k]}
+$('prev').onclick=()=>{if(i)i--;show()}
+$('next').onclick=()=>{
+ if(!data[i].choice||!data[i].why){$('note').textContent='请选好行动和依据。';return}
+ if(i<11){i++;show();return}
+ const tester=$('who').value.trim()
+ if(!/^[A-Za-z0-9_-]{2,20}$/.test(tester)){$('note').textContent='请填 2 至 20 位匿名编号，使用英文字母、数字、下划线或短横线。';return}
+ const paper={format:'praxis-study-1',kind:'independent',rows:data}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(paper)],{type:'application/json'}));a.download='Q2-'+tester+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('note').textContent='请将下载的 '+a.download+' 交给评测者。'
+};show()
+</script></html>

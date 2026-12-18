@@ -1,0 +1,54 @@
+name: Praxis RC6 contract validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Protocol and offline verification
+        run: |
+          node rc-test.js
+          node rc6-test.js
+      - name: Test Rust and build Wasm
+        working-directory: contract
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-unknown-unknown
+          rustc -Vv > toolchain.txt
+          cargo -V >> toolchain.txt
+          test -f Cargo.lock || cargo generate-lockfile
+          cargo test --locked 2>&1 | tee rust-test.log
+          cargo build --release --locked --target wasm32-unknown-unknown
+          cp target/wasm32-unknown-unknown/release/praxis_escrow.wasm .
+          sha256sum praxis_escrow.wasm Cargo.lock > WASM.sha256
+          node ../validate-wasm.js praxis_escrow.wasm
+      - name: Check CosmWasm compatibility
+        working-directory: contract
+        run: |
+          set -euo pipefail
+          cargo install cosmwasm-check --locked --version 1.5.11
+          cosmwasm-check praxis_escrow.wasm 2>&1 | tee vm-check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: praxis-rc6-diagnostics
+          path: |
+            contract/*.log
+            contract/Cargo.lock
+            contract/toolchain.txt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: praxis-rc6-validated
+          path: |
+            contract/praxis_escrow.wasm
+            contract/WASM.sha256
+            contract/Cargo.lock
+

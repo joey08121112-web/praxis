@@ -1,0 +1,115 @@
+{
+  "version": "RC5",
+  "mode": "local-simulation",
+  "node": "v24.15.0",
+  "platform": "win32",
+  "utc": "2026-12-15T03:38:43.334Z",
+  "tests": [
+    {
+      "suite": "test",
+      "pass": true,
+      "ms": 7986,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "check",
+      "pass": true,
+      "ms": 918,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "client-test",
+      "pass": true,
+      "ms": 1947,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "sweep-test",
+      "pass": true,
+      "ms": 329,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "expert-test",
+      "pass": true,
+      "ms": 440,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "domain-test",
+      "pass": true,
+      "ms": 408,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "interview-test",
+      "pass": true,
+      "ms": 387,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc-test",
+      "pass": true,
+      "ms": 2770,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "ui-test",
+      "pass": true,
+      "ms": 6109,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-check",
+      "pass": true,
+      "ms": 3995,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-browser-test",
+      "pass": true,
+      "ms": 8863,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc3-test",
+      "pass": true,
+      "ms": 773,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc4-test",
+      "pass": true,
+      "ms": 584,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc5-test",
+      "pass": true,
+      "ms": 561,
+      "exit": 0,
+      "error": null
+    }
+  ],
+  "external": {
+    "qwen": "not_run",
+    "rust": "not_run",
+    "testnet": "not_run",
+    "independentReview": "pending"
+  },
+  "build": "58f2c854b416acf59220810c4ac988df3ea269857521d865779d7b60034d4cf0",
+  "passed": 14
+}

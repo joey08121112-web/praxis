@@ -1,0 +1,380 @@
+{
+  "format": "praxis-local-1",
+  "order": {
+    "orderId": "4516713f262bd695a8bbfc3f71487ccc",
+    "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+    "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+    "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+    "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+    "taskHash": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+    "amount": "1000000",
+    "denom": "umec",
+    "state": "settled",
+    "job": "ready",
+    "deadlineNs": "1797292483000000000",
+    "nowNs": "1797291883000000000",
+    "height": "12",
+    "paused": false,
+    "blocked": false,
+    "claimTx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB",
+    "closedAtNs": "1797291883000000000",
+    "reportHash": "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41",
+    "downloadUntilNs": "1797378283000000000"
+  },
+  "delivery": {
+    "receipt": {
+      "chainId": "praxis-local-02",
+      "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+      "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "orderId": "4516713f262bd695a8bbfc3f71487ccc",
+      "line": 0,
+      "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+      "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+      "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+      "termsHash": "6e594b45d020bb8846223d765e0a1be211522a38e50f5f9fbade17e76c1c2fd3",
+      "taskHash": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+      "claimTx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB",
+      "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+      "report": {
+        "advice": {
+          "action": "RETRY",
+          "maxExtra": 1,
+          "reason": "同一编号与内容可可靠去重。",
+          "next": "沿用原编号与内容补试。",
+          "stop": "确认成功或达到上限即停。"
+        },
+        "checkerVersion": "replay-1",
+        "cases": [
+          {
+            "faults": [
+              "lost",
+              "done"
+            ],
+            "lookup": "found",
+            "baseline": {
+              "submits": 2,
+              "writes": 1,
+              "lookups": 0,
+              "outcome": "done"
+            },
+            "applied": {
+              "submits": 2,
+              "writes": 1,
+              "lookups": 0,
+              "outcome": "done"
+            }
+          },
+          {
+            "faults": [
+              "lost",
+              "lost",
+              "done"
+            ],
+            "lookup": "found",
+            "baseline": {
+              "submits": 2,
+              "writes": 1,
+              "lookups": 0,
+              "outcome": "stopped"
+            },
+            "applied": {
+              "submits": 2,
+              "writes": 1,
+              "lookups": 0,
+              "outcome": "stopped"
+            }
+          }
+        ]
+      }
+    },
+    "reportSalt": "121d0b20601a0dbfcbc75b0b7d3d1ef4aafbbfbddce621336daf9d55aacc6397",
+    "deliveryTx": "5DAEAA9A0D675FA83959480FEBECEF44B00D51A5B2AA383D6C86B3DB8DCE75EB"
+  },
+  "events": [
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "buy": {
+          "id": "4516713f262bd695a8bbfc3f71487ccc",
+          "valid_until": "1797292003000000000",
+          "items": [
+            {
+              "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+              "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+              "task": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+              "amount": "1000000"
+            }
+          ]
+        }
+      },
+      "funds": [
+        {
+          "denom": "umec",
+          "amount": "1000000"
+        }
+      ],
+      "blockTimeNs": "1797291883000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+      "msg": {
+        "claim": {
+          "id": "4516713f262bd695a8bbfc3f71487ccc",
+          "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "line": 0,
+          "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+          "task": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291883000000000",
+      "mode": "LOCAL_ONLY",
+      "tx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB"
+    },
+    {
+      "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+      "msg": {
+        "deliver": {
+          "id": "4516713f262bd695a8bbfc3f71487ccc",
+          "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "line": 0,
+          "report": "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291883000000000",
+      "mode": "LOCAL_ONLY",
+      "tx": "5DAEAA9A0D675FA83959480FEBECEF44B00D51A5B2AA383D6C86B3DB8DCE75EB"
+    },
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "accept": {
+          "id": "4516713f262bd695a8bbfc3f71487ccc",
+          "reports": [
+            "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41"
+          ]
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291883000000000",
+      "mode": "LOCAL_ONLY"
+    }
+  ],
+  "terms": {
+    "chainId": "praxis-local-02",
+    "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+    "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+    "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+    "title": "报名提交超时检查",
+    "template": "write-timeout-1",
+    "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+    "checkerVersion": "replay-1",
+    "price": "1000000",
+    "denom": "umec",
+    "license": "self_use",
+    "calls": 1,
+    "mix": false,
+    "resale": false,
+    "training": false,
+    "deliverSeconds": 900,
+    "reviewSeconds": 600
+  },
+  "task": {
+    "operation": "WRITE",
+    "error": "TRANSIENT",
+    "outcome": "UNKNOWN",
+    "dedupe": true,
+    "retryLimit": 2
+  },
+  "taskSalt": "3cc54e0be24d977ebc94c68525fb0da64d0cfdaafde0771ecc2abcc2e883df54",
+  "proof": {
+    "snapshot": {
+      "format": "praxis-local-1",
+      "order": {
+        "orderId": "4516713f262bd695a8bbfc3f71487ccc",
+        "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+        "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "taskHash": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+        "amount": "1000000",
+        "denom": "umec",
+        "state": "settled",
+        "job": "ready",
+        "deadlineNs": "1797292483000000000",
+        "nowNs": "1797291883000000000",
+        "height": "12",
+        "paused": false,
+        "blocked": false,
+        "claimTx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB",
+        "closedAtNs": "1797291883000000000",
+        "reportHash": "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41",
+        "downloadUntilNs": "1797378283000000000"
+      },
+      "delivery": {
+        "receipt": {
+          "chainId": "praxis-local-02",
+          "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+          "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "orderId": "4516713f262bd695a8bbfc3f71487ccc",
+          "line": 0,
+          "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+          "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+          "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+          "termsHash": "6e594b45d020bb8846223d765e0a1be211522a38e50f5f9fbade17e76c1c2fd3",
+          "taskHash": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+          "claimTx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB",
+          "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+          "report": {
+            "advice": {
+              "action": "RETRY",
+              "maxExtra": 1,
+              "reason": "同一编号与内容可可靠去重。",
+              "next": "沿用原编号与内容补试。",
+              "stop": "确认成功或达到上限即停。"
+            },
+            "checkerVersion": "replay-1",
+            "cases": [
+              {
+                "faults": [
+                  "lost",
+                  "done"
+                ],
+                "lookup": "found",
+                "baseline": {
+                  "submits": 2,
+                  "writes": 1,
+                  "lookups": 0,
+                  "outcome": "done"
+                },
+                "applied": {
+                  "submits": 2,
+                  "writes": 1,
+                  "lookups": 0,
+                  "outcome": "done"
+                }
+              },
+              {
+                "faults": [
+                  "lost",
+                  "lost",
+                  "done"
+                ],
+                "lookup": "found",
+                "baseline": {
+                  "submits": 2,
+                  "writes": 1,
+                  "lookups": 0,
+                  "outcome": "stopped"
+                },
+                "applied": {
+                  "submits": 2,
+                  "writes": 1,
+                  "lookups": 0,
+                  "outcome": "stopped"
+                }
+              }
+            ]
+          }
+        },
+        "reportSalt": "121d0b20601a0dbfcbc75b0b7d3d1ef4aafbbfbddce621336daf9d55aacc6397",
+        "deliveryTx": "5DAEAA9A0D675FA83959480FEBECEF44B00D51A5B2AA383D6C86B3DB8DCE75EB"
+      },
+      "events": [
+        {
+          "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "msg": {
+            "buy": {
+              "id": "4516713f262bd695a8bbfc3f71487ccc",
+              "valid_until": "1797292003000000000",
+              "items": [
+                {
+                  "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+                  "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+                  "task": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897",
+                  "amount": "1000000"
+                }
+              ]
+            }
+          },
+          "funds": [
+            {
+              "denom": "umec",
+              "amount": "1000000"
+            }
+          ],
+          "blockTimeNs": "1797291883000000000",
+          "mode": "LOCAL_ONLY"
+        },
+        {
+          "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+          "msg": {
+            "claim": {
+              "id": "4516713f262bd695a8bbfc3f71487ccc",
+              "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+              "line": 0,
+              "version": "abd4f25d3e2bc21f639178874447a822fa353386b5af4f6f2a9550f1a3e004ff",
+              "task": "260d6456077d27657d655517edf7b0ef737ead958dd4830f8387558484202897"
+            }
+          },
+          "funds": [],
+          "blockTimeNs": "1797291883000000000",
+          "mode": "LOCAL_ONLY",
+          "tx": "8AB64CD64919E610273B63ADD63DA688FCA90C2C4089640D828201F6093086FB"
+        },
+        {
+          "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+          "msg": {
+            "deliver": {
+              "id": "4516713f262bd695a8bbfc3f71487ccc",
+              "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+              "line": 0,
+              "report": "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41"
+            }
+          },
+          "funds": [],
+          "blockTimeNs": "1797291883000000000",
+          "mode": "LOCAL_ONLY",
+          "tx": "5DAEAA9A0D675FA83959480FEBECEF44B00D51A5B2AA383D6C86B3DB8DCE75EB"
+        },
+        {
+          "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "msg": {
+            "accept": {
+              "id": "4516713f262bd695a8bbfc3f71487ccc",
+              "reports": [
+                "689d1e8865c47b7c1aeeee5befb77f0d5f1350bdfb9fa9a51fd2c36f8d3d9e41"
+              ]
+            }
+          },
+          "funds": [],
+          "blockTimeNs": "1797291883000000000",
+          "mode": "LOCAL_ONLY"
+        }
+      ],
+      "terms": {
+        "chainId": "praxis-local-02",
+        "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "title": "报名提交超时检查",
+        "template": "write-timeout-1",
+        "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+        "checkerVersion": "replay-1",
+        "price": "1000000",
+        "denom": "umec",
+        "license": "self_use",
+        "calls": 1,
+        "mix": false,
+        "resale": false,
+        "training": false,
+        "deliverSeconds": 900,
+        "reviewSeconds": 600
+      }
+    },
+    "publicKey": "MCowBQYDK2VwAyEAgkIOHoMUBYDxuTMnVLLbWIHVfchvyxRMNaqmC9a7aCQ=",
+    "signature": "Ys1uH4YCtlsWt15fioNisRgrOxN+xO3Z0vpVGogzhI1zKCq1cB8RFTAwWiFZ8gXRWfA6xeeLi83hZTjG9RnrAw=="
+  }
+}

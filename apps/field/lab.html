@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Praxis · 写入故障实验室</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3ef;color:#102f34;font:15px/1.6 system-ui,"Microsoft YaHei";margin:auto;padding:24px 4%;max-width:1220px}header,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header{border-bottom:1px solid #bccdc6;padding-bottom:16px}strong{font:700 29px Georgia}small,footer{color:#486065;font-size:13px}h1{font-size:clamp(25px,3vw,38px);margin:24px 0 4px}h2{font-size:18px;margin:0}p{margin:5px 0 14px}nav,footer{margin:20px 0}select,button{font:inherit;color:inherit;background:white;border:1px solid #bfd1c9;padding:8px;border-radius:9px;cursor:pointer}button:hover{outline:2px solid #128478}#save{background:#11383a;color:white}
+main,.stats{display:grid;gap:16px;grid-template-columns:1fr 1.14fr}.stats{grid-template-columns:repeat(3,1fr);margin-bottom:16px;background:#103439;color:#fff;padding:22px;border-radius:18px}.stats b{display:block;font:500 clamp(22px,3vw,36px)/1.3 monospace;color:#92f2c6}.stats div+div{border-left:1px solid #466466;padding-left:15px}
+article{background:white;border:1px solid #d9e1dc;border-radius:18px;padding:22px;min-width:0}.matrix{display:grid;grid-template-columns:3.8em repeat(8,1fr);gap:5px;align-items:center;text-align:center;margin:18px 0;font:13px monospace}.matrix button{padding:0;height:36px;border:none;border-radius:6px;color:#075448;background:#c0efdc;font-weight:bold}.matrix .hold{color:#705021;background:#fae7ba}.matrix .bad{color:#94261a;background:#ffcfc8}.matrix [aria-pressed=true]{outline:3px solid #173a40;outline-offset:1px}
+section{padding:16px;background:#f2f6f5;border-radius:12px;margin:12px 0}.track{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}.track span{padding:4px 9px;background:#fff;border-radius:6px;font-size:13px}.track .warn{background:#ffdad2;color:#852313}.track .good{background:#c0efdc;color:#0c5444}#detail{color:#13645b;font-weight:600}
+@media(max-width:850px){main{grid-template-columns:1fr}.stats{font-size:12px;padding:14px;gap:6px}.stats div+div{padding-left:8px}article{padding:14px}.matrix{gap:4px;grid-template-columns:3em repeat(8,1fr)}}
+</style>
+<header><strong>◈ Praxis</strong><small>故障实验室　 /　 06　 ·　 本地模拟</small></header>
+<h1>报名已写入，回执却丢了。还要重试吗？</h1>
+<p>在相同的故障下，对比直接重发和专家规则。点击格子查看决策。</p>
+<nav><label>专家补试上限　<select id="cap"><option value="1">1 次</option><option value="2">2 次</option></select></label>
+<label>实验策略　<select id="mode"><option value="standard">专家规则</option><option value="blind">注入错误 · 强制重发</option><option value="over">注入错误 · 忽略买家上限</option></select></label>
+<button id="save">导出 48 组结果 ↓</button></nav>
+<div class="stats" aria-live="polite"><div>符合预期<b id="pass"></b></div><div>重复写入场景<b id="dup"></b></div><div>仍需人工核查<b id="manual"></b></div></div>
+<main><article><div class="row"><h2>故障矩阵</h2><button id="jump">下一处差异</button></div>
+<small>行按去重能力和买家上限划分，列按连续丢包次数划分。</small>
+<div class="matrix" id="grid"></div>
+<p>✓ 已确认　 ·　 — 停止或待核　 ·　 × 违反规则</p>
+<small>查到、隐藏、超时、禁用是四种回查条件。可靠去重时无需回查，多列可能得到同一结果。</small></article>
+<article aria-live="polite"><h2 id="scenario"></h2><small id="condition"></small>
+<section id="base"></section><section id="live"></section>
+<div id="detail"></div></article></main>
+<footer>首次提交已写入，基线固定多发一次。组合计数不能推算实际事故率或专家水平。错误注入只影响本页。</footer>
+<script src="policy.js"></script><script src="sweep.js"></script><script src="visual.js"></script></html>

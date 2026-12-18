@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Praxis · 经验工作室</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1020px;padding:28px 5%;background:#f6f5ef;color:#183631;font:15px/1.75 system-ui,"Microsoft YaHei"}header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #cbd7cf;padding-bottom:18px}strong{font:700 30px Georgia}small,label{color:#50665f}h1{font-size:30px;margin:26px 0 4px}h2{font-size:19px;margin:0 0 12px}p{margin:6px 0 15px}article{background:white;padding:24px;border:1px solid #dbe3df;border-radius:16px;margin:16px 0;overflow-wrap:anywhere}button,select,input,textarea{font:inherit;border:1px solid #c6d5cd;border-radius:8px;padding:8px 12px;background:white;color:inherit;margin:5px 3px;max-width:100%}button{cursor:pointer;font-weight:600}button:hover{border-color:#156957;background:#edf7ed;color:#154437}.go{background:#086b58;color:white;border-color:#086b58}textarea{width:98%;min-height:105px}b{color:#076655}code{overflow-wrap:anywhere;font-size:13px}#msg{position:sticky;top:0;background:#ffedc5;color:#713a00;white-space:pre-wrap}aside{padding:15px;background:#eaf6ef;border-radius:10px;margin:12px 0;white-space:pre-wrap}.tag{background:#f7eacc;padding:4px 12px;border-radius:20px;font-size:13px}.unit{padding:14px 0;border-top:1px solid #dde4df}pre{white-space:pre-wrap}button:disabled{opacity:.45} @media(max-width:600px){body{padding:12px}article{padding:16px}h1{font-size:24px}}
+
+body{background:#eff3f2;max-width:1220px;color:#132e32}header{padding-bottom:15px}header strong{font:700 27px Georgia}.hero{margin:20px 0;background:linear-gradient(115deg,#0d3035,#115149);color:white;display:flex;align-items:center;justify-content:space-between;padding:30px 34px;border-radius:20px;gap:20px}.hero h1{margin:12px 0;font-size:clamp(22px,3vw,34px)}.hero small{color:#8cdcc8;letter-spacing:1px}.hero p{color:#c7e4de;margin:0}.hero svg{flex-shrink:0}article{box-shadow:0 5px 18px #12352c07;padding:26px}summary{cursor:pointer;color:#076655;font-weight:600;padding:10px 0}#quiz label{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;border-bottom:1px solid #e3ebe8;padding:6px}#bar{padding:12px;background:#fff;border-radius:12px}#bar a{color:#09675b}#msg:not(:empty){padding:12px;z-index:5}#log{max-height:220px;overflow:auto;font-size:12px}.unit{margin-top:10px;background:#f5f8f7;border-radius:12px;padding:14px}#score,#result{border-left:4px solid teal}#balance{font-weight:600}select{background:#fbfcfc}#trial{background:#12584e;color:white;margin-top:18px}button:focus-visible{outline:3px solid #e9a63a}@media(max-width:780px){.hero svg{display:none}.hero,article{padding:18px}header span:not(.tag){display:none}}
+progress,meter{accent-color:#087863;width:100%;height:18px}#meter{margin-top:15px}.compare{padding:16px;background:white;border-radius:10px;margin:12px 0}.bar{display:grid;grid-template-columns:74px minmax(50px,1fr) 38px;align-items:center;gap:10px}.bar+b{display:block;margin-top:14px}
+</style>
+<header><strong>◈ &nbsp;Praxis</strong><span>技能工作室　 /　 RC6</span><span class="tag">本地模拟 · 无真实付款</span><a href="/lab.html" target="_blank" rel="noopener">故障实验室 ↗</a><a href="/studio.html" target="_blank" rel="noopener">专家工作台 ↗</a><a href="/benchmark.html" target="_blank" rel="noopener">跨领域盲测 ↗</a><a href="/interview.html" target="_blank" rel="noopener">专家访谈 ↗</a><a href="/field.html" target="_blank" rel="noopener">中英文试测 ↗</a></header>
+<div class="hero"><div><small>PRAXIS　 /　 SKILL 01　 ·　 WRITE TIMEOUT</small><h1>报名提交超时，还能再点一次吗？</h1><p>从一段工作经验，到一份可以复测的判断。</p>
+</div><svg viewBox="0 0 260 128" width="260" role="img" aria-label="同一次请求在重发与回查下的两种路径"><g fill="none" stroke-width="2"><path stroke="#edba82" d="M16 64H54Q76 64 86 44T120 24H230"/><path stroke="#94ebce" d="M16 64H54Q76 64 86 84T120 104H230"/></g><g fill="#edba82"><circle cx="178" cy="24" r="7"/><circle cx="225" cy="24" r="7"/></g><g fill="#94ebce"><circle cx="225" cy="104" r="7"/><circle cx="16" cy="64" r="7"/></g><g font-size="12" fill="white"><text x="120" y="48">直接重发 · 可能写入两条</text><text x="120" y="90">先查状态 · 保留原记录</text></g></svg></div><div id="msg" role="alert"></div>
+<article id="login"><h2>配对工作台</h2>从启动窗口复制一次性配对码。每个角色使用一个标签页，5 分钟内有效。<p>① author 作者登记　→　② reviewer 独立出题　→　③ buyer 模拟购买</p><input type="password" id="code" placeholder="输入配对码"><button class="go" id="pair">进入工作台</button></article>
+<div hidden id="bar"><span id="identity"></span>　<button id="refresh">刷新</button><a href="/" target="_blank" rel="noopener">打开另一角色</a></div>
+<article id="author" hidden><h2>01　提炼并校准</h2>
+<label>单次案例 · 仅限本人有权使用的脱敏经验<input id="file" type="file" accept=".md,.txt"></label>
+<textarea id="story">报名写入超时，结果未知。无法可靠去重时，先查原报名状态，查询无果就转人工。若同编号同内容能可靠去重，最多补试一次。</textarea>
+<p>默认文本为虚构示例。只处理同一事件的复述，请先去除客户、姓名、联系方式等信息。</p>
+<label>匿名事件号 <input id="eventId" value="E1" maxlength="40"></label><label>来源修订 <input id="rev" type="number" min="1" value="1"></label>
+<button id="split">列出可授权原句</button><div id="parts"></div>
+<small>只勾选本人有权使用的原句。多段仍计一次，外部模型还需单次同意。修改材料后重新选择。</small><br>
+<button id="extract">本地提取候选</button><small>固定句式提取，原文不上传。请核对原句和例外。</small>
+<details><summary>可选 · Qwen 辅助起草</summary>
+<p>默认仅使用本机 Ollama。选择百炼将把下方片段发往阿里云北京，可能产生费用，服务端须配置 DASHSCOPE_API_KEY。服务日志由本机设置决定。请勿填入客户资料或凭据。</p>
+<select id="domain"><option value="write">软件重试</option><option value="returns">电商售后 · 仅研究</option><option value="qa">外观质检 · 仅研究</option></select><select id="provider"><option value="local">本机 Ollama</option><option value="dashscope">百炼北京 · Qwen Plus（外发）</option></select><p id="providerStatus" role="status"></p><textarea id="excerpt" placeholder="可点击填入已选原句，发送前逐项核对"></textarea>
+<label><input type="checkbox" id="consent">授权所选服务处理此段脱敏内容一次</label>
+<button id="fillExcerpt">填入已选原句</button><button id="draft">核对引用并起草</button>
+<button id="adopt" hidden>原意一致，采用候选并重新授权</button></details>
+<aside id="quotes">确认无去重时只回查，不自动重发。</aside>
+<label>可靠去重时允许补试 <select id="cap"><option value="1">1 次</option><option value="2">2 次</option></select></label>
+<p>校准题 · 首次与第二次写入都丢失响应，第三次能确认成功。去重可靠，买家允许补试 2 次。你会提交几次？</p>
+<select id="prediction"><option value="">请先作答</option><option>2</option><option>3</option></select>
+<label><input type="checkbox" id="confirm">已核对本人规则和来源，仅试跑</label>
+<details open><summary>专家一致性测评 · 请先独立判断以下 6 种情况</summary><div id="quiz"></div></details><button id="trial">试跑三题</button><progress id="meter" hidden max="6" value="0" aria-label="自评匹配题数"></progress><aside id="result" hidden></aside><a id="proof" hidden target="_blank" rel="noopener">查看本次规则的 48 组故障对照 ↗</a>
+<div id="sale" hidden><label><input id="permit" type="checkbox">另行允许模拟按次出售 · 0.01 MEC · 禁止转售与训练</label><button class="go" id="publish">登记待评审版本</button></div></article>
+<article id="reviewer" hidden><h2>02　独立评审</h2><p>新题 · 无可靠去重，买家允许补试一次。首次写入后丢失响应，回查超时。请预先选择预期行为，再对指定版本执行测试。失败版本需重新登记。</p>
+<select id="answer"><option value="">选择预期</option><option value="check">仅回查一次，结果未知</option><option value="retry">补发一次并确认成功</option></select>
+<aside id="score" hidden></aside></article>
+<article id="buyer" hidden><aside id="balance"></aside><details><summary>查看本地合约消息（未广播）</summary><pre id="log"></pre></details><h2>03　购买一次判断</h2><label>单次预算上限（模拟 umec）<input id="budget" type="number" min="0" value="1000000"></label><div id="catalog"></div>
+<p>写入后临时故障，结果未知。仅发送任务类型、结果、故障、去重条件及补试上限。</p>
+<select id="ded"><option value="">能否可靠去重？</option><option value="no">不能</option><option value="yes">能</option></select>
+<label>补试上限<select id="limit"><option>2</option><option>1</option><option>0</option></select></label>
+<button id="quote">查询报价</button><aside id="bill" hidden></aside><p><small>原任务保留在当前浏览器，最多可供复验 24 小时。请勿清除站点数据。导出文件含明文任务和本单随机盐，请妥善保管。</small></p><button class="go" hidden id="buy">确认模拟托管并执行</button>
+</article>
+<article id="records" hidden><div class="row"><h2 id="title"></h2><button id="advance" hidden>所有模拟订单快进 15 分钟</button></div><div id="list"></div></article>
+<script src="/verify.js"></script><script src="/audit.js"></script><script src="/buyer-store.js"></script><script src="/score.js"></script><script src="/reason.js"></script><script src="/extract.js"></script><script src="/source.js"></script><script src="/handoff.js"></script><script src="/client.js"></script><script src="/policy.js"></script><script src="/center.js"></script><script src="/workbench.js"></script></html>

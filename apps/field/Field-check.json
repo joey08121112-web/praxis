@@ -1,0 +1,170 @@
+{
+  "build": "e19b8549b679cca60eaa233f9376051166f3b3f81498452ad485cf47ca5c0cc1",
+  "started": "2026-12-15T14:19:51.567Z",
+  "external": {
+    "ME": {
+      "error": "EACCES"
+    },
+    "rustc": "unavailable",
+    "cargo": "unavailable",
+    "sdk": "missing",
+    "wasm": {
+      "verified": false,
+      "steps": [
+        {
+          "name": "rustc",
+          "ok": false,
+          "code": "ENOENT"
+        }
+      ]
+    },
+    "qwen": {
+      "verified": false,
+      "model": "qwen-plus",
+      "results": [
+        {
+          "case": 1,
+          "http": null,
+          "reason": "EACCES"
+        }
+      ]
+    }
+  },
+  "outstanding": [
+    "Qwen live cases",
+    "Rust tests, Wasm ABI and VM",
+    "ME RPC and REST",
+    "ME SDK",
+    "Manual confirmation of author consent, registration and review receipts",
+    "Real settlement and timed refund with independent balance checks",
+    "External reviewer and device test, archive retention and restore"
+  ],
+  "local": [
+    "test",
+    "check",
+    "client-test",
+    "sweep-test",
+    "expert-test",
+    "domain-test",
+    "interview-test",
+    "rc-test",
+    "ui-test",
+    "team-check",
+    "team-browser-test",
+    "rc3-test",
+    "rc4-test",
+    "rc5-test",
+    "rc6-test",
+    "q1-test",
+    "provision-test.cjs",
+    "ops/test.cjs",
+    "live/model-test.cjs",
+    "live/test.cjs",
+    "live/deployment-test.cjs",
+    "live/browser-test.cjs",
+    "hub-test.js",
+    "hub-browser-test.js",
+    "hub-tls-test.js",
+    "product-test.js",
+    "product-browser.js",
+    "fix-test.js",
+    "gate-test.cjs",
+    "network-test.cjs",
+    "workspace-test.cjs",
+    "balance-test.cjs",
+    "source-test.cjs"
+  ],
+  "evidence": [
+    {
+      "id": "T01",
+      "task": "Source consent",
+      "localSuites": [
+        "ui-test",
+        "q1-test",
+        "source-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T02",
+      "task": "Release and revocation",
+      "localSuites": [
+        "fix-test.js",
+        "gate-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T03",
+      "task": "Expert blind review",
+      "localSuites": [
+        "sweep-test",
+        "product-test.js",
+        "gate-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T04",
+      "task": "Escrow",
+      "localSuites": [
+        "ops/test.cjs",
+        "test",
+        "network-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T05",
+      "task": "Job recovery",
+      "localSuites": [
+        "fix-test.js",
+        "product-test.js",
+        "workspace-test.cjs",
+        "live/test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T06",
+      "task": "Signed delivery",
+      "localSuites": [
+        "gate-test.cjs",
+        "product-browser.js"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T07",
+      "task": "Settlement",
+      "localSuites": [
+        "test",
+        "live/test.cjs",
+        "balance-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T08",
+      "task": "Timeout refund",
+      "localSuites": [
+        "test",
+        "live/test.cjs",
+        "balance-test.cjs"
+      ],
+      "independent": "pending"
+    },
+    {
+      "id": "T09",
+      "task": "Isolation and purge",
+      "localSuites": [
+        "gate-test.cjs",
+        "fix-test.js",
+        "workspace-test.cjs",
+        "product-browser.js"
+      ],
+      "independent": "pending"
+    }
+  ],
+  "finished": "2026-12-15T14:21:28.720Z"
+}

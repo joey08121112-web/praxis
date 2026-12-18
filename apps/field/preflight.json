@@ -1,0 +1,14 @@
+{
+  "time": "2026-12-15T00:26:38.176Z",
+  "network": "mechain_400-1",
+  "rustc": "unavailable",
+  "cargo": "unavailable",
+  "rustup": "unavailable",
+  "ollama": {
+    "error": "ECONNREFUSED"
+  },
+  "ME": {
+    "error": "EACCES"
+  },
+  "dashscopeConfigured": false
+}

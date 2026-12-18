@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Praxis · 专家访谈</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1280px;padding:20px 4%;font:15px/1.7 system-ui,"Microsoft YaHei";background:#f0f4f0;color:#17393a}header,nav,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid #c7d8d3;padding-bottom:15px}strong{font:700 30px Georgia}h1{font-size:clamp(23px,3vw,34px);margin:22px 0 0}p{margin:5px 0 14px}h2{font-size:18px;margin:0 0 12px}main{display:grid;grid-template-columns:1fr 1.15fr;gap:15px}article{background:white;border:1px solid #d6e2db;padding:20px;border-radius:16px;min-width:0;margin-bottom:15px}small,footer{color:#52716b;font-size:13px}button,select,input,textarea{font:inherit;color:inherit;border:1px solid #bdd3c9;border-radius:9px;background:white;padding:7px 10px;max-width:100%}button,select,summary{cursor:pointer}button:hover{outline:2px solid #72baaa}button:disabled{opacity:.48;cursor:default}button.primary{background:#115d53;color:white}textarea{width:100%;min-height:70px}nav{justify-content:flex-start;margin:10px 0}section{background:#113639;border-radius:16px;padding:22px;color:white;margin-bottom:15px}section select,section button,section input{color:#103735}section small{color:#b4d6d1}#range{color:#93efcc;font:600 25px monospace;margin:12px 0}#conflicts:not(:empty),#alert:not(:empty){color:#813d14;background:#fff1d8;padding:12px;border-radius:10px;margin-bottom:12px}#list,#versions{max-height:395px;overflow:auto}aside{padding:12px 0;border-top:1px solid #dce5de;overflow-wrap:anywhere}aside button{float:right;padding:3px 9px}aside b{color:#137263}#note,#why{width:100%}summary{font-weight:600}input[type=file]{font-size:13px}#metric{white-space:pre-wrap;color:#126556}#progress{height:7px;border-radius:10px;background:#35605e;overflow:hidden;margin:12px 0}#fill{height:100%;background:#89f4ca}details{margin:10px 0}footer{margin-bottom:20px}label{display:block;margin:8px 0}#status{overflow-wrap:anywhere}
+@media(max-width:800px){main{grid-template-columns:1fr}article,section{padding:16px}}
+</style>
+<header><strong>◈ Praxis</strong><span>经验提炼　 /　 09</span><select id="domain" aria-label="领域"><option value="returns">电商售后</option><option value="qa">外观质检</option><option value="write">软件可靠性</option></select></header>
+<h1>从具体案例，问出专家的判断边界</h1><p>记录动作与原因，遇到冲突先核实。所有材料只在本机处理。</p>
+<div role="alert" id="alert"></div><main><div>
+<section><div class="bar"><h2>01　主动追问</h2><small id="turn"></small></div>
+<small>符合已有判断的上限范围</small><div id="range"></div><div id="progress"><div id="fill"></div></div>
+<p id="question"></p><div id="respond"><label>你的选择　<select id="action"></select></label><label>判断依据<input id="why" maxlength="300" placeholder="请简述为什么这样处理"></label><button id="reply">记录并继续 →</button></div></section>
+<article><h2>02　案例与冲突</h2>
+<nav><button id="demo">载入虚构案例</button><button id="clash">演示规则冲突</button><button id="new">清空草稿</button></nav>
+<div id="conflicts"></div>
+<details><summary>从已脱敏的工作记录导入</summary><p>仅导入本人有权使用的材料。UTF-8 JSON 数组，每条使用稳定的匿名事件编号。导入前请清空草稿。</p><input type="file" id="train" accept=".json"><button id="format">下载案例示例</button></details>
+<div id="list"></div></article></div>
+<div><article><h2>03　冻结技能版本</h2><p id="rule"></p>
+<label>变更说明<input id="note" maxlength="200" placeholder="例如 复核百元边界案例"></label>
+<label><input type="checkbox" id="confirm"> 我已核对依据，并同意将脱敏材料保存在本机</label>
+<nav><button class="primary" id="save">保存新版本</button><button id="archive">导出历史</button></nav>
+<small id="status"></small><div id="versions"></div>
+<details><summary>恢复历史与校验</summary><p>仅接受当前领域的完整历史或其延长版本。旧版本可载入为草稿，不覆盖已保存记录。</p><input id="restore" type="file" accept=".json"></details></article>
+<article><h2>04　独立出题与版本复测</h2>
+<p>先冻结版本，由独立出题人载入未用于提炼的案例。题面仅含匿名编号和条件，答案沿用案例中的专家动作。</p>
+<input type="file" id="hold" accept=".json"><nav><button id="examples">用虚构留出集复演</button></nav>
+<small id="preview"></small><nav><button id="paper" disabled>下载文字题</button><button id="cases">下载题面</button><button id="answers">另存答案</button><button class="primary" id="grade">同题复测</button></nav><div id="metric"></div>
+<small>答案由出题人保管。严格盲测请在版本评估页先锁定预测，再导入答案。同题复测用于内部回顾。</small></article></div></main>
+<footer>仅从三个固定模板反推整数阈值。依据由专家填写，系统不推断未记录的因果关系。历史含明文材料，请妥善保管并导出备份。</footer>
+<script src="extract.js"></script><script src="domains.js"></script><script src="interview.js"></script><script src="workshop.js"></script></html>

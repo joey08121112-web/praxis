@@ -1,0 +1,307 @@
+{
+  "version": "Field",
+  "manifest": "e19b8549b679cca60eaa233f9376051166f3b3f81498452ad485cf47ca5c0cc1",
+  "utc": "2026-12-15T14:21:27.577Z",
+  "node": "v24.15.0",
+  "mode": "local-simulation",
+  "passed": 33,
+  "tests": [
+    {
+      "suite": "test",
+      "pass": true,
+      "ms": 7531,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "check",
+      "pass": true,
+      "ms": 798,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "client-test",
+      "pass": true,
+      "ms": 1726,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "sweep-test",
+      "pass": true,
+      "ms": 243,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "expert-test",
+      "pass": true,
+      "ms": 263,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "domain-test",
+      "pass": true,
+      "ms": 270,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "interview-test",
+      "pass": true,
+      "ms": 284,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc-test",
+      "pass": true,
+      "ms": 1653,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "ui-test",
+      "pass": true,
+      "ms": 4472,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-check",
+      "pass": true,
+      "ms": 3474,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "team-browser-test",
+      "pass": true,
+      "ms": 6579,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc3-test",
+      "pass": true,
+      "ms": 596,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc4-test",
+      "pass": true,
+      "ms": 466,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc5-test",
+      "pass": true,
+      "ms": 533,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "rc6-test",
+      "pass": true,
+      "ms": 263,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "q1-test",
+      "pass": true,
+      "ms": 494,
+      "exit": 0,
+      "error": null
+    },
+    {
+      "suite": "provision-test.cjs",
+      "pass": true,
+      "ms": 259,
+      "exit": 0,
+      "summary": [
+        "PASS mock SDK initialization, intent, config query, fail-closed missing artifacts, wrong chain, code, hash and roles"
+      ]
+    },
+    {
+      "suite": "ops/test.cjs",
+      "pass": true,
+      "ms": 289,
+      "exit": 0,
+      "summary": [
+        "PASS 6 contract messages and order state gates",
+        "PASS mock SDK to RPC + REST escrow confirmation",
+        "PASS wrong chain/price/hash/roles, early refund, replay and uncertain receipt",
+        "PASS synthetic Qwen 1/2, conflict blocked, auth fail-stop"
+      ]
+    },
+    {
+      "suite": "live/model-test.cjs",
+      "pass": true,
+      "ms": 809,
+      "exit": 0,
+      "summary": [
+        "PASS mock extraction to version, quote, no plaintext and no fallback on inconsistent cap"
+      ]
+    },
+    {
+      "suite": "live/test.cjs",
+      "pass": true,
+      "ms": 4430,
+      "exit": 0,
+      "summary": [
+        "PASS temporary synthetic wallet isolation and encrypted storage",
+        "PASS two claim replays, only one seller execution",
+        "PASS refund on rejection/pause, stale approval, buyer-only timeout and double refund guard",
+        "PASS fixture publish, attest, buyer quote, buy A/B, claim, seller execution, verify, accept, refund, reconcile, retire, pause",
+        "PASS denied mismatched role, preclaim, tampered task/report, terminal replay, refund 899/900"
+      ]
+    },
+    {
+      "suite": "live/deployment-test.cjs",
+      "pass": true,
+      "ms": 266,
+      "exit": 0,
+      "summary": [
+        "PASS synthetic store/instantiate receipt, gzip checksum, wrong creator, address, code ID, admin, reviewer"
+      ]
+    },
+    {
+      "suite": "live/browser-test.cjs",
+      "pass": true,
+      "ms": 1619,
+      "exit": 0,
+      "summary": [
+        "PASS Chromium renders 24 actions, authenticated check; denied unauthenticated, cross-origin and extraneous arguments"
+      ]
+    },
+    {
+      "suite": "hub-test.js",
+      "pass": true,
+      "ms": 4944,
+      "exit": 0,
+      "summary": [
+        "PASS 12/12 OpenAPI operations / 160 HTTP checks including access, replay, invalid bodies, expiry",
+        "PASS two sellers, two buyers, concurrent holds, restart after save, recovery, payouts and withdrawals"
+      ]
+    },
+    {
+      "suite": "hub-browser-test.js",
+      "pass": true,
+      "ms": 8765,
+      "exit": 0,
+      "summary": [
+        "PASS Chromium author x2, review, ranking, quote, buy, re-pair, replay, payout and sales"
+      ]
+    },
+    {
+      "suite": "hub-tls-test.js",
+      "pass": true,
+      "ms": 988,
+      "exit": 0,
+      "summary": [
+        "PASS HTTPS with verified temporary cert, 5 independent connections, wrong origin denied"
+      ]
+    },
+    {
+      "suite": "product-test.js",
+      "pass": true,
+      "ms": 8397,
+      "exit": 0,
+      "summary": [
+        "PASS Team 2 accounts, expiry, revocation, 6-case review, ratings and recovery / OpenAPI operations / 225 HTTP checks including access, replay, invalid bodies, expiry",
+        "PASS two sellers, two buyers, concurrent holds, restart after save, recovery, payouts and withdrawals"
+      ]
+    },
+    {
+      "suite": "product-browser.js",
+      "pass": true,
+      "ms": 6982,
+      "exit": 0,
+      "summary": [
+        "PASS Chromium 390px file import, scope, encrypted order, cancellation, simulated payout, buyer and author receipts, unrelated author isolation"
+      ]
+    },
+    {
+      "suite": "fix-test.js",
+      "pass": true,
+      "ms": 3975,
+      "exit": 0,
+      "summary": [
+        "PASS duplicate JSON and duplicate use of one trial denied",
+        "PASS new request key returns same claim, one ledger entry",
+        "PASS durable uncertain state after interruption and restart; no automatic re-execution",
+        "PASS distinct revision paused; withdrawn family cannot be reused",
+        "PASS source withdrawal cascades, preserves unrelated author and enables refund",
+        "PASS idle cleanup after simulated clock +25h, without HTTP requests"
+      ]
+    },
+    {
+      "suite": "gate-test.cjs",
+      "pass": true,
+      "ms": 22614,
+      "exit": 0,
+      "summary": [
+        "PASS bilingual task matrix and ambiguous or contradictory intent refusal",
+        "PASS account recovery, old session invalidation and code replay denial",
+        "PASS same staged HTTP buyer requests to simulated contract: A only, then A+B, 735001 each",
+        "PASS encrypted buyer input to single/dual staging, no sample fallback, nonce, account, price, budget, expiry, cancel, substitution",
+        "PASS approved local source to testnet staging, author/chain restrictions and replaced grants",
+        "PASS 6 signed orders independently scored; bad commitments, issuer, reused orders and changed tasks rejected",
+        "PASS prior order after replacement and ordinary retirement, withdrawal blocks further release",
+        "PASS local withdrawal blocks linked operator checks",
+        "PASS encrypted mirror, corruption, no overwrite, clean restart with 6 orders and withdrawal intact"
+      ]
+    },
+    {
+      "suite": "network-test.cjs",
+      "pass": true,
+      "ms": 278,
+      "exit": 0,
+      "summary": [
+        "PASS umec boundaries and missing linked amount blocked",
+        "PASS all encrypted fields bound, unsupported tasks rejected, active-store expiry and purge"
+      ]
+    },
+    {
+      "suite": "workspace-test.cjs",
+      "pass": true,
+      "ms": 496,
+      "exit": 0,
+      "summary": [
+        "PASS three persisted groups, original in-flight records, wallet/deployment reuse, pinned run and stale path guards",
+        "PASS duplicate purchase across groups rejected, order binding cannot drift",
+        "PASS private copies expire at 24h or refund. Legacy data, receipts and deployment retained"
+      ]
+    },
+    {
+      "suite": "balance-test.cjs",
+      "pass": true,
+      "ms": 327,
+      "exit": 0,
+      "summary": [
+        "PASS umec buyer, author, runner and escrow deltas. Fee split, unrelated transfer, wrong denomination, unstable blocks"
+      ]
+    },
+    {
+      "suite": "source-test.cjs",
+      "pass": true,
+      "ms": 269,
+      "exit": 0,
+      "summary": [
+        "PASS T01 local UTF-8 import, team sample, exact consent, 32 KiB, unsafe files, model and unselected text"
+      ]
+    }
+  ],
+  "external": {
+    "qwen": "not_run",
+    "rust": "not_run",
+    "testnet": "not_run",
+    "independentReview": "pending",
+    "physicalDevices": "not_run"
+  }
+}

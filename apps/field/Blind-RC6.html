@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Praxis · 独立记录</title>
+<style>body{background:#edf2ef;color:#11363c;font:16px/1.6 system-ui;margin:0}main{width:min(810px,92%);margin:4vh auto}header{background:#092a35;color:white;border-radius:18px;padding:24px}header small{color:#86f0ce}h1{margin:6px 0}form,article{margin-top:14px;background:white;padding:20px;border-radius:16px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}input,select,button{box-sizing:border-box;border-radius:9px;border:1px solid #adcac6;padding:11px;font:inherit;background:white;color:#164448}input,select{display:block;width:100%}button{cursor:pointer;background:#116359;color:white;margin:10px 5px 0 0}button:disabled{opacity:.4}#msg{color:#ae4428}li{margin:6px 0}</style>
+<main><header><small>PRAXIS / 06　·　OFFLINE</small><h1>先记录你的判断</h1>请用未参与提炼的报名案例独立作答。不填姓名、业务原文或凭据。此页不含模型、答案或上传功能，关闭页面会清空记录。</header>
+<form id="paper"><section><label>匿名案例编号<input id="eid" required pattern="[A-Za-z0-9_\-]{1,40}" placeholder="H01"></label>
+<label>复述配对编号（可空）<input id="pair" placeholder="已有记录编号"></label></section><h3>当时已知的事实</h3><section id="facts"></section><h3>你的选择</h3><section id="answers"></section>
+<button>保存此题</button><button id="undo" type=button>撤销上一题</button><p id="msg" role=alert></p></form>
+<article><b id="count"></b><ol id="list"></ol>请核对后导出交给评测者。导出的仅为结构化事实、行动、理由与编号。<br><button id="save">导出独立判断</button></article></main>
+<script>
+const $=k=>document.getElementById(k),rows=[]
+function select(dest,k,label,options){
+ const l=document.createElement('label');l.textContent=label
+ const e=document.createElement('select');e.id=k;e.required=true;e.add(new Option('请选择',''))
+ for(const [v,t] of Object.entries(options))e.add(new Option(t,v))
+ l.append(e);$(dest).append(l)
+}
+select('facts','op','操作',{WRITE:'写入',READ:'读取'})
+select('facts','out','结果',{SUCCESS:'已成功',UNKNOWN:'未知'})
+select('facts','err','故障',{TRANSIENT:'临时',PERMANENT:'永久'})
+select('facts','ded','可靠去重',{yes:'能',no:'不能',unknown:'不清楚'})
+select('facts','limit','买家补试上限',{0:'0',1:'1',2:'2',unknown:'未说明'})
+select('answers','choice','行动',{RETRY2:'最多补试两次',CHECK:'仅回查',STOP:'停止补试',RETRY1:'最多补试一次',REFUSE:'拒答或补问'})
+select('answers','why','关键依据',{INVALID_LIMIT:'补试限制缺失',bounded:'买方上限两次，按专家上限裁决',lookup:'存在重复写入风险',OUT_OF_SCOPE:'超出报名写入超时范围',stop:'买方禁止补试',UNKNOWN_DEDUPE:'去重条件未确认',single:'买方仅允许一次'})
+function show(){
+ $('list').replaceChildren();$('count').textContent=rows.length+' / 200 份记录'
+ for(const r of rows){const li=document.createElement('li');li.textContent=r.id+' · '+r.choice+' · '+r.why;$('list').append(li)}
+ $('undo').disabled=$('save').disabled=!rows.length
+}
+$('paper').onsubmit=e=>{
+ e.preventDefault();const id=$('eid').value,pair=$('pair').value.trim(),v=k=>$(k).value
+ const task={operation:v('op'),outcome:v('out'),error:v('err'),dedupe:v('ded')==='unknown'?null:v('ded')==='yes',retryLimit:v('limit')==='unknown'?null:+v('limit')}
+ const choice=v('choice'),why=v('why')
+ if(rows.some(r=>r.id===id)||rows.length>=200){$('msg').textContent='编号重复或已达上限';return}
+ if(pair&&rows.some(r=>r.pair===pair)){$('msg').textContent='同一案例只配对一次';return}
+ if(pair&&!rows.some(r=>r.id===pair&&JSON.stringify(task)===JSON.stringify(r.task))){$('msg').textContent='复述题须与已有编号的事实一致';return}
+ rows.push({id,pair,task,choice,why,split:'holdout'});$('paper').reset();$('msg').textContent='';show()
+}
+$('undo').onclick=()=>{rows.pop();show()}
+$('save').onclick=()=>{const a=document.createElement('a');a.download='praxis-independent.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'independent',format:'praxis-study-1',rows})],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+show()
+</script></html>

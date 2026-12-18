@@ -1,0 +1,266 @@
+{
+  "mode": "LOCAL_ONLY",
+  "expert": "林澈（虚构）",
+  "started": "2026-12-14T23:44:42.580Z",
+  "events": [
+    {
+      "step": 1,
+      "detail": "从 3 段原句提炼出 1 条规则。无可靠去重先回查，可靠去重最多补试 1 次。3 道试跑题通过。",
+      "balances": {
+        "inflow": "0",
+        "held": "0",
+        "paid": "0",
+        "returned": "0"
+      },
+      "elapsedMs": 39
+    },
+    {
+      "step": 2,
+      "detail": "先验证未评审不可购买，再由评审账号加测回查超时。买方找到了已通过的版本 c6880112b4fc。",
+      "balances": {
+        "inflow": "0",
+        "held": "0",
+        "paid": "0",
+        "returned": "0"
+      },
+      "elapsedMs": 65
+    },
+    {
+      "step": 3,
+      "detail": "两单各托管 0.01 模拟 MEC。A 等待领取，B 故意不交付。",
+      "balances": {
+        "inflow": "2000000",
+        "held": "2000000",
+        "paid": "0",
+        "returned": "0"
+      },
+      "elapsedMs": 425
+    },
+    {
+      "step": 4,
+      "detail": "领取后发送 A 的任务。两组故障复验通过，改动报告一个字符后核验被拒绝。请查看下方结果再决定放款。",
+      "balances": {
+        "inflow": "2000000",
+        "held": "2000000",
+        "paid": "0",
+        "returned": "0"
+      },
+      "elapsedMs": 744
+    },
+    {
+      "step": 5,
+      "detail": "A 已结算，作者收到 0.01 模拟 MEC。本地签名与报告核验通过。",
+      "balances": {
+        "inflow": "2000000",
+        "held": "1000000",
+        "paid": "1000000",
+        "returned": "0"
+      },
+      "elapsedMs": 930
+    },
+    {
+      "step": 6,
+      "detail": "B 提前退款被拒绝。将模拟时钟快进 900 秒，再申请退款，买家收回 0.01 模拟 MEC。",
+      "balances": {
+        "inflow": "2000000",
+        "held": "0",
+        "paid": "1000000",
+        "returned": "1000000"
+      },
+      "elapsedMs": 941
+    }
+  ],
+  "pin": "00f37cbbc71176c3cef34a5e063954da4f68a0e55cdbea3a0bac27075c2954fc",
+  "ledger": [
+    {
+      "sender": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+      "msg": {
+        "publish": {
+          "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+          "terms": "6e594b45d020bb8846223d765e0a1be211522a38e50f5f9fbade17e76c1c2fd3",
+          "price": "1000000",
+          "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+          "mix": false
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me19mjat7smmv0rnxf6k8pvwk67yx7u36y34j5tlj",
+      "msg": {
+        "attest": {
+          "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+          "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+          "evidence": "df8d61f8a2173ce5d8b62b00ad97242a740e924893d41c0c04dbe4468372795f",
+          "expires": "1797378282636000000"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "buy": {
+          "id": "3f41634e4beb5f60bdb720fc5192b321",
+          "valid_until": "1797292002000000000",
+          "items": [
+            {
+              "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+              "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+              "task": "8dd06dc4c057054f248e9ac97a7a7cdfee8fc098c24dded96aee0fa26b9be829",
+              "amount": "1000000"
+            }
+          ]
+        }
+      },
+      "funds": [
+        {
+          "denom": "umec",
+          "amount": "1000000"
+        }
+      ],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "buy": {
+          "id": "1f4e4738685eb94bef6255b0f6a91726",
+          "valid_until": "1797292002000000000",
+          "items": [
+            {
+              "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+              "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+              "task": "cf2ef86c417b0200cd66735f1c801450960af6a2e5e5aecc832a58163b9eec43",
+              "amount": "1000000"
+            }
+          ]
+        }
+      },
+      "funds": [
+        {
+          "denom": "umec",
+          "amount": "1000000"
+        }
+      ],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+      "msg": {
+        "claim": {
+          "id": "3f41634e4beb5f60bdb720fc5192b321",
+          "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "line": 0,
+          "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+          "task": "8dd06dc4c057054f248e9ac97a7a7cdfee8fc098c24dded96aee0fa26b9be829"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY",
+      "tx": "8B9E67723430BFA75DA7477C76E7842DCA5454786311FA547F16051A669E6159"
+    },
+    {
+      "sender": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+      "msg": {
+        "deliver": {
+          "id": "3f41634e4beb5f60bdb720fc5192b321",
+          "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+          "line": 0,
+          "report": "21ae2fc656f83ffcd03250f2a0edd33984a73ad69a1ca3714d961aac083437e7"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY",
+      "tx": "AC7B12B82BFF21F45600B5A309A27EC5E8ECEB6E47046432679F28F5683F2828"
+    },
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "accept": {
+          "id": "3f41634e4beb5f60bdb720fc5192b321",
+          "reports": [
+            "21ae2fc656f83ffcd03250f2a0edd33984a73ad69a1ca3714d961aac083437e7"
+          ]
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797291882000000000",
+      "mode": "LOCAL_ONLY"
+    },
+    {
+      "sender": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+      "msg": {
+        "refund": {
+          "id": "1f4e4738685eb94bef6255b0f6a91726"
+        }
+      },
+      "funds": [],
+      "blockTimeNs": "1797292782000000000",
+      "mode": "LOCAL_ONLY"
+    }
+  ],
+  "version": "c6880112b4fc27bbe5c085cad237d3d86938455d49d31b2083bc196717ce03d2",
+  "orders": [
+    "3f41634e4beb5f60bdb720fc5192b321",
+    "1f4e4738685eb94bef6255b0f6a91726"
+  ],
+  "report": {
+    "advice": {
+      "action": "CHECK",
+      "maxExtra": 0,
+      "reason": "可能已写入，无法可靠去重。",
+      "next": "先查原报名状态，已成功则取回原结果。",
+      "stop": "无法确认时停止自动重发，转人工核查。"
+    },
+    "checkerVersion": "replay-1",
+    "cases": [
+      {
+        "faults": [
+          "lost",
+          "done"
+        ],
+        "lookup": "found",
+        "baseline": {
+          "submits": 2,
+          "writes": 2,
+          "lookups": 0,
+          "outcome": "done"
+        },
+        "applied": {
+          "submits": 1,
+          "writes": 1,
+          "lookups": 1,
+          "outcome": "done"
+        }
+      },
+      {
+        "faults": [
+          "lost",
+          "done"
+        ],
+        "lookup": "timeout",
+        "baseline": {
+          "submits": 2,
+          "writes": 2,
+          "lookups": 0,
+          "outcome": "done"
+        },
+        "applied": {
+          "submits": 1,
+          "writes": 1,
+          "lookups": 1,
+          "outcome": "unknown"
+        }
+      }
+    ]
+  }
+}

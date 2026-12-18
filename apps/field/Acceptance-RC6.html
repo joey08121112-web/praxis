@@ -1,0 +1,51 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Praxis · RC6Q1 验收</title>
+<style>
+body{margin:0;background:#081a22;color:#e3f4f5;font:16px/1.6 system-ui}main{max-width:980px;margin:auto;padding:5vw}b,small{color:#79dfca}h1{font-size:clamp(25px,5vw,45px);margin:.3em 0}section{background:#112d39;padding:18px;border-radius:16px;margin:14px 0}p{color:#b8ccd5}input,button,select{box-sizing:border-box;font:inherit;padding:9px;border-radius:8px;background:#193e4b;border:1px solid #376070;color:white;max-width:100%}button{background:#83eacf;color:#06232a;cursor:pointer;font-weight:bold}input[type=text]{width:100%;margin-top:10px}footer{background:#081a22;position:sticky;bottom:0;padding:12px 0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+</style>
+<main><small>PRAXIS / TEAM REVIEW　06</small><h1>独立验收记录</h1>
+<p>每人用全新目录双击 QA.cmd，选择自己生成的 RC6-report.json。自动化结果只记录环境和回归状态。请逐项复现、填写证据编号。仅在本机处理，无上传。刷新会清空记录。</p>
+<input type=file accept=".json" id="file"><p id="summary">尚未导入本机测试结果</p><label>测试者代号 <input id="who" maxlength=24 placeholder="QA-01"></label>
+<div id="items"></div><footer><b id="progress"></b><button id="save">导出脱敏记录</button></footer></main>
+<script>
+const $=s=>document.getElementById(s)
+const cases=[
+['来源','加入重复句和未授权片段，检查实际提取范围。','专家本人授权及归属记录'],
+['授权','修改已授权文本，检查旧授权失效。撤回后验证停止交付。','钱包签名及真实撤回记录'],
+['校准','改变去重条件和重试上限，未知条件必须拒答。','独立专家盲测及实际结果'],
+['托管','模拟拒绝错价、过期报价和重复托管。','测试网余额变化与拒绝记录'],
+['领取','核对错误执行者不得收到任务，断线恢复同一订单。','真实领取交易与恢复记录'],
+['凭证','篡改回执，确认核验失败且未放款。','链上交付对应关系'],
+['成交','验证验收边界和重复成交拒绝。','作者实际收入及交易凭证'],
+['退款','复现模拟退款并验证不可重复。','测试网两单余额、费用及退款交易'],
+['隔离','分别使用两个买家检查订单不可互见，退出后验证旧令牌失效。','备份恢复与密钥销毁审计']]
+let report=null
+const fields=cases.map(([title,step,proof],i)=>{
+ const id='T0'+(i+1),e=document.createElement('section')
+ e.innerHTML='<b>'+id+'　'+title+'</b><div>'+step+'</div><p>外部证据 · '+proof+'</p><select aria-label="'+id+' 本地"><option>本地待测</option><option>本地复现</option><option>本地失败</option></select> <select aria-label="'+id+' 外部"><option>外部待核</option><option>外部已核</option><option>外部失败</option></select><input type=text maxlength=80 placeholder="证据索引或缺陷编号，勿填原文、地址、私钥或令牌">'
+ $('items').append(e)
+ const [local,external,note]=e.querySelectorAll('select,input')
+ return ()=>({id,local:local.value,external:external.value,reference:note.value.trim()})
+})
+function update(){
+ const all=fields.map(f=>f())
+ $('progress').textContent='本地复现 '+all.filter(x=>x.local==='本地复现').length+'/9　外部已核且有索引 '+all.filter(x=>x.external==='外部已核'&&x.reference).length+'/9'
+}
+$('items').oninput=update;update()
+$('file').onchange=async()=>{
+ report=null
+ try{
+ const f=$('file').files[0];if(!f||f.size>50000)throw Error()
+ const x=JSON.parse(await f.text())
+ if(x.version!=='RC6Q1'||x.mode!=='local-simulation'||!Array.isArray(x.tests)||x.tests.length!==16||!x.tests.every(t=>typeof t.pass==='boolean')||!/^[a-f0-9]{64}$/.test(x.build))throw Error()
+ report={build:x.build,passed:x.tests.filter(t=>t.pass).length}
+ $('summary').textContent='本地回归 '+report.passed+'/16 · '+x.build.slice(0,16)+' · 自报结果，未签名'
+ }catch{$('summary').textContent='请选择本机 QA.cmd 生成的 RC6-report.json'}
+}
+$('save').onclick=()=>{
+ const tester=$('who').value.trim(),rows=fields.map(f=>f())
+ if(!/^[a-zA-Z0-9_-]{1,24}$/.test(tester))return alert('请填写字母数字代号')
+ if(rows.some(x=>x.external==='外部已核'&&!x.reference||x.reference&&!/^[A-Za-z0-9_.-]{1,32}$/.test(x.reference)))return alert('外部已核须填索引。仅限 1 至 32 位字母数字、横线、下划线和点。')
+ const data={tester,time:new Date().toISOString(),version:'RC6Q1',localReport:report,rows}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='Praxis-'+tester+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+</script></html>

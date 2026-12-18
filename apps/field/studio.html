@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Praxis · 专家工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1230px;padding:22px 4%;font:15px/1.65 system-ui,"Microsoft YaHei";background:#f1f4f0;color:#143638}header,nav,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}header{padding-bottom:18px;border-bottom:1px solid #bdcecb}strong{font:700 30px Georgia}small,footer{font-size:13px;color:#526967}h1{font-size:clamp(23px,3vw,34px);margin:20px 0 2px}p{margin:5px 0 12px}h2{font-size:18px;margin:0 0 12px}nav{background:#113a3d;color:#f5fffa;border-radius:15px;padding:18px;margin:18px 0}button,input,select,textarea{font:inherit;max-width:100%;border:1px solid #bfd2cc;border-radius:9px;padding:7px;color:#113a3d;background:white}button,select{cursor:pointer}button{background:#b2f2d6;font-weight:600;padding:8px 16px}button:hover{background:#90e1bd}input[type=checkbox]{accent-color:#05766c}
+main,.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}article,details{padding:20px;border:1px solid #d7e1da;background:white;border-radius:16px;min-width:0}details{margin-top:16px}summary{cursor:pointer;font-weight:600}textarea{width:100%;min-height:98px;resize:vertical}.pair{margin:10px 0}.pair label{display:block}b{color:#087268}em{font-style:normal;font:600 26px monospace}section{padding:13px;background:#edf5f1;border-radius:10px;margin:10px 0;overflow-wrap:anywhere}#decision{border-left:4px solid #129782}#err{color:#a02a16}svg{width:100%;display:block}svg text{fill:#486565;font:14px system-ui}svg .lit text{fill:white}svg .lit rect{fill:#146663}.matrix{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:14px 0}.matrix button{padding:0;height:22px;border:0;border-radius:4px;background:#c5e8dc}.matrix .diff{background:#efb760}.matrix button:hover{outline:2px solid #174448}footer{margin:16px 0}#status{white-space:pre-wrap;overflow-wrap:anywhere}#pin{width:100%}
+@media(max-width:810px){main,.pair{grid-template-columns:1fr}article{padding:15px}nav{align-items:flex-start}}
+</style>
+<header><strong>◈ Praxis</strong><span>专家工作台　 /　 07</span><small>本地研究 · 不参与订单组合</small></header>
+<h1>同一笔报名超时，两位专家会怎么做？</h1>
+<p>调整去重条件和补试上限，观察判断分歧，追溯原句，再看共同允许的动作。</p>
+<details><summary>编辑两份经验　·　默认使用虚构样例</summary>
+<div class="pair"><label>专家 A<textarea id="a">不能可靠去重时先回查原报名状态。可靠去重时最多重试一次。</textarea></label>
+<label>专家 B<textarea id="b">无法保证去重时先查状态。支持去重时最多补试两次。</textarea></label></div>
+<label><input type="checkbox" checked id="ok">两份材料均为虚构或已获本人授权，仅供本地对照研究</label>
+<button id="apply">重新分析</button></details>
+<nav><label>可靠去重　<select id="ded"><option value="yes">可以</option><option value="no">不可以</option><option value="unknown">未知</option></select></label>
+<label>买家上限　<select id="limit"><option>2</option><option>1</option><option>0</option></select> 次</label>
+<label>查看图谱　<select id="who"><option value="0">专家 A</option><option value="1">专家 B</option></select></label>
+<button id="contrast">定位首处分歧</button></nav>
+<p id="err" role="alert"></p>
+<main id="analysis"><article><h2>01　决策图谱</h2><div id="graph"></div><section id="source"></section></article>
+<article><h2>02　行为指纹</h2><div id="stats"></div><div class="matrix" id="cells"></div>
+<small>绿色表示一致，橙色表示分歧。按去重能力、买家上限分行，按丢包和回查条件分列。点击任一格查看。</small><section id="sample"></section></article>
+<article><h2>03　协同判断</h2><div id="votes"></div><section id="decision"></section><small>共同允许的补试次数取最小值。去重条件未知时先补问。仅供研究，不执行真实请求。</small></article>
+<article><h2>04　交付签名核验</h2><p>选择买家导出的已结算签名包，输入从服务启动窗口独立取得的公钥指纹。</p>
+<input id="file" type="file" aria-label="签名包" accept=".json"><p></p><input id="pin" placeholder="SHA-256 公钥指纹" aria-label="公钥指纹"><p></p><button id="verify">本地验签</button>
+<button id="demo">核验虚构样例</button> <button id="mutate">模拟改动版本</button><section id="status" aria-live="polite">等待文件 · 不上传回执</section><small>核对签发方、技能版本、订单和交付摘要。签名来自本地服务，链上状态须另行查询。</small></article></main>
+<footer>仅适用于写入超时模板。指纹描述规则在固定样本中的表现，不能证明本人身份、能力或实际成功率。</footer>
+<script src="extract.js"></script><script src="policy.js"></script><script src="sweep.js"></script><script src="expert.js"></script><script src="audit.js"></script><script src="verify.js"></script><script src="demo-proof.js"></script><script src="studio.js"></script></html>

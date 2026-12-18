@@ -1,0 +1,211 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Praxis · Decision lab</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f0;color:#142f35;font:15px/1.6 system-ui}main,header{width:min(1180px,94%);margin:auto}header,.row,nav{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}header{padding:18px 0}header b{font:700 26px Georgia}button,select,input,a{background:white;color:#174048;border:1px solid #bbcfc9;padding:9px 14px;border-radius:9px;font:inherit;max-width:100%;text-decoration:none}button,a,select{cursor:pointer}button:hover,a:hover{border-color:#099881}button:disabled{opacity:.5}h1,h2,p{margin:6px 0}h1{font-size:clamp(26px,4vw,44px);letter-spacing:-1px}h2{font-size:19px}p{color:#52676b}.top{border-radius:21px;background:radial-gradient(ellipse at top right,#195752,#092832 65%);padding:clamp(18px,3vw,32px);color:white}.top p{color:#c2d8d6}.top small,.top strong{color:#8deed1;letter-spacing:1px}.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:20px}.metric{padding:14px;border-radius:12px;background:#ffffff0d;border:1px solid #ffffff20}.metric b{display:block;font-size:26px}.metric small{display:block;font-size:12px}.track{margin-top:10px;height:4px;background:#ffffff2a}.track div{height:100%;background:#69e9c5}section{background:white;padding:20px;margin:15px 0;border-radius:16px;border:1px solid #d5e0de}.split{display:grid;grid-template-columns:1fr 1.4fr;gap:15px}.line{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}textarea{width:100%;min-height:195px;font:13px/1.55 monospace;padding:10px}table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}td,th{padding:9px;border-bottom:1px solid #e1e8e6;overflow-wrap:anywhere}th{font-size:13px;font-weight:600;color:#507476}.diff{background:#fff3d8}.bad{color:#ab352e}.ok{color:#00745e}.scroll{overflow:auto;max-height:450px}#notice{color:#ad321c}#run{background:#12695a;color:white}.mono{font-family:monospace}summary{cursor:pointer;color:#086356;margin:12px 0}footer{padding-bottom:50px;color:#47636b}
+@media(max-width:930px){.grid{grid-template-columns:repeat(3,1fr)}.split{display:block}}@media(max-width:560px){.grid{grid-template-columns:repeat(2,1fr)}section{padding:12px}td,th{padding:6px;font-size:13px}header b{font-size:22px}.metric{padding:9px}}
+</style><header><b>◈ Praxis</b><nav><a hidden id="back"></a><button id="lang"></button></nav></header>
+<main><div class="top"><small>06　 /　 DECISION LAB</small><h1 id="heading"></h1><p id="intro"></p><div id="metrics" class="grid"></div></div>
+<div class="split"><section><h2 id="setup"></h2><div class="line"><label><span id="old"></span> <select id="base"><option>1</option><option>2</option></select></label><label><span id="new"></span> <select id="next"><option>2</option><option>1</option></select></label></div>
+<p id="guide"></p><input id="paper" type=file accept=".json"><p id="kind"></p><input id="train" placeholder="E1, E2" aria-label="Training event IDs">
+<details><summary id="advanced"></summary><textarea id="rules" spellcheck=false aria-label="JSON"></textarea></details>
+<div class="line"><button id="run"></button><button id="reset"></button><button id="save"></button></div><p id="notice" role=alert></p></section>
+<section><div class="row"><h2 id="branches"></h2><b id="impact"></b></div><div class="scroll" id="matrix"></div><p id="desc"></p></section></div>
+<section><div class="row"><h2 id="cases"></h2><label><input type=checkbox id="only"><span id="onlytext"></span></label></div><div class="scroll" id="rows"></div></section>
+<footer id="foot"></footer></main><script>
+'use strict'
+function check(ok,msg='参数无效'){if(!ok)throw Error(msg)}
+// A decision table is compiled into a two-level tree. Unknown inputs never enter it.
+function compileTree(rules){
+ check(Array.isArray(rules)&&rules.length>0&&rules.length<=12,'RULE_COUNT')
+ const tree=[[],[]],conflicts=[],missing=[]
+ const seen=new Set()
+ for(const r of rules){
+  check(r&&Object.keys(r).sort().join()==='action,dedupe,id,limits,maxExtra','RULE_FORMAT')
+  check(typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,32}$/.test(r.id)&&!seen.has(r.id),'RULE_ID')
+  seen.add(r.id)
+  check(typeof r.dedupe==='boolean'&&Array.isArray(r.limits)&&r.limits.length&&new Set(r.limits).size===r.limits.length,'RULE_WHEN')
+  for(const limit of r.limits){
+   check([0,1,2].includes(limit),'RULE_LIMIT')
+   check((r.action==='RETRY'&&r.dedupe&&[1,2].includes(r.maxExtra)&&r.maxExtra<=limit)||
+     (r.maxExtra===0&&(r.action==='CHECK'||r.action==='STOP')&&(r.dedupe||r.action==='CHECK')),'UNSAFE_RULE')
+   const row=tree[+r.dedupe]
+   if(row[limit])conflicts.push([row[limit].id,r.id,limit])
+   else row[limit]=Object.freeze({id:r.id,action:r.action,maxExtra:r.maxExtra})
+  }
+ }
+ for(const d of [0,1])for(const k of [0,1,2])if(!tree[d][k])missing.push([!!d,k])
+ if(conflicts.length||missing.length)throw Object.assign(Error('INCOMPLETE_OR_OVERLAPPING'),{conflicts,missing})
+ for(const row of tree)Object.freeze(row)
+ return Object.freeze(tree)
+}
+function standardRules(cap){
+ check([1,2].includes(cap),'INVALID_POLICY')
+ return [
+ {id:'lookup',dedupe:false,limits:[0,1,2],action:'CHECK',maxExtra:0},
+ {id:'stop',dedupe:true,limits:[0],action:'STOP',maxExtra:0},
+ {id:'single',dedupe:true,limits:[1],action:'RETRY',maxExtra:1},
+ {id:'bounded',dedupe:true,limits:[2],action:'RETRY',maxExtra:cap}]
+}
+const certifiedTrees=[null,compileTree(standardRules(1)),compileTree(standardRules(2))]
+function traceDecision(task,tree){
+ const refusal=validateFacts(task)
+ if(refusal)return {action:'REFUSE',reason:refusal,confidence:null}
+ const node=tree[+task.dedupe][task.retryLimit]
+ return {...node,path:['WRITE','UNKNOWN','TRANSIENT',task.dedupe?'DEDUP':'NO_DEDUP',task.retryLimit,node.id]}
+}
+function validateFacts(task){
+ if(!task||typeof task!=='object'||Array.isArray(task))return 'INVALID_TASK'
+ const fields=['operation','outcome','error','dedupe','retryLimit']
+ if(fields.some(k=>!Object.hasOwn(task,k)))return 'MISSING_FACT'
+ if(Object.keys(task).length!==fields.length)return 'UNEXPECTED_FIELD'
+ if(task.operation!=='WRITE'||task.outcome!=='UNKNOWN'||task.error!=='TRANSIENT')return 'OUT_OF_SCOPE'
+ if(typeof task.dedupe!=='boolean')return 'UNKNOWN_DEDUPE'
+ if(![0,1,2].includes(task.retryLimit))return 'INVALID_LIMIT'
+}
+function assess(task,cap){
+ if(![1,2].includes(cap))return {action:'REFUSE',reason:'INVALID_POLICY',confidence:null}
+ const r=traceDecision(task,certifiedTrees[cap])
+ return r.action==='REFUSE'?r:{action:r.action,maxExtra:r.maxExtra}
+}
+
+function decide(task,cap){
+ const p=assess(task,cap)
+ check(p.action!=='REFUSE','条件不明或超出模板，停止下单')
+ return p
+}
+
+function replay(task,policy,faults,lookup){
+ check(['lost,done','lost,lost,done'].includes(faults.join(','))&&['found','hidden','timeout','unavailable'].includes(lookup))
+ const r={submits:0,writes:0,lookups:0,outcome:'stopped'}
+ for(let i=0;i<=policy.maxExtra;i++){
+  r.submits++
+  if(!i||!task.dedupe)r.writes++
+  if(faults[i]==='done'){r.outcome='done';break}
+  if(policy.action==='CHECK'){
+   r.lookups=Number(lookup!=='unavailable')
+   r.outcome=lookup==='found'?'done':'unknown'
+   break
+  }
+ }
+ return r
+}
+if(typeof module!=='undefined')module.exports={decide,replay,assess,compileTree,traceDecision,standardRules}
+
+</script><script>
+'use strict'
+;(function(api){
+ const {compileTree,traceDecision,standardRules}=api
+ const facts=(d,n)=>({operation:'WRITE',outcome:'UNKNOWN',error:'TRANSIENT',dedupe:d,retryLimit:n})
+ function predict(t,tree){
+  const p=traceDecision(t,tree)
+  return {choice:p.action==='RETRY'?'RETRY'+p.maxExtra:p.action,why:p.reason||p.id,path:p.path||[p.reason]}
+ }
+ function sample(){
+  const rows=[]
+  for(const d of [false,true])for(const n of [0,1,2]){
+   const task=facts(d,n)
+   rows.push({task,choice:!d?'CHECK':n?'RETRY1':'STOP',why:!d?'lookup':!n?'stop':n===1?'single':'bounded'})
+  }
+  rows.push({task:facts(null,1),choice:'REFUSE',why:'UNKNOWN_DEDUPE'},{task:{...facts(true,1),outcome:'SUCCESS'},choice:'REFUSE',why:'OUT_OF_SCOPE'})
+  return {format:'praxis-study-1',kind:'synthetic',rows:rows.map((r,i)=>({...r,id:'CASE-'+(i+1),split:'calibration'}))}
+ }
+ function evaluate(paper,base,rules,training){
+  const assert=(x,m)=>{if(!x)throw Error(m)}
+  assert(paper?.format==='praxis-study-1'&&['synthetic','independent'].includes(paper.kind)&&Array.isArray(paper.rows)&&paper.rows.length&&paper.rows.length<=200,'INVALID_PAPER')
+  if(paper.kind==='independent')assert(training?.length&&training.every(k=>/^[a-zA-Z0-9_-]{1,40}$/.test(k)),'SPLIT_OVERLAP')
+  const a=compileTree(standardRules(base)),b=compileTree(rules)
+  const metrics=Array.from({length:6},()=>({n:0,hits:0}))
+  function add(i,hit){metrics[i].n++;metrics[i].hits+=Number(hit)}
+  const ids=new Set(),rows=[],deltas=[],pairs=new Set()
+  for(const r of paper.rows){
+   assert(r&&Object.keys(r).every(k=>['id','pair','task','why','choice','split'].includes(k)),'UNEXPECTED_RECORD')
+   assert(r&&typeof r.id==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(r.id)&&!ids.has(r.id),'DUPLICATE_ID')
+   ids.add(r.id)
+   assert(r.task&&Object.keys(r.task).sort().join()==='dedupe,error,operation,outcome,retryLimit'&&
+   ['WRITE','READ'].includes(r.task.operation)&&['SUCCESS','UNKNOWN'].includes(r.task.outcome)&&
+   ['TRANSIENT','PERMANENT'].includes(r.task.error)&&[true,false,null].includes(r.task.dedupe)&&[0,1,2,null].includes(r.task.retryLimit),'INVALID_FACTS')
+   assert(['REFUSE','CHECK','STOP','RETRY1','RETRY2'].includes(r.choice)&&['lookup','single','bounded','stop','UNKNOWN_DEDUPE','OUT_OF_SCOPE','INVALID_LIMIT'].includes(r.why),'INVALID_LABEL')
+   assert(['calibration','holdout'].includes(r.split),'INVALID_GROUP')
+   if(r.split==='holdout')assert(paper.kind==='independent'&&training?.length&&!training.includes(r.id),'SPLIT_OVERLAP')
+   const prev=predict(r.task,a),next=predict(r.task,b),ok=next.choice===r.choice,was=prev.choice===r.choice
+   add(0,ok)
+   if(r.split==='holdout')add(1,ok)
+   if(r.choice==='REFUSE')add(2,ok)
+   if(r.pair){
+    assert(!pairs.has(r.pair),'DUPLICATE_PAIR');pairs.add(r.pair)
+    const partner=rows.find(z=>z.id===r.pair)
+    assert(partner&&partner.group===r.split&&Object.keys(r.task).every(k=>r.task[k]===partner.task[k]),'INVALID_PAIR')
+    add(3,partner.ok&&ok&&next.choice===partner.next.choice)
+   }
+   add(4,ok&&next.why===r.why)
+   if(was)add(5,ok)
+   rows.push({id:r.id,task:r.task,group:r.split,prev,next,expected:r.choice,expectedReason:r.why,pair:r.pair||null,ok,regression:was&&!ok,gain:ok&&!was})
+  }
+  for(const d of [false,true])for(const n of [0,1,2]){
+   const task=facts(d,n),before=predict(task,a),after=predict(task,b)
+   deltas.push({d,n,before:before.choice,after:after.choice,rule:after.why})
+  }
+  return {metrics,rows,deltas,regressions:rows.filter(x=>x.regression).length,gains:rows.filter(x=>x.gain).length}
+ }
+ const study={sample,evaluate}
+ if(typeof module!=='undefined')module.exports=study;else globalThis.Study=study
+})(typeof module!=='undefined'?require('./policy'):{compileTree,traceDecision,standardRules})
+
+</script><script>
+'use strict'
+;(()=>{
+const el=id=>document.getElementById(id)
+let en=false;try{en=localStorage.getItem('praxis-lang')==='en'}catch{};let paper=Study.sample(),report,serial=0
+const t=(zh,eng)=>en?eng:zh
+const names=[['判断一致','Agreement'],['留出案例','Holdout'],['拒答召回','Refusal recall'],['配对正确','Paired accuracy'],['理由相符','Reason match'],['旧版保持','Retention']]
+const texts={heading:['改一条规则，哪些判断会变？','What changes with a new rule?'],back:['工作台','Workspace'],lang:['English','中文'],intro:['对照同一批案例，观察收益与退化。仅本机计算，不影响在售技能。','Compare two configurations on the same cases. Local only, no changes to live offers.'],setup:['01　设置评测','01　Configure'],old:['基准上限','Baseline'],new:['候选上限','Candidate'],guide:['导入独立测试者用 Blind-RC6.html 导出的文件。下方填写训练事件编号，以逗号分隔。','Import answers from Blind-RC6.html. Enter training event IDs below, separated by commas.'],advanced:['编辑实验决策表 · JSON','Edit lab decision table · JSON'],run:['运行对比','Compare'],reset:['合成示例','Sample'],save:['导出结果','Export'],branches:['02　全部有效条件','02　Valid branches'],cases:['03　逐题复核','03　Inspect cases'],onlytext:[' 仅看错误',' Errors only'],desc:['黄色表示决策变化。实验规则必须覆盖全部六种组合，不得重叠或超出买家限制。','Yellow marks a change. Rules must cover all six cases without overlap or excess retries.'],foot:['每项显示命中数与分母。破折号表示缺少样本。配对项衡量同事实复述的共同正确率，理由项同时核对动作与原因，旧版保持只统计基准答对的题。独立性依赖匿名事件编号和测试者声明，不能验证人员身份或语义重复。','Dash means no samples. Pairs require two correct answers on equivalent facts. Reason match requires both action and reason. Retention is conditional on baseline success. Event IDs and tester declarations cannot establish identity or semantic independence.']}
+function table(id,headers,values){
+ const e=document.createElement('table')
+ const head=e.createTHead().insertRow()
+ headers.forEach(v=>{const th=document.createElement('th');th.textContent=v;head.append(th)})
+ const body=e.createTBody()
+ values.forEach(([cls,...v])=>{const tr=body.insertRow();tr.className=cls;v.forEach(x=>tr.insertCell().textContent=x)})
+ el(id).replaceChildren(e)
+}
+function render(){
+ document.documentElement.lang=en?'en':'zh-CN'
+ for(const [k,v] of Object.entries(texts))el(k).textContent=t(...v)
+ el('kind').textContent=paper?.kind==='independent'?t('独立填报 · 未核身份','External · unverified'):paper?t('合成示例 · 非专家证明','Synthetic · not expert evidence'):t('尚未加载','No data')
+ el('save').disabled=!report
+ for(const k of ['metrics','rows','matrix','impact'])el(k).replaceChildren()
+ if(!report)return
+ report.metrics.forEach(({n,hits},i)=>{
+  const ratio=n?Math.round(100*hits/n):0
+  const card=document.createElement('div');card.className='metric'
+  card.innerHTML=t(...names[i])+'<b>'+(n?ratio+'%':'—')+'</b><small>'+hits+' / '+n+'</small><div class="track"><div style="width:'+ratio+'%"></div></div>'
+  el('metrics').append(card)
+ })
+ el('impact').textContent=t('改善 ','Gains ')+report.gains+t('　退化 ','　Losses ')+report.regressions
+ table('matrix',[t('去重','Dedup'),t('上限','Limit'),t('原版','Base'),t('候选','New'),t('规则','Rule')],report.deltas.map(x=>[x.before===x.after?'':'diff',x.d?t('是','Yes'):t('否','No'),x.n,x.before,x.after,x.rule]))
+ table('rows',['ID',t('预期','Label'),t('基准','Base'),t('候选','New'),t('路径','Path'),t('变化','Delta')],report.rows.filter(r=>!el('only').checked||!r.ok).map(x=>[x.ok?'ok':'bad',x.id,x.expected+' · '+x.expectedReason,x.prev.choice,x.next.choice,x.next.path.join(' › '),x.regression?t('退化','Loss'):x.gain?t('改善','Gain'):x.ok?'✓':'×']))
+}
+function invalidate(){report=null;el('notice').textContent='';render()}
+function compare(){
+ invalidate()
+ try{
+ const training=el('train').value.split(/[,，\s]+/).filter(Boolean)
+ const rules=JSON.parse(el('rules').value)
+ report=Study.evaluate(paper,+el('base').value,rules,training)
+ report.config={base:+el('base').value,rules,kind:paper.kind}
+ render()
+ }catch(e){el('notice').textContent=(e.message==='SPLIT_OVERLAP'?t('请填写训练编号，并排除与留出题重复的事件。','Provide training IDs and remove overlaps.'):e.message)+(e.conflicts?JSON.stringify([e.conflicts,e.missing]):'')}
+}
+function rules(){el('rules').value=standardRules(+el('next').value).map(x=>JSON.stringify(x)).join(',\n').replace(/^/,'[\n')+'\n]'}
+el('next').onchange=()=>{rules();compare()}
+el('base').onchange=compare;el('train').oninput=el('rules').oninput=invalidate
+el('only').onchange=render
+el('run').onclick=compare
+el('lang').onclick=()=>{en=!en;try{localStorage.setItem('praxis-lang',en?'en':'zh')}catch{}render()}
+el('reset').onclick=()=>{serial++;paper=Study.sample();el('paper').value='';el('train').value='';el('base').value='1';el('next').value='2';rules();compare()}
+el('paper').onchange=async()=>{
+ const id=++serial;paper=null;invalidate()
+ try{const f=el('paper').files[0];if(!f||f.size>131072)throw Error();const x=JSON.parse(await f.text());if(id!==serial)return;paper=x;compare()}catch{if(id===serial)el('notice').textContent=t('请选择 128 KiB 内的 JSON','Select JSON under 128 KiB')}
+}
+el('save').onclick=()=>{if(!report)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.download='RC6-comparison.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+rules();compare()
+})()
+
+</script></html>

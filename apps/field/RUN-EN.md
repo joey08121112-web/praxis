@@ -1,0 +1,25 @@
+# Praxis | Independent run
+
+This runbook is for an internal integration build. Use the exact manifest named in the two QA reports. Keep the original bundle and use a separate folder for the test. Never copy participant data or secrets into the evidence log.
+
+## Check the environment
+
+1. Use Node 24, Chrome and OpenSSL 3. From the extracted root run `node check-all.cjs`. Exit 1 means a local failure. Exit 2 means external evidence is outstanding. Local tests do not submit transactions. Only opt into `--qwen` for up to three billable synthetic requests on an approved account.
+2. Confirm the local report covers every suite, then review the external results. For testnet use, require a verified Rust build, the matching Cargo lock and Wasm hash, a working SDK, the expected contract and chain, a working transaction index, four distinct disposable test identities and funded accounts. Do not use mainnet wallets.
+3. Run `START-TEAM.cmd`. The host issues separate author, reviewer and buyer invitations. Register in separate browser profiles and keep the original profile to verify the order. Click English. Source material is Chinese. Use `example-source.md` to rehearse without uploading anyone's work.
+4. Use `ME-Desk.cmd` on the same trusted Windows account as the service. It reads the operator journal. Private wallet prompts are terminal-only. Do not share the launch URL. The operator can read the buyer task and must be trusted. This setup shares the test wallets across order groups. It does not provide independent remote wallet custody.
+
+## Reproduce one sale and one refund
+
+- The author selects the excerpt, checks the proposed behavior, runs a trial and separately authorizes release. For the original two-order test use 1000000 umec per order. Have an independent reviewer enter all six predictions without help. Buyer input must describe a temporary registration-write timeout with unknown outcome.
+- On the ME desk confirm the deployment and wallet addresses. Have the author bind the author, runner and contract to the approved version. The buyer confirms deduplication, retry limit and budget. Selecting the simulated checkout does not create a testnet order. Use the testnet section of a fresh quote. Generate A for normal execution. Get a separate quote, then create B for the timeout test. Keep both codes private. A is also needed for report verification.
+- Select **New group / 新建订单组** before a new run. Import the grant JSON and A code. Enter B only to include the separately funded timeout order. Review the total and sign each step individually at the terminal. A new chain version must be published, independently reviewed and attested. Do not use the separate demo shortcut as evidence.
+- Confirm both purchases on the intended chain. Claim A only. Execute, deliver and verify the report on the buyer's order page with code A. Independently compare task, terms, receipt and the two replay cases. Accept A at the terminal only if the report and terms are correct. If the terminal has already submitted an action, use Check or Recover with the original transaction hash. Never buy again to repair a lost response.
+- Leave B unclaimed. Before the 900-second deadline a timeout refund must fail. At or after it the buyer explicitly requests a refund. In a separate case, review expires 600 seconds after delivery. A refusal or expiry should permit a refund and prevent payout. Use separate cases for mutually exclusive final states.
+- Reconcile after the last confirmed transaction. Four order transactions are expected for successful A alone, six for A and timed-out B. Check the actual buyer, author, runner and contract balances separately. The balance estimate assumes each sender pays its own listed fee. Delegated fees, concurrent groups and other transfers require manual review. If evidence is missing, do not record a pass.
+- For a disconnect drill switch groups and return to the first. Compare the original IDs and transaction hashes. A local request or a pending hash does not prove payment. An interruption after the execution marker but before the saved report requires manual review or a refund at expiry.
+- New operator groups remove their private case, review and report fields after 24 hours from staging, or on confirmed pause or A refund. The cleanup runs on operator activity and periodically while a desk or service is running. The user must separately account for offline devices, old backups and previously downloaded files.
+
+## Evidence
+
+Use the nine prompts in ACCEPTANCE.md. Record the build digest, tester alias, time, expected and observed result, and evidence location for each case. For blind testing, freeze the anonymized expectations before use with `node independent.cjs freeze reference.json locked.json`. Compare the exported local receipts with `node independent.cjs score locked.json DIGEST observed.json ISSUER_PIN`. These receipts verify the local exercise only. Obtain chain evidence independently. Do not publish keys, salts, private codes, real user input or raw reports.

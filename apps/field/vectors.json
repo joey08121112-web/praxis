@@ -1,0 +1,359 @@
+{
+  "notice": "合成联调数据。地址、时间、交易和盐仅作静态核对。无链上效力，不可签名或用于真实订单。",
+  "vectors": [
+    {
+      "domain": "source",
+      "payload": {
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "sourceId": "S1",
+        "rev": 1,
+        "eventId": "E1",
+        "text": "# 报名提交超时检查\n\n这是虚构的教学样例。内容仅作文本资料，不能自动执行或授权。\n\n## 一次经历\n\n报名请求发出后，连接中断，客户端不知道是否已经写入。服务端不能保证去重。我没有再提交，而是用原编号查报名状态，查到已经成功，最后只有一条报名。\n\n## 我的判断和例外\n\n我优先避免重复报名。不能可靠去重时，只查原请求。没有查询接口、查不到或查询超时时，停止自动重发，标成待确认，交给人核对。\n\n只有服务器能在整个重试窗口内按同一编号对相同内容可靠去重时，我才允许补试，最多一次。买家要求更少时照买家的上限。收到成功就停，次数用尽仍无回复时保留待确认。\n\n## 适用边界\n\n仅用于写入结果未知且出现临时故障的模拟评估。不访问任何人的真实报名系统。\n"
+      },
+      "expectedHex": "4c040e379907afed93737a9750116861ce56e4ab4d865a2cefc3d9bbc6f261e6",
+      "saltHex": "80afb6a44ed4658dee4b420b8eae89b56cdfe977656bb21f990fec8e79dab24a"
+    },
+    {
+      "domain": "terms",
+      "payload": {
+        "chainId": "mechain_400-1",
+        "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "title": "报名提交超时检查",
+        "template": "write-timeout-1",
+        "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+        "checkerVersion": "replay-1",
+        "price": "1000000",
+        "denom": "umec",
+        "license": "self_use",
+        "calls": 1,
+        "mix": false,
+        "resale": false,
+        "training": false,
+        "deliverSeconds": 900,
+        "reviewSeconds": 600
+      },
+      "expectedHex": "c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9"
+    },
+    {
+      "domain": "version",
+      "payload": {
+        "termsHash": "c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9",
+        "sourceHash": "4c040e379907afed93737a9750116861ce56e4ab4d865a2cefc3d9bbc6f261e6",
+        "sourceRev": 1,
+        "method": {
+          "template": "write-timeout-1",
+          "withoutDedupe": "CHECK",
+          "dedupeCap": 1
+        }
+      },
+      "expectedHex": "2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d",
+      "saltHex": "34cfc1db0962500ff105129f0e1ffe3a6184ec8d30abd897c7bea8ee9fdc0d50"
+    },
+    {
+      "domain": "review",
+      "payload": {
+        "version": "2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d",
+        "termsHash": "c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9",
+        "reviewer": "me19mjat7smmv0rnxf6k8pvwk67yx7u36y34j5tlj",
+        "expiresNs": "1797904800000000000",
+        "suite": "timeout-1",
+        "results": [
+          {
+            "probe": {
+              "task": {
+                "operation": "WRITE",
+                "outcome": "UNKNOWN",
+                "error": "TRANSIENT",
+                "dedupe": false,
+                "retryLimit": 2
+              },
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "found",
+              "expectedAction": "CHECK",
+              "expectedMaxExtra": 0,
+              "expected": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "done"
+              }
+            },
+            "result": {
+              "action": "CHECK",
+              "maxExtra": 0,
+              "observed": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "done"
+              },
+              "passed": true
+            }
+          },
+          {
+            "probe": {
+              "task": {
+                "operation": "WRITE",
+                "outcome": "UNKNOWN",
+                "error": "TRANSIENT",
+                "dedupe": true,
+                "retryLimit": 2
+              },
+              "faults": [
+                "lost",
+                "lost",
+                "done"
+              ],
+              "lookup": "found",
+              "expectedAction": "RETRY",
+              "expectedMaxExtra": 1,
+              "expected": {
+                "submits": 2,
+                "writes": 1,
+                "lookups": 0,
+                "outcome": "stopped"
+              }
+            },
+            "result": {
+              "action": "RETRY",
+              "maxExtra": 1,
+              "observed": {
+                "submits": 2,
+                "writes": 1,
+                "lookups": 0,
+                "outcome": "stopped"
+              },
+              "passed": true
+            }
+          },
+          {
+            "probe": {
+              "task": {
+                "operation": "WRITE",
+                "outcome": "UNKNOWN",
+                "error": "TRANSIENT",
+                "dedupe": true,
+                "retryLimit": 0
+              },
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "found",
+              "expectedAction": "STOP",
+              "expectedMaxExtra": 0,
+              "expected": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 0,
+                "outcome": "stopped"
+              }
+            },
+            "result": {
+              "action": "STOP",
+              "maxExtra": 0,
+              "observed": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 0,
+                "outcome": "stopped"
+              },
+              "passed": true
+            }
+          },
+          {
+            "probe": {
+              "task": {
+                "operation": "WRITE",
+                "outcome": "UNKNOWN",
+                "error": "TRANSIENT",
+                "dedupe": false,
+                "retryLimit": 0
+              },
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "hidden",
+              "expectedAction": "CHECK",
+              "expectedMaxExtra": 0,
+              "expected": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "unknown"
+              }
+            },
+            "result": {
+              "action": "CHECK",
+              "maxExtra": 0,
+              "observed": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "unknown"
+              },
+              "passed": true
+            }
+          },
+          {
+            "probe": {
+              "task": {
+                "operation": "WRITE",
+                "outcome": "UNKNOWN",
+                "error": "TRANSIENT",
+                "dedupe": false,
+                "retryLimit": 1
+              },
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "timeout",
+              "expectedAction": "CHECK",
+              "expectedMaxExtra": 0,
+              "expected": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "unknown"
+              }
+            },
+            "result": {
+              "action": "CHECK",
+              "maxExtra": 0,
+              "observed": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "unknown"
+              },
+              "passed": true
+            }
+          }
+        ],
+        "passed": true
+      },
+      "expectedHex": "313de434b757d4096623eb6ea864e67497b1108f990a4f1ba887188864958a75",
+      "saltHex": "c3df3feecd0387374ac2fdc1bad4db475af9a633d8e814ec2d1adb05bbde94d4"
+    },
+    {
+      "domain": "input",
+      "payload": {
+        "chainId": "mechain_400-1",
+        "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+        "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+        "orderId": "67690cf67a3f8837206ec73c7a33c100",
+        "line": 0,
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "version": "2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "task": {
+          "operation": "WRITE",
+          "outcome": "UNKNOWN",
+          "error": "TRANSIENT",
+          "dedupe": false,
+          "retryLimit": 2
+        }
+      },
+      "expectedHex": "087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41",
+      "saltHex": "c87484cdc4a78b13632358b6645b7a099f9b707216d85e3da2b53eab12adacc5"
+    },
+    {
+      "domain": "report",
+      "payload": {
+        "chainId": "mechain_400-1",
+        "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+        "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+        "orderId": "67690cf67a3f8837206ec73c7a33c100",
+        "line": 0,
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "version": "2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "termsHash": "c9d1b0dee3d8e753b7a32a0a9abce1d8d554ac3cb42037ae6c54feee4b6c2fe9",
+        "taskHash": "087c6ba8f38a3053d1c33baa121ab2ddb2accb4e6049d9951bf084e8e8a17f41",
+        "claimTx": "4A409BE8B5557102797696C6BB35B5C92F704F13D0E5164A03DFE2B3E0840BE7",
+        "templateHash": "5b0ec145f1a9642ddfdc7f132e95f04bae3df2fde4be2c090af845b390fd05f3",
+        "report": {
+          "advice": {
+            "action": "CHECK",
+            "maxExtra": 0,
+            "reason": "可能已写入，无法可靠去重。",
+            "next": "先查原报名状态，已成功则取回原结果。",
+            "stop": "无法确认时停止自动重发，转人工核查。"
+          },
+          "checkerVersion": "replay-1",
+          "cases": [
+            {
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "found",
+              "baseline": {
+                "submits": 2,
+                "writes": 2,
+                "lookups": 0,
+                "outcome": "done"
+              },
+              "applied": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "done"
+              }
+            },
+            {
+              "faults": [
+                "lost",
+                "done"
+              ],
+              "lookup": "timeout",
+              "baseline": {
+                "submits": 2,
+                "writes": 2,
+                "lookups": 0,
+                "outcome": "done"
+              },
+              "applied": {
+                "submits": 1,
+                "writes": 1,
+                "lookups": 1,
+                "outcome": "unknown"
+              }
+            }
+          ]
+        }
+      },
+      "expectedHex": "06b2dbf8e0a875c067c6082ff8f6ee8153ac7d398faf5ca98f43a0246c0eb489",
+      "saltHex": "e622ef22a81363ae7e2ffa8649e1c2fbd65c3e3aa025792b216db77d8a495d85"
+    },
+    {
+      "domain": "input",
+      "payload": {
+        "chainId": "mechain_400-1",
+        "contract": "me1f7fm69ykalkukz5dzj7tdz79fxps3udpr7rsaaky94h438mla02q9603wn",
+        "buyer": "me13uvvqphxjg7n0djykq5ae46s5tfd5sj8d9nqmj",
+        "orderId": "000c0fc4da87dd3ce794d0868783a469",
+        "line": 0,
+        "author": "me1ztm27hey4dq24cys0gxlv4wfn0nmwtjd5en5zj",
+        "version": "2044d4555ce3c8f5f884d518833290d18fa86bbee9d09d37b061bca37f02b03d",
+        "runner": "me130lrv6pdl7mamr58fhzl6nasnmkqcgclmmtezh",
+        "task": {
+          "operation": "WRITE",
+          "outcome": "UNKNOWN",
+          "error": "TRANSIENT",
+          "dedupe": false,
+          "retryLimit": 2
+        }
+      },
+      "expectedHex": "540e7318dffc75baab0ada0f94524dfbb597b4c9dae4ae8cd81b998f1eff4188",
+      "saltHex": "77f864e937cadf4ea3bba3d939b47367f9d87b8a40a69e04a1909e6a21c3f8a0"
+    }
+  ]
+}

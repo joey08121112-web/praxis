@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Praxis · 离线核验</title>
+<style>body{background:#0c1722;color:#ecf6ff;font:16px/1.7 system-ui;margin:10vh auto;padding:5%;max-width:640px}b{letter-spacing:.18em;color:#73e1c2}section{padding:24px;background:#152739;border-radius:18px;margin:2em 0}input{max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}p{color:#bcccdc}</style>
+<b>PRAXIS / 09</b><h1>离线核验交付回执</h1>
+<p>选择买家导出的 JSON 文件。也可先用同目录的 sample.json 体验。文件仅在本机读取。</p>
+<label>签发方公钥指纹（签名包必填） <input id="pin" size="40"></label><section><input type="file" accept=".json" aria-label="选择回执"><pre aria-live="polite">等待文件</pre></section>
+<p>本页检查任务、条款、流水和两组故障结果是否相符。无法证明交易真实发生，也无法查询导出之后的撤回或退款。</p>
+<script src="verify.js"></script><script src="audit.js"></script><script>
+const out=document.querySelector('pre')
+document.querySelector('input[type=file]').onchange=async function(){
+ this.disabled=true
+ try{
+  const f=this.files[0]
+  if(!f||f.size>131072)throw Error('请选择不超过 128 KiB 的回执')
+  const pack=JSON.parse(await f.text())
+  const pin=document.getElementById('pin').value.trim()
+  const r=pack.proof||pin?await verifyProof(pack,pin):await inspectPackage(pack)
+  out.style.color='#73e1c2'
+  out.textContent=[pack.proof?'本地签名通过':'未签名 · 仅检查一致性','快照一致 · 两组故障复验通过',r.state==='settled'?'模拟已结算':'快照仍待验收',r.action,'订单 '+r.orderId,'报告摘要 '+r.reportHash].join('\n')
+ }catch(e){out.style.color='#ffbba6';out.textContent='未通过 · '+e.message}
+ finally{this.disabled=false;this.value=''}
+}
+</script></html>

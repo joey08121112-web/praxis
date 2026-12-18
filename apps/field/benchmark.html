@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Praxis · 版本与盲测</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1340px;padding:20px 4%;background:#f2f4ef;color:#13383b;font:15px/1.6 system-ui,"Microsoft YaHei"}header,.line,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}header{padding-bottom:16px;border-bottom:1px solid #c6d3cf}strong{font:700 31px Georgia}h1{font-size:clamp(23px,3vw,34px);margin:22px 0 3px}p{margin:4px 0 12px}small,footer{color:#4d6566;font-size:13px}main{display:grid;grid-template-columns:1fr 1.8fr;gap:16px;margin:16px 0}article,section{background:white;padding:20px;border-radius:17px;border:1px solid #dbe4df;min-width:0}h2{font-size:18px;margin:0 0 10px}button,select,textarea,input{font:inherit;border:1px solid #bacfc9;padding:8px 12px;border-radius:9px;background:white;color:inherit;max-width:100%}button,select{cursor:pointer;font-weight:600}button:hover{outline:2px solid #5bc6aa}button:disabled{opacity:.44;cursor:default}textarea{width:100%;height:108px;resize:vertical;margin:4px 0}button.primary{background:#155f55;color:white}section{background:radial-gradient(circle at 50% 46%,#194855,#0b202b);color:#edfffa;border:none}section button{background:#163e47;border-color:#46707b;padding:4px 10px}canvas{width:100%;height:355px;touch-action:none;cursor:grab;display:block}#note{color:#97e3d6;min-height:46px}#summary{margin:12px 0;padding:10px 14px;background:#def4e9;border-radius:10px}details{margin:12px 0}summary{cursor:pointer;font-weight:bold}#errors{color:#9b3017}#commit{display:block;overflow-wrap:anywhere;margin:10px 0}nav{justify-content:flex-start;margin:10px 0}.scroll{overflow:auto;max-height:330px}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}td,th{padding:8px;border-bottom:1px solid #e2e8e7}th{background:#eaf1ef;position:sticky;top:0}tr.changed{background:#fff0d5}footer{margin:18px 0}#result{font-size:18px;font-weight:600;color:#08665d}input[type=file]{font-size:13px;max-width:230px}
+@media(max-width:850px){main{grid-template-columns:1fr}canvas{height:270px}section,article{padding:15px}}
+</style>
+<header><strong>◈ Praxis</strong><span>能力评估　 /　 08</span><select id="domain" aria-label="切换领域"><option value="returns">电商售后</option><option value="qa">外观质检</option><option value="write">软件可靠性</option></select></header>
+<h1>规则改了一句，哪些判断会变？</h1><p>比较两个版本的决策边界，再用未参与修改的案例检验新版。所有计算留在本机。</p>
+<main><article><h2>01　技能版本</h2><label>V1　原规则<textarea id="v1"></textarea></label><label>V2　候选规则<textarea id="v2"></textarea></label>
+<div class="line"><button class="primary" id="apply">对比两个版本</button><button id="reset">恢复示例</button></div>
+<div id="summary"></div><small id="guide"></small></article>
+<section><div class="line"><h2>02　决策图谱</h2><div><button id="less" aria-label="缩小">−</button> <button id="home">复位</button> <button id="more" aria-label="放大">＋</button></div></div>
+<canvas id="net" aria-label="可拖动旋转的三维决策图谱，下面提供等价表格"></canvas><div id="note"></div>
+<div><span style="color:#ffb353">●</span> 改判　 <span style="color:#68dac5">●</span> 一致　 ·　 拖动旋转，点选节点查看依据</div></section></main>
+<article><details><summary>展开边界测试明细</summary><div class="scroll" id="bounds"></div></details>
+<h2>03　先锁定预测，再导入答案</h2>
+<p>选用内置虚构题，或由出题人准备同领域案例和独立答案。对比前请保留一组双方都没见过的新案例。</p>
+<nav><button id="demo">使用 6 道示例题</button><label>无答案案例 <input type="file" id="cases" accept=".json"></label><button id="lock" class="primary">锁定预测</button></nav>
+<small id="commit"></small>
+<nav><button id="reveal">揭晓示例答案</button><label>独立答案 <input type="file" id="answers" accept=".json"></label><button id="export">导出评估记录</button></nav>
+<div id="errors" role="alert"></div><p id="result" aria-live="polite"></p><div class="scroll" id="scores"></div>
+<details><summary>文件格式与评分方法</summary><p id="format"></p><p>使用 UTF-8 JSON 数组，每个文件不超过 128 KiB，最多 500 行。动作文本必须逐字匹配。一次运行仅一个领域。预测摘要包含版本、输入、随机盐和两组预测。锁定后可以先导出记录交给出题人，再拿到答案。</p></details>
+</article><footer>研究模式 · 固定模板演示，不执行退款或放行。内置答案随页面分发，仅供自测。外部盲测需要独立出题与保管答案。本页不提供可信时间戳。</footer>
+<script src="extract.js"></script><script src="domains.js"></script><script src="orbit.js"></script><script src="benchmark.js"></script></html>
