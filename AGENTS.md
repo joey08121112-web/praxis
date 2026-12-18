@@ -41,11 +41,18 @@
 
 ## 安全要求
 
-禁止提交：`.env`、API Key、`agent.key`/`author.key`、钱包私钥、助记词、密码、
-SQLite 数据库、浏览器配置、个人记忆/真实聊天记录、运行日志、`node_modules`、
-Rust `target/`、未审查压缩包、含隐私截图。即使仓库是私有的也执行。
-`git add` 前检查 `git status`；推送前跑一遍密钥模式扫描。
-`apps/field/.github/workflows/*.yml` 均为 `workflow_dispatch` 手动触发，不会随 push 自动执行。
+凭据红线（对人类与 AI 协作者同样生效）：
+
+- 协作者**不得读取、复制、展示或以任何方式传输真实凭据**（`.env` 实值、API Key、
+  `agent.key`、`author.key`、钱包私钥、助记词、用户密码）。配置一律经最小权限引用
+  （环境变量或 0600 的本机文件），这些文件本身永不进入版本库，无论仓库是否私有。
+- 同样不得入库：SQLite 数据库、浏览器配置、个人记忆与真实聊天记录、运行日志、
+  `node_modules`、Rust `target/`、未审查压缩包、含隐私截图。
+
+版本库同步（commit/push）是对外操作：`git add` 前逐项核对 `git status`；
+检查或扫描发现疑似凭据内容时**立即停止操作**，只向项目负责人报告文件名，
+由项目负责人决定后续处理。推送前的密钥模式扫描结果须留存在会话记录中。
+`apps/field/.github/workflows/*.yml` 均为 `workflow_dispatch` 手动触发，不会自动执行。
 
 ## 文档更新要求
 
