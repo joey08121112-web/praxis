@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+.run/
+.env
+.env.*
+!.env.example
+*.key
+*.sqlite
+*.sqlite-*
+*.log
+*.zip
+__pycache__/
+target/

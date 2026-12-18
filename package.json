@@ -1,0 +1,22 @@
+{
+  "name": "praxis",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs start --open",
+    "start": "node scripts/dev.mjs start",
+    "stop": "node scripts/dev.mjs stop",
+    "status": "node scripts/dev.mjs status",
+    "test": "npm test -w praxis-draft-inbox && node --test tests/unit/*.test.mjs",
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
+    "mcp": "node apps/inbox/src/server.mjs"
+  }
+}
