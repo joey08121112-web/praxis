@@ -20,6 +20,8 @@ const info=x=>'<details><summary>查看原始记录</summary><pre>'+safe(JSON.st
 const state={active:'在售',prepared:'待登记',published:'待评审',retired:'已停售',expired:'已到期',paused:'已撤回',review:'待验收',running:'执行中',settled:'已结算',refunded:'已退款',escrow:'已托管'}
 const names={author:'专家',reviewer:'评审',buyer:'买家'}
 let token='',me,tab,pending=false,rev=0
+// Praxis 桥接：加载时读取地址栏的一次性交接编号（协议见 handoff-protocol.js）。
+const handoff=window.PraxisHandoff?PraxisHandoff.consumeHandoffId():false
 const note=(s='',error=false)=>{$('note').textContent=s;$('note').className=error?'error':''}
 async function api(path,b,key=rand(16),family=null){
  const o={method:b?path.endsWith('/input')?'PUT':'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(b)}
@@ -44,6 +46,7 @@ async function act(fn){
 }
 function clear(){
  token='';me=null;tab='';view.replaceChildren();$('nav').replaceChildren();$('desk').hidden=true;$('login').hidden=false;$('code').value='';$('who').textContent=''
+ if(window.PraxisHandoff)PraxisHandoff.resetHandoff()
 }
 function button(parent,label,fn,style=''){
  const el=document.createElement('button');el.textContent=label;el.className=style
@@ -113,6 +116,10 @@ function author(){
  const upload=document.createElement('div')
  upload.innerHTML='<label>从文件选择 · .md / .txt<input type="file" id="sourceFile" accept=".md,.txt,text/markdown,text/plain"></label><p id="fileHint">文件只在本机读取。请删除姓名、联系方式、客户资料和未授权内容。</p><details><summary>手动填写单次案例</summary><label>无法可靠去重时<textarea id="manualCheck" rows="2"></textarea></label><label>确认可靠去重后的补试上限<textarea id="manualLimit" rows="2"></textarea></label><label>查询失败和买方禁止补试的例外<textarea id="manualStop" rows="2"></textarea></label></details>'
  raw.before(upload)
+ if(handoff)PraxisHandoff.mountReceiveButton(upload,{
+  button,api,assert,$,readSource,reset,raw,
+  snapshot:()=>({rev,role:me?.role,address:me?.address,tab})
+ })
  button(upload.querySelector('details'),'采用本人填写的判断',()=>{
   const values=['manualCheck','manualLimit','manualStop'].map(id=>$(id).value.trim())
   assert(values.every(Boolean),'请补全判断与例外')

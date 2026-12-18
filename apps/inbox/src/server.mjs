@@ -17,7 +17,7 @@ else {
 
 function serveLocal() {
   const agent = localKey('agent'), author = localKey('author')
-  const files = new Map([['/', 'index.html', 'text/html'], ['/inbox.js', 'inbox.js', 'text/javascript'], ['/inbox.css', 'inbox.css', 'text/css']]
+  const files = new Map([['/', 'index.html', 'text/html'], ['/inbox.js', 'inbox.js', 'text/javascript'], ['/inbox.css', 'inbox.css', 'text/css'], ['/handoff-protocol.js', 'handoff-protocol.js', 'text/javascript']]
     .map(([url, file, mime]) => [url, [readFileSync(new URL('../web/' + file, import.meta.url)), mime]]))
   const http = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     const { url, method, headers } = req

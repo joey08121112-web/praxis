@@ -83,7 +83,7 @@ test('导出保护 · 拦截反向语义、额外指令与补试上限越界', (
     assert.throws(() => exportText(draft))
   }
 })
-const field = new URL('../../Praxis-Field-local/app/', import.meta.url)
+const field = new URL('../../field/', import.meta.url)
 test('只读调用 Field 原件 · 读取文件、选句、提炼、两种上限各六个试跑', { skip: !existsSync(field) }, async () => {
   const fieldRequire = createRequire(new URL('source.js', field))
   const { readSource, approvedSource } = fieldRequire('./source')

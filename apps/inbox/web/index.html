@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Praxis · 经验草稿箱</title>
   <link rel="stylesheet" href="/inbox.css">
+  <script src="/handoff-protocol.js"></script>
   <script src="/inbox.js" defer></script>
 </head>
 <body>
@@ -36,8 +37,9 @@
           <div id="ready">
             <pre id="preview"></pre>
             <label><input type="checkbox" id="confirm">我已核对以上四句与经验原意一致，有权用于本地试跑。</label>
-            <button class="primary" disabled id="download">导出试跑文件 .md</button>
-            <p class="tip">在 Praxis Field 的「经验提炼」中选择文件，勾选原句并点「本地提炼」。试跑后仍需单独决定是否登记。</p>
+            <button class="primary" disabled id="sendField">送到 Field 试跑 ↗</button>
+            <button disabled id="download">导出试跑文件 .md</button>
+            <p class="tip">请保留此页，在新窗口登录 Field 作者账号，确认接收四句。两分钟内有效，仅限一次。也可下载文件手动导入。</p>
           </div>
         </section>
         <details>

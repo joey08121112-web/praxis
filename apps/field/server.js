@@ -24,7 +24,7 @@ function app(file=':memory:',clock=()=>Math.floor(Date.now()/1000),opts={}){
    must(req.headers.host===host&&(!req.headers.origin||req.headers.origin===(opts.tls?'https://':'http://')+host),'FORBIDDEN',403)
    res.setHeader('X-Content-Type-Options','nosniff')
    const url=req.method+' '+req.url
-   if(opts.hub&&['GET /','GET /hub.js','GET /hub.css','GET /verify.js','GET /intent.js','GET /locale.js','GET /product.js','GET /envelope.js','GET /buyer-return.js','GET /policy.js','GET /audit.js','GET /source.js','GET /extract.js','GET /reason.js','GET /buyer-store.js'].includes(url)){
+   if(opts.hub&&['GET /','GET /hub.js','GET /hub.css','GET /verify.js','GET /intent.js','GET /locale.js','GET /product.js','GET /envelope.js','GET /buyer-return.js','GET /policy.js','GET /audit.js','GET /source.js','GET /extract.js','GET /reason.js','GET /buyer-store.js','GET /handoff-protocol.js'].includes(url)){
     const f=req.url==='/'?(opts.product?'/product.html':'/hub.html'):req.url
     res.setHeader('Content-Type',({'html':'text/html','css':'text/css','js':'text/javascript'})[f.split('.').pop()]+';charset=utf-8')
     return res.end(fs.readFileSync(__dirname+f))

@@ -28,6 +28,7 @@ function el(type, text) {
   return element
 }
 function show(draft, labels) {
+  PraxisHandoff.cancel()
   message('')
   current = draft
   const { check, draftId, revision } = draft
@@ -49,7 +50,12 @@ function show(draft, labels) {
   $('preview').textContent = draft.preview || ''
   $('confirm').checked = false
   $('download').disabled = true
-  $('confirm').onchange = () => { $('download').disabled = !$('confirm').checked }
+  $('sendField').disabled = true
+  $('sendField').onclick = () => PraxisHandoff.sendToField(draft, { current: () => current, $, message, api })
+  $('confirm').onchange = () => {
+    if (!$('confirm').checked) { PraxisHandoff.cancel(); message('') }
+    $('sendField').disabled = $('download').disabled = !$('confirm').checked
+  }
   $('download').onclick = run(async () => {
     if (!$('confirm').checked) return
     const { markdown } = await api('export', { ...ref, confirmed: true })
@@ -71,11 +77,13 @@ function show(draft, labels) {
   })
   $('remove').onclick = run(async () => {
     if (!window.confirm('确认删除此草稿及其案例？已导出的文件不受影响。')) return
+    PraxisHandoff.cancel()
     await api('remove', { ...ref, confirmed: true })
     await load()
   })
 }
 async function load() {
+  PraxisHandoff.cancel()
   $('workspace').hidden = true
   $('detail').hidden = true
   const { drafts, feedback } = await api('list')
