@@ -1,0 +1,59 @@
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:net'
+import { once } from 'node:events'
+import { setTimeout as wait } from 'node:timers/promises'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { fileURLToPath } from 'node:url'
+
+const file = fileURLToPath(new URL('../src/server.mjs', import.meta.url))
+export async function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'praxis-test-'))
+  const sock = createServer().listen(0, '127.0.0.1')
+  await once(sock, 'listening')
+  const { port } = sock.address()
+  sock.close()
+  await once(sock, 'close')
+  const base = 'http://127.0.0.1:' + port
+  const env = { PRAXIS_DATA: dir, PRAXIS_PORT: String(port) }
+  const proc = spawn(process.execPath, [file, '--local'], { env, stdio: ['ignore','ignore','pipe'] })
+  const clients = []
+  t.after(async () => {
+    await Promise.all(clients.map(c => c.close()))
+    if (proc.exitCode === null && proc.signalCode === null) {
+      proc.kill()
+      await once(proc, 'exit')
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+  await Promise.race([once(proc.stderr, 'data'), wait(4500, null, { ref: false })])
+  for (let i=0; i<60; i++) {
+    if (existsSync(join(dir, 'author.key')) && await fetch(base).then(r=>r.ok).catch(()=>false)) break
+    await wait(50)
+  }
+  const key = name => readFileSync(join(dir, name + '.key'), 'utf8')
+  const auth = name => ({ Authorization: 'Bearer ' + key(name) })
+  const post = (path, data = {}, who = 'author', headers = {}) => fetch(base + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(who ? auth(who) : {}), ...headers },
+    body: JSON.stringify(data)
+  })
+  async function connect(channel = 'demo') {
+    const client = new Client({ name: 'test', version: '1' })
+    clients.push(client)
+    await client.connect(channel === 'http'
+      ? new StreamableHTTPClientTransport(new URL('/mcp', base), { requestInit: { headers: auth('agent') } })
+      : new StdioClientTransport({ command: process.execPath, args: [file], env: { ...env, PRAXIS_CHANNEL: channel } }))
+    const call = (name, args) => client.callTool({ name: 'praxis_' + name, arguments: args })
+    const data = async (name, args) => {
+      const result = await call(name, args)
+      if (result.isError) throw Error(result.content[0].text)
+      return result.structuredContent
+    }
+    return { client, call, data }
+  }
+  return { connect, dir, base, post, key }
+}
