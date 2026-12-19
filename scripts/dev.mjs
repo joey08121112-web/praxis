@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 // Praxis 正式开发启动器（macOS 优先）。
-//   npm run dev        启动 Field(18761) + 草稿箱(18762)，数据在 .run/，并打开草稿箱
+//   npm run dev        启动 Studio(18760) + Field(18761) + 草稿箱(18762)，打开账号登录页
 //   npm start          同上，不打开浏览器
-//   npm run stop       停止两个服务（保留数据）
+//   npm run stop       停止三个服务（保留数据）
 //   npm run status     查看运行状态
+//   node scripts/dev.mjs restart-studio  只重启本仓库启动的 Studio，保留数据
 //   npm run seed       向正式数据目录提交两份虚构草稿（重复执行复用记录）
 // Field 进程环境只含 PATH/HOME/LANG/LOCALAPPDATA/PRAXIS_*，不传付费模型密钥变量。
 import { spawn, execFileSync } from 'node:child_process'
-import { createInterface } from 'node:readline'
 import { existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { once } from 'node:events'
 import { connect } from 'node:net'
-import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, createPublicKey, randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
@@ -20,11 +19,14 @@ const RUN = join(root, '.run')
 const FIELD_DIR = join(root, 'apps/field')
 const FIELD_ENTRY = join(FIELD_DIR, 'team-server.js')
 const INBOX_ENTRY = join(root, 'apps/inbox/src/server.mjs')
+const STUDIO_ENTRY = join(root, 'apps/studio/src/server.mjs')
 const HOST = '127.0.0.1'
 const FIELD_PORT = 18761
 const INBOX_PORT = 18762
+const STUDIO_PORT = 18760
 const FIELD_URL = 'http://' + HOST + ':' + FIELD_PORT + '/'
 const INBOX_URL = 'http://' + HOST + ':' + INBOX_PORT + '/'
+const STUDIO_URL = 'http://' + HOST + ':' + STUDIO_PORT + '/'
 
 const log = (...m) => console.log(...m)
 process.umask(0o077)
@@ -49,18 +51,24 @@ function portBusy(port) {
 }
 
 // 与 local.py 相同的进程判定：PID 文件 + ps 命令行 + 端口监听三重核对。
+// ps/lsof 对「进程不存在/无监听」会返回非零退出码，必须当作「未运行」而不是抛错。
 function fieldRunning() {
   const state = join(RUN, 'field.json')
   if (!existsSync(state)) return 0
-  const { pid, cmd } = JSON.parse(readFileSync(state, 'utf8'))
+  let pid, cmd
+  try { ({ pid, cmd } = JSON.parse(readFileSync(state, 'utf8'))) } catch { return 0 }
   if (pid <= 1) throw Error('进程记录无效。')
-  const ps = execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).trim()
+  let ps = '', lsof = ''
+  try { ps = execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).trim() } catch { return 0 }
   if (ps !== cmd) return 0
-  const lsof = execFileSync('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-iTCP:' + FIELD_PORT, '-sTCP:LISTEN'], { encoding: 'utf8' })
+  try {
+    lsof = execFileSync('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-iTCP:' + FIELD_PORT, '-sTCP:LISTEN'], { encoding: 'utf8' })
+  } catch { return 0 }
   return lsof.includes(HOST + ':' + FIELD_PORT + ' (LISTEN)') ? pid : 0
 }
 
-// 草稿箱健康检查：/health/<随机> 的 HMAC 证明必须来自当前数据目录的 author.key。
+// 草稿箱健康检查：/health/<随机> 的 HMAC 证明必须来自当前数据目录的 control.key。
+// （改版后草稿箱的作者凭证改为账号会话制，control.key 只用于本机管理与停止。）
 async function inboxOnline() {
   const path = '/health/' + randomBytes(16).toString('hex')
   let response
@@ -70,7 +78,7 @@ async function inboxOnline() {
     if (e.cause?.code === 'ECONNREFUSED') return false
     throw e
   }
-  const keyPath = join(inboxDataDir(), 'author.key')
+  const keyPath = join(inboxDataDir(), 'control.key')
   if (!existsSync(keyPath)) return false
   const key = readFileSync(keyPath, 'utf8')
   const proof = (await response.json()).proof
@@ -81,6 +89,75 @@ async function inboxOnline() {
 }
 
 const inboxDataDir = () => process.env.PRAXIS_DATA || join(RUN, 'inbox')
+const studioDataDir = () => join(RUN, 'studio')
+
+// Praxis 主应用健康检查：与草稿箱相同，HMAC 证明必须来自 .run/studio/control.key。
+async function studioOnline() {
+  const path = '/health/' + randomBytes(16).toString('hex')
+  let response
+  try {
+    response = await fetch(STUDIO_URL.slice(0, -1) + path, {
+      headers: { Connection: 'close' }, signal: AbortSignal.timeout(1200), redirect: 'error'
+    })
+  } catch (e) {
+    if (e.cause?.code === 'ECONNREFUSED') return false
+    throw e
+  }
+  const keyPath = join(studioDataDir(), 'control.key')
+  if (!existsSync(keyPath)) return false
+  const proof = await response.json().then(j => j.proof, () => null)
+  if (proof !== createHmac('sha256', readFileSync(keyPath, 'utf8')).update(path).digest('hex')) {
+    throw Error(STUDIO_PORT + ' 端口被其他服务占用，请勿继续。')
+  }
+  return true
+}
+
+async function startStudio() {
+  if (await studioOnline()) return log('Praxis 已在运行', STUDIO_URL)
+  if (await portBusy(STUDIO_PORT)) {
+    throw Error(STUDIO_PORT + ' 端口被其他进程占用。启动器不会停止占用方，请先自行处理。')
+  }
+  const data = studioDataDir()
+  mkdirSync(data, { recursive: true, mode: 0o700 })
+  const logFile = openSync(join(data, 'service.log'), 'a')
+  const proc = spawn(process.execPath, [STUDIO_ENTRY], {
+    env: {
+      PRAXIS_STUDIO_PORT: String(STUDIO_PORT),
+      PRAXIS_PRIVATE_SKILLS: process.env.PRAXIS_PRIVATE_SKILLS === '0' ? '0' : '1',
+      PRAXIS_LOCAL_INTERVIEW: process.env.PRAXIS_LOCAL_INTERVIEW === '1' ? '1' : '0',
+      PRAXIS_STUDIO_DATA: data,
+      PRAXIS_DATA: inboxDataDir(),
+      PRAXIS_INBOX_URL: INBOX_URL.slice(0, -1),
+      PRAXIS_FIELD_URL: FIELD_URL.slice(0, -1),
+      PATH: process.env.PATH,
+      HOME: process.env.HOME
+    },
+    stdio: ['ignore', 'ignore', logFile], detached: true
+  })
+  proc.unref()
+  let online = false
+  for (let i = 0; i < 50 && !online; i++) {
+    await new Promise(r => setTimeout(r, 120))
+    online = await studioOnline().catch(() => false)
+  }
+  if (!online) throw Error('Praxis 启动失败，请查看 ' + join(data, 'service.log'))
+  writeFileSync(join(RUN, 'studio.json'), JSON.stringify({ pid: proc.pid, port: STUDIO_PORT }))
+  log('Praxis 已启动', STUDIO_URL, '（数据目录 .run/studio）')
+}
+
+async function stopStudio() {
+  if (await studioOnline()) {
+    const key = readFileSync(join(studioDataDir(), 'control.key'), 'utf8')
+    const res = await fetch(STUDIO_URL.slice(0, -1) + '/api/stop', {
+      method: 'POST', redirect: 'error', body: '{}',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, Connection: 'close' }
+    })
+    if (!res.ok) throw Error('停止失败')
+    await res.arrayBuffer()
+  }
+  rmSync(join(RUN, 'studio.json'), { force: true })
+  log('Praxis 已停止，数据保留。')
+}
 
 async function startField() {
   if (fieldRunning()) return log('Field 已在运行', FIELD_URL)
@@ -106,55 +183,77 @@ async function startField() {
     PRAXIS_PORT: String(FIELD_PORT)
   }
   const logFile = openSync(join(data, 'service.log'), 'a')
+  // 子进程 stdout/stderr 都进日志文件：父进程不解析子进程 stdout（在本机环境下管道读取偶发不可靠），
+  // 就绪判定改为轮询 HTTP，邀请码改为写 stdin 后从日志文件读取。见下方 startField 就绪与注册逻辑。
   const proc = spawn(process.execPath, [FIELD_ENTRY], {
-    cwd: FIELD_DIR, env, stdio: ['pipe', 'pipe', logFile]
+    cwd: FIELD_DIR, env, stdio: ['pipe', logFile, logFile], detached: true
   })
   try {
-    const lines = createInterface({ input: proc.stdout })
-    const timer = setTimeout(() => lines.close(), 15000)
-    let pin = '', invited = false
-    try {
-      for await (const line of lines) {
-        const urlLine = line.includes(FIELD_URL)
-        const pinLine = /Local Ed25519 issuer pin ([a-f0-9]{64})/.exec(line)
-        if (pinLine) pin = pinLine[1]
-        if (line.includes('invitation')) invited = true
-        if (urlLine && pin && invited) break
-      }
-    } finally { clearTimeout(timer) }
-    if (!pin || !invited) throw Error('启动失败，请查看 .run/field/service.log')
-    if (fresh) await enrollAccounts(proc, lines, pin)
+    // 就绪判定：直接轮询本机 HTTP（服务已验证会在此监听），最多等 20 秒。
+    let ready = false
+    const probe = async () => {
+      const r = await fetch(FIELD_URL, { redirect: 'error', signal: AbortSignal.timeout(1000) })
+      return r.ok && (await r.text()).includes('Praxis')
+    }
+    for (let i = 0; i < 64 && !ready; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      ready = await probe().catch(() => false)
+    }
+    if (!ready) throw Error('Field 启动超时（20 秒），请查看 ' + join(data, 'service.log'))
+    if (fresh) await enrollAccounts(proc, data)
+    const pin = signingPin(data)
+    // 注册完成后：关闭 stdin（team-server 的邀请接口随之关闭），并解除与父进程的生命周期绑定。
+    proc.stdin.end()
+    proc.unref()
     writeFileSync(join(RUN, 'field.json'), JSON.stringify({ pid: proc.pid, cmd: process.execPath + ' ' + FIELD_ENTRY }))
     if (fieldRunning() !== proc.pid) throw Error('未确认监听地址，已停止本次启动。')
     log('Field 已启动', FIELD_URL, '（数据目录 .run/field）')
   } catch (error) {
     if (proc.exitCode === null) proc.kill()
+    // 只清理本次新建、还没来得及保存账号的数据，避免下次启动跳过注册；日志保留用于排查。
+    if (fresh && !existsSync(join(RUN, 'field-accounts.txt'))) rmSync(join(data, 'Praxis'), { recursive: true, force: true })
     throw error
   }
 }
 
 // 首次启动时创建四个演示角色（buyer/author/reviewer/witness），账号即角色名。
-async function enrollAccounts(proc, lines, pin) {
-  const roles = ['buyer', 'author', 'witness', 'reviewer']
+// team-server 把邀请码打印到 stdout（本启动器已把 stdout 重定向到 service.log），
+// 所以流程是：向子进程 stdin 写角色名 → 轮询日志文件拿「角色 邀请码」行。
+async function enrollAccounts(proc, data) {
+  // 与原版 local.py 一致：账号名与邀请角色是两回事，witness 账号用的是 buyer 角色的邀请。
+  const roles = [['buyer', 'buyer'], ['author', 'author'], ['reviewer', 'reviewer'], ['witness', 'buyer']]
   const names = join(RUN, 'field-accounts.txt')
+  const logPath = join(data, 'service.log')
   const out = ['Praxis · 仅本机模拟，请勿转发或粘贴到其他网站。', FIELD_URL, '',
     '账号    初始密码（改密后请自行保存新值）', '']
-  for (const role of roles) {
+  for (const [name, role] of roles) {
+    const offset = existsSync(logPath) ? readFileSync(logPath, 'utf8').length : 0
     proc.stdin.write(role + '\n')
-    const line = await once(lines, 'line')
-    const parts = String(line).trim().split(/\s+/)
-    if (parts[0] !== role || parts.length !== 2) throw Error('邀请未成功：' + role)
+    let invited = null
+    for (let i = 0; i < 34 && !invited; i++) {
+      await new Promise(r => setTimeout(r, 300))
+      const added = readFileSync(logPath, 'utf8').slice(offset)
+      invited = new RegExp('^' + role + ' ([a-f0-9]{32,})$', 'm').exec(added)?.[1]
+    }
+    if (!invited) throw Error('邀请码未返回（10 秒），请查看 ' + logPath)
     const password = randomBytes(12).toString('hex')
     const res = await fetch(FIELD_URL + 'hub/enroll', {
       method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: role, invite: parts[1], password })
+      body: JSON.stringify({ name, invite: invited, password })
     })
-    if (!res.ok) throw Error('注册失败：' + role)
-    out.push(role + '    ' + password)
+    if (!res.ok) throw Error('注册失败：' + name)
+    out.push(name + '    ' + password)
   }
-  out.push('', '本地凭证核对用的公钥指纹', pin)
+  out.push('', '本地凭证核对用的公钥指纹', signingPin(data))
   writeFileSync(names, out.join('\n') + '\n', { mode: 0o600 })
   log('已创建演示账号，初始密码在 .run/field-accounts.txt')
+}
+
+// 与 apps/field/signer.js 相同的算法：从 signing-key 文件推导公钥指纹，不依赖子进程 stdout。
+function signingPin(data) {
+  const pem = readFileSync(join(data, 'Praxis/Gate4/hub.sqlite.signing-key'))
+  const der = createPublicKey(pem).export({ type: 'spki', format: 'der' })
+  return createHash('sha256').update(der).digest('hex')
 }
 
 async function startInbox() {
@@ -169,7 +268,6 @@ async function startInbox() {
     env: {
       PRAXIS_DATA: data,
       PRAXIS_PORT: String(INBOX_PORT),
-      PRAXIS_CHANNEL: process.env.PRAXIS_CHANNEL || 'local',
       PATH: process.env.PATH,
       HOME: process.env.HOME
     },
@@ -188,7 +286,7 @@ async function startInbox() {
 
 async function stopInbox() {
   if (await inboxOnline()) {
-    const key = readFileSync(join(inboxDataDir(), 'author.key'), 'utf8')
+    const key = readFileSync(join(inboxDataDir(), 'control.key'), 'utf8')
     const res = await fetch(INBOX_URL.slice(0, -1) + '/api/stop', {
       method: 'POST', redirect: 'error', body: '{}',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }
@@ -221,7 +319,8 @@ function seed() {
   mkdirSync(data, { recursive: true, mode: 0o700 })
   execFileSync(process.execPath, [join(root, 'apps/inbox/examples/demo.mjs')], {
     stdio: 'inherit',
-    env: { ...process.env, PRAXIS_DATA: data, PRAXIS_CHANNEL: 'demo' }
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PRAXIS_DATA: data,
+      PRAXIS_MCP_TOKEN: process.env.PRAXIS_MCP_TOKEN, PRAXIS_MCP_TOKEN_FILE: process.env.PRAXIS_MCP_TOKEN_FILE }
   })
   log('虚构草稿已就绪。刷新草稿箱即可看到。')
 }
@@ -229,9 +328,11 @@ function seed() {
 async function status() {
   const field = fieldRunning()
   const inbox = await inboxOnline().catch(e => { log('草稿箱异常：' + e.message); return false })
+  const studio = await studioOnline().catch(e => { log('Praxis 异常：' + e.message); return false })
+  log('Praxis  ', studio ? '运行中  ' + STUDIO_URL : '未运行')
   log('Field   ', field ? '运行中 PID ' + field + '  ' + FIELD_URL : '未运行')
   log('草稿箱  ', inbox ? '运行中  ' + INBOX_URL : '未运行')
-  if (!field && !inbox) log('用 npm run dev 启动。')
+  if (!field && !inbox && !studio) log('用 npm run dev 启动。')
 }
 
 const command = process.argv[2] || 'status'
@@ -240,19 +341,44 @@ mkdirSync(RUN, { recursive: true, mode: 0o700 })
 if (command === 'start') {
   await startField()
   await startInbox()
+  await startStudio()
   if (open) {
-    const key = readFileSync(join(inboxDataDir(), 'author.key'), 'utf8')
-    execFileSync('/usr/bin/open', [INBOX_URL + '#' + key])
-    log('已打开草稿箱（作者身份）。Field 作者密码在 .run/field-accounts.txt。')
+    execFileSync('/usr/bin/open', [STUDIO_URL])
+    log('已打开 Praxis 主应用。Field 作者密码在 .run/field-accounts.txt（交易台登录用）。')
   }
+} else if (command === 'restart-studio') {
+  // Studio 缓存浏览器模块。仅重载本项目实例，不影响交易台与草稿箱。
+  if (await studioOnline()) {
+    const { pid, port } = JSON.parse(readFileSync(join(RUN, 'studio.json'), 'utf8'))
+    if (!Number.isSafeInteger(pid) || pid < 2 || port !== STUDIO_PORT) throw Error('Studio 进程记录无效')
+    const cmd = execFileSync('/bin/ps', ['-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' }).trim()
+    const listen = execFileSync('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-iTCP:' + STUDIO_PORT, '-sTCP:LISTEN'], { encoding: 'utf8' })
+    if (!cmd.endsWith(' ' + STUDIO_ENTRY) || !listen.includes(HOST + ':' + STUDIO_PORT + ' (LISTEN)')) throw Error('请先核对 Studio 进程归属')
+    await stopStudio()
+    // 等旧监听和已有的 HTTP 连接一起退出，避免把它误判成刚启动的服务。
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 100))
+      if (!await portBusy(STUDIO_PORT)) break
+    }
+    if (await portBusy(STUDIO_PORT)) throw Error('Studio 端口仍在使用，未启动新进程')
+  }
+  await startStudio()
 } else if (command === 'stop') {
+  await stopStudio()
   await stopInbox()
   await stopField()
 } else if (command === 'status') {
   await status()
 } else if (command === 'seed') {
-  if (await portBusy(INBOX_PORT)) log('草稿箱端口被占用：草稿会写入同一数据目录，服务无需重启。')
+  // 需要一个 MCP 授权令牌（Studio 个人中心创建，或 PRAXIS_MCP_TOKEN_FILE 指向的 0600 文件）。
+  if (!process.env.PRAXIS_MCP_TOKEN && !process.env.PRAXIS_MCP_TOKEN_FILE) {
+    log('未提供 MCP 授权：请先在 Praxis 个人中心创建授权，然后设置 PRAXIS_MCP_TOKEN 再运行。')
+    log('也可以用 npm run sandbox 体验完整流程（临时数据，自动预置示例）。')
+    process.exit(2)
+  }
+  if (await portBusy(INBOX_PORT)) log('草稿箱端口被占用：草稿会写入同一账号数据库，服务无需重启。')
   seed()
+  if (open && await studioOnline()) execFileSync('/usr/bin/open', [STUDIO_URL + '#/intel/experience'])
 } else {
-  log('用法：node scripts/dev.mjs start [--open] | stop | status | seed')
+  log('用法：node scripts/dev.mjs start [--open] | restart-studio | stop | status | seed')
 }

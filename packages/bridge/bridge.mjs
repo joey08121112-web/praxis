@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { sample, example, product, productCase } from '../../apps/inbox/examples/sample.mjs'
+import { openAccounts } from '../../apps/inbox/src/accounts.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const mcp = join(root, 'apps/inbox')
@@ -41,7 +42,7 @@ export async function startDemo() {
   const rootDir = mkdtempSync(join(tmpdir(), 'praxis-bridge-'))
   const field = join(rootDir, 'field'), inbox = join(rootDir, 'inbox'), data = join(rootDir, 'data')
   const probe = createServer()
-  let server, proc, client, closed = false
+  let server, proc, client, accounts, closed = false
   async function close() {
     if (closed) return
     closed = true
@@ -58,6 +59,7 @@ export async function startDemo() {
       server.closeAllConnections()
       await done
     }
+    accounts?.close()
     rmSync(rootDir, { recursive: true, force: true })
   }
 
@@ -112,9 +114,13 @@ export async function startDemo() {
     writeFileSync(html, readFileSync(html, 'utf8').replace('仅本机可见', '临时联调 · 仅用虚构数据'))
 
     const entry = join(inbox, 'src/server.mjs')
-    const env = { PRAXIS_DATA: data, PRAXIS_PORT: String(port), PRAXIS_CHANNEL: 'synthetic' }
+    const env = { PRAXIS_DATA: data, PRAXIS_PORT: String(port) }
+    accounts = openAccounts(data)
+    const login = await accounts.authenticate('register', { username, password: randomUUID() })
+    const actor = accounts.session(login.token)
+    const grant = accounts.createGrant(actor, { name: 'synthetic', days: 1, confirmed: true, permission: 'draft_only' })
     client = new Client({ name: 'praxis-bridge-demo', version: '0.1.0' })
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], env }))
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [entry], env: { ...env, PRAXIS_MCP_TOKEN: grant.token } }))
     async function call(name, args) {
       const result = await client.callTool({ name: 'praxis_' + name, arguments: args })
       if (result.isError) throw Error('虚构数据提交失败')
@@ -148,7 +154,7 @@ export async function startDemo() {
       }
     } finally { clearTimeout(timer) }
     if (!ready) throw Error('草稿箱启动失败，请重试')
-    const inboxUrl = inboxOrigin + '/#' + readFileSync(join(data, 'author.key'), 'utf8')
+    const inboxUrl = inboxOrigin + '/#' + accounts.delegate(actor, 'ticket')
     return { inboxUrl, fieldOrigin, username, password, close, addEvidence, seedSecond }
   } catch (error) {
     await close()

@@ -50,7 +50,7 @@ test('MCP 草稿箱 → Field 作者页 → 本地试跑', async t => {
   await ctx.route('**/*', route => {
     const req = route.request()
     const { origin, pathname } = new URL(req.url())
-    const allowed = origin === inboxOrigin ? ['/api/list', '/api/export']
+    const allowed = origin === inboxOrigin ? ['/api/session', '/api/list', '/api/export']
       : origin === fieldOrigin ? ['/hub/login', '/v1/sessions', '/v1/trials'] : null
     if (allowed && (req.method() === 'GET' || (req.method() === 'POST' && allowed.includes(pathname)))) {
       if (pathname === '/v1/trials') trials++
