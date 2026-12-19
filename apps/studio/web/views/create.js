@@ -32,7 +32,6 @@ export function startChat() {
     return h('div', { class: 'dlg' },
       h('h2', {}, '和 AI 对话生成技能'),
       h('p', { class: 'muted' }, 'AI 会一次问一个问题，帮你把做过的判断说清楚：当时看了什么信号、怎么判断、有哪些例外。聊完整理成字段，你确认后编译成技能包，定价上架。'),
-      onlineDemo ? h('p', { class: 'notice' }, '在线演示：只用虚构资料，回答会暂存在演示服务器上。') : null,
       h('label', { class: 'field' }, h('span', {}, '你想把哪方面的经验变成技能？'), topic),
       h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), go))
   })
@@ -68,7 +67,7 @@ export default async function create(id) {
     body)
   let busy = false, glm = false, pending
 
-  // 智谱追问只在在线演示版、本人每次确认后启用，离开页面即关闭。
+  // 智谱追问只在云端服务中经本人确认后启用，离开页面即关闭。
   const cloud = () => onlineDemo && iv.cloudAI?.engine === GLM
   const glmButton = btn('开启智谱追问', async () => {
     if (glm) return stopGlm()
@@ -77,7 +76,7 @@ export default async function create(id) {
       return
     }
     const ok = await dialog(close => h('div', { class: 'dlg' }, h('h2', {}, '本次对话启用智谱追问？'),
-      h('p', { class: 'muted' }, '请只用虚构资料。每次追问时，演示服务器会把你上一条回答的前 160 字和本轮目标发送给智谱 GLM-5.3-Flash。仅本次对话有效，可随时关闭，离开页面自动关闭。追问失败时保留规则问题。'),
+      h('p', { class: 'muted' }, '每次追问时，Praxis 会将你上一条回答的前 160 字和本轮提问目标发送给智谱 GLM-5.3-Flash。请勿输入个人信息或机密内容。仅本次对话有效，可随时关闭，离开页面后自动关闭。追问失败时保留原问题。'),
       h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), btn('本次启用', () => close(true), { kind: 'primary' }))))
     if (!ok || !root.isConnected || busy) return
     glm = true
@@ -179,7 +178,7 @@ export default async function create(id) {
         btn('继续聊', async () => update(await api('interviews/' + id + '/resume', {})), { kind: 'primary' })))
       return
     }
-    const ta = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': '你的回答', placeholder: onlineDemo ? '只填写虚构资料… Enter 发送' : '说说你的想法… Enter 发送，Shift + Enter 换行', disabled: busy })
+    const ta = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': '你的回答', placeholder: '说说你的想法… Enter 发送，Shift + Enter 换行', disabled: busy })
     const go = h('button', { type: 'button', class: 'send', 'aria-label': '发送', disabled: true }, svg('send'))
     ta.addEventListener('input', () => { go.disabled = !ta.value.trim() })
     const submit = () => { const text = ta.value.trim(); if (text) send({ type: 'text', text }, text) }

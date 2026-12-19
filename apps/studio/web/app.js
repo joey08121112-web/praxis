@@ -1,6 +1,5 @@
 // 技能市场（首页、技能详情、卖家主页）、订单（合约托管）、我的技能（含和 AI 对话生成技能）、链上记录。
 import { h, btn, toast } from './ui.js'
-import { onlineDemo, demoNotice } from './demo.js'
 import { api, hasKey, AuthError, signIn, signOut, watchSession } from './api.js'
 import { home, seller, detail } from './views/market.js'
 import mine from './views/mine.js'
@@ -46,7 +45,6 @@ export async function render() {
     if (n !== seq) return
     const same = main.dataset.path === path
     main.dataset.path = path
-    if (onlineDemo) node.prepend(demoNotice())
     main.replaceChildren(node)
     if (!same) window.scrollTo(0, 0)
   } catch (e) {
@@ -68,7 +66,6 @@ function gate(register = false, previous = '') {
   const form = h('form', { class: 'card login' },
     h('h1', {}, title),
     h('p', { class: 'muted' }, '买卖经过实践检验的个人技能。'),
-    onlineDemo ? demoNotice() : null,
     name, register ? h('p', { class: 'hint' }, '3–32 位，可用汉字、字母、数字、- 和 _') : null,
     secret, register ? check : null, message, submit, swap)
   form.addEventListener('submit', async e => {

@@ -66,9 +66,9 @@ export function demoServer({ origin, web, cloud, internal, serve }) {
     if (!(method === 'GET' && web.has(url.split('?')[0]))) {
       const followUp = cloud && method === 'POST' && /^\/api\/interviews\/[a-f0-9-]{36}\/question$/.test(url)
       if (url.length > 256 || !allowed.test(url) || (url.endsWith('/question') && !followUp)) {
-        return reject(404, '体验版未开放此功能')
+        return reject(404, '此功能暂不可用')
       }
-      if (!take(url, Date.now())) return reject(429, '体验人数较多，请稍后再试')
+      if (!take(url, Date.now())) return reject(429, '请求过于频繁，请稍后再试')
     }
     const job = method === 'POST' && /\/(?:buy|dispatch)$/.test(url)
     if (job && activeJobs >= 2) return reject(429, '交付繁忙，请稍后再试')

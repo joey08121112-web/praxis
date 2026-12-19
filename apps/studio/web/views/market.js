@@ -63,7 +63,7 @@ export async function home() {
       h('div', { class: 'hero-text' },
         h('p', { class: 'eyebrow' }, 'Praxis 技能市场'),
         h('h1', {}, '买别人用实践换来的经验'),
-        h('p', { class: 'lead' }, '挑一份实用的 PDF、Markdown 或操作指南。购买后即可下载，24 小时内可确认收货或退款。交易使用测试额度模拟托管，订单不上链。'),
+        h('p', { class: 'lead' }, '从需求验证到故障排查，找到别人用过的方法。挑一份操作指南、检查清单或能直接交给 AI 使用的技能包。'),
         h('label', { class: 'search big' }, svg('search'), q),
         h('div', { class: 'hero-stats' },
           h('span', {}, h('b', {}, items.length), '份在售技能'),
@@ -163,7 +163,7 @@ export async function detail(id) {
           action ?? h('p', { class: 'muted' }, '这份技能已下架'),
           x.mine ? h('p', { class: 'hint' }, '这是你上架的技能。') : x.owned ? h('p', { class: 'hint' }, '你已购买，可在订单里下载。') :
             short ? h('p', { class: 'error' }, '余额不足（可用 ' + money(balance) + '）') : h('p', { class: 'hint' }, '可用余额 ' + money(balance) + ' ' + MEC),
-          h('ul', { class: 'points' }, h('li', {}, '购买后立即交付，退款后无法再次下载'), h('li', {}, '24 小时内确认收货或全额退款'), h('li', {}, '期满未处理，合约结算给卖家'), h('li', {}, '测试额度模拟托管，不涉及真实资金'))),
+          h('ul', { class: 'points' }, h('li', {}, '购买后立即交付，退款后无法再次下载'), h('li', {}, '24 小时内确认收货或全额退款'), h('li', {}, '期满未处理，合约结算给卖家'), h('li', {}, '使用测试额度模拟托管，订单不上链，不涉及真实资金'))),
         s ? h('a', { class: 'card seller', href: sellerHref(x.author) }, avatar(x.author, 'lg'),
           h('div', { class: 'grow' }, h('div', { class: 'title' }, x.author), h('div', { class: 'meta' }, s.skills + ' 份技能 · 已售 ' + s.sales),
             h('div', { class: 'link' }, '查看卖家主页 →'))) : null)),

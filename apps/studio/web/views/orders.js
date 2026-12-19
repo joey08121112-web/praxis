@@ -4,7 +4,7 @@ import { api } from '../api.js'
 import { onlineDemo } from '../demo.js'
 import { download } from './skill.js'
 
-const executionHost = onlineDemo ? '演示服务器' : '本机'
+const executionHost = onlineDemo ? '服务器' : '本机'
 export const STATUS = { escrow: '托管中', delivered: '待验收', completed: '已完成', refunded: '已退款' }
 export const statusChip = s => h('span', { class: 'chip ' + s }, STATUS[s] || s)
 const when = iso => new Date(iso).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })

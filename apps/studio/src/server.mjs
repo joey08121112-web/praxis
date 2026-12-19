@@ -293,7 +293,7 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return send(400, { error: '无效 JSON' }) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: '无效参数' })
       }
-      if (online && !checkDemoInput(url, body)) return send(403, { error: '体验版未开放此功能' })
+      if (online && !checkDemoInput(url, body)) return send(403, { error: '此功能暂不可用' })
       if (integration) {
         const token = /^Bearer ((?:trade|job)_[a-f0-9]{64})$/.exec(headers.authorization)?.[1]
         const client = () => accounts.market.resolve(token) || runner.resolve(token)

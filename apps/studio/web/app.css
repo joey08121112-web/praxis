@@ -271,7 +271,6 @@ dialog::backdrop { background: rgba(20, 20, 19, .35); }
 .login { width: min(400px, 100%); display: grid; gap: 12px; padding: 32px; }
 .login .btn { width: 100%; }
 .notice { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
-.notice strong { margin-right: 6px; }
 
 .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 100; display: grid; gap: 8px; }
 .toast { padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; box-shadow: var(--shadow); }
