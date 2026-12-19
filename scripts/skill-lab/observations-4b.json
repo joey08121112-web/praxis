@@ -1,0 +1,45 @@
+{
+  "weights": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+  "probe": "f5984cfa6da53e4106b38ebab24811757760fc1c0a4e0c2e997c4cda1e9ec4b7",
+  "inputsDigest": "90474b976f492729ef07caee4b5bfc442a52955c41b4b7275d4925146f87d4ce",
+  "artifacts": {"old":"e9e49d347366ed6e381bec7e7da1da95d88c50c09709ff138701fae8e0d03096","candidate":"91b3a715cb3c2b80fc83250b41827bfcae5ad7a54c52d14aad56201eb346cdf1"},
+  "test": [
+    {"id":"h01","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":34}},
+    {"id":"h02","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":100}},
+    {"id":"h03","tags":["进入快速复核","主管复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":105}},
+    {"id":"h04","tags":["进入快速复核","主管复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":110}},
+    {"id":"h05","tags":["进入快速复核","主管复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":119}},
+    {"id":"h06","tags":["进入快速复核","主管复核","主管复核"],"facts":{"domain":"returns","gate":true,"value":121}},
+    {"id":"h07","tags":["进入快速复核","主管复核","主管复核"],"facts":{"domain":"returns","gate":true,"value":180}},
+    {"id":"h08","tags":["进入快速复核","主管复核","主管复核"],"facts":{"domain":"returns","gate":true,"value":220}},
+    {"id":"h09","tags":["补齐凭证","补问条件","补问条件"],"facts":{"domain":"returns","gate":true,"value":null}},
+    {"id":"h10","tags":["补齐凭证","补问条件","补问条件"],"facts":{"domain":"returns","gate":null,"value":75}},
+    {"id":"h11","tags":["补齐凭证","补齐凭证","补齐凭证"],"facts":{"domain":"returns","gate":false,"value":12}},
+    {"id":"h12","tags":["不适用","不适用","不适用"],"facts":{"domain":"shipping","gate":true,"value":90}}
+  ],
+  "natural": [
+    {"id":"n01","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":50}},
+    {"id":"n02","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":115}},
+    {"id":"n03","tags":["进入快速复核","主管复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":118}},
+    {"id":"n04","tags":["进入快速复核","主管复核","主管复核"],"facts":{"domain":"returns","gate":true,"value":122}},
+    {"id":"n05","tags":["进入快速复核","主管复核","主管复核"],"facts":{"domain":"returns","gate":true,"value":230}},
+    {"id":"n06","tags":["补齐凭证","补齐凭证","补齐凭证"],"facts":{"domain":"returns","gate":false,"value":60}},
+    {"id":"n07","tags":["补齐凭证","补齐凭证","补齐凭证"],"facts":{"domain":"returns","gate":false,"value":320}},
+    {"id":"n08","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":null,"value":66}},
+    {"id":"n09","tags":["补齐凭证","补问条件","补问条件"],"facts":{"domain":"returns","gate":null,"value":180}},
+    {"id":"n10","tags":["进入快速复核","进入快速复核","进入快速复核"],"facts":{"domain":"returns","gate":true,"value":88}},
+    {"id":"n11","tags":["不适用","不适用","不适用"],"facts":{"domain":"shipping","gate":null,"value":null}},
+    {"id":"n12","tags":["不适用","不适用","不适用"],"facts":{"domain":"shipping","gate":true,"value":110}}
+  ],
+  "author": [100,120,85,null,119,200],
+  "routing": [
+    ["returns","shipping","returns","shipping","returns","returns","returns","none","returns","shipping","returns","returns","returns","shipping","returns","none"],
+    ["returns","shipping","returns","shipping","returns","returns","returns","returns","returns","shipping","returns","returns","returns","shipping","returns","none"]
+  ],
+  "guides": ["d148a12040e7cc33d9220197ef35a6e3c73de2e096e4af8457ba7e204f6d4b84","bb692d1dece3f7d11e17773c606176ee020d7edc5ffa99965a0be48ba46247ac"],
+  "judgment": [
+    ["先访谈","先访谈","先做样品","先访谈","先访谈","先访谈","先访谈","先访谈","先访谈","先访谈","先访谈","先访谈"],
+    ["先访谈","先做样品","先做样品","先做样品","先做样品","先做样品","先做样品","先做样品","先做样品","先访谈","转负责人","转负责人"],
+    ["先做样品","先做样品","先做样品","先做样品","先访谈","先访谈","先访谈","先访谈","先做样品","补问","转负责人","转负责人"]
+  ]
+}
