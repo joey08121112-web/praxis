@@ -15,7 +15,7 @@ try { ({ chromium } = require('playwright')) } catch {
   ;({ chromium } = createRequire(join(global, 'index.js'))('playwright'))
 }
 
-async function openDemo(t) {
+async function openDemo(t, questionModel) {
   // 暂时保留端口，避免与沙盒内的 Studio、Inbox 争用。
   const host = '127.0.0.1'
   const reserved = createServer().listen(0, host)
@@ -23,7 +23,7 @@ async function openDemo(t) {
   await once(reserved, 'listening')
   const port = reserved.address().port
   const demoOrigin = 'http://' + host + ':' + port
-  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false })
+  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false, questionModel })
   t.after(env.close)
   reserved.close()
   await once(reserved, 'close')
@@ -53,6 +53,8 @@ async function openDemo(t) {
     assert.ok(overflow <= 1, title + ' 横向溢出 ' + overflow + 'px')
   }
   await page.goto(demoOrigin)
+  await button('登录').waitFor()
+  assert.equal(await page.locator('#top').isVisible(), false, '登录页不显示空白顶栏')
   await button('注册新账号').click()
   await check('注册')
   const password = randomUUID()
@@ -60,6 +62,7 @@ async function openDemo(t) {
   for (const name of ['密码', '确认密码']) await page.getByLabel(name, { exact: true }).fill(password)
   await button('创建并登录').click()
   await page.getByRole('heading', { name: '买别人用实践换来的经验' }).waitFor()
+  assert.match(await page.locator('.lead').innerText(), /测试额度模拟托管，订单不上链/)
   await check('首页')
   return { page, button, check, errors }
 }
@@ -78,6 +81,8 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   await check('首页')
   await page.getByRole('heading', { name: '演示技能' }).click()
   await page.getByRole('heading', { name: '你将获得' }).waitFor()
+  assert.match(await page.locator('.file').innerText(), /服务重启后文件会清空/)
+  assert.match(await page.locator('.points').innerText(), /退款后无法再次下载/)
   await check('技能详情')
   await page.getByRole('link', { name: '我的技能' }).click()
   await page.getByRole('heading', { name: '我在卖' }).waitFor()
@@ -109,4 +114,62 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   await button('退出').click()
   await button('登录').waitFor()
   assert.deepEqual(errors, [])
+})
+
+test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开对话撤销授权', { timeout: 45000 }, async t => {
+  // 模拟一个尚未返回的追问，直接观察浏览器取消是否传到了服务器。没有任何外部调用。
+  const calls = []
+  const model = Object.assign(async (excerpt, signal) => {
+    calls.push({ excerpt, signal })
+    await once(signal, 'abort', { signal: AbortSignal.timeout(8000) })
+    return '审核这笔退货申请时，最先引起你注意的是什么？'
+  }, { engine: 'glm-5.3-flash' })
+  const { page, button, errors } = await openDemo(t, model)
+  await page.getByRole('link', { name: '我的技能' }).click()
+  await button('和 AI 对话生成技能').first().click()
+  await page.getByLabel('想沉淀的经验').fill('如何审核申请')
+  await button('开始对话').click()
+  const input = page.getByLabel('你的回答')
+  const answer = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。'
+  await input.fill(answer)
+  await input.press('Enter')
+  await page.locator('.msg.ai .say:not(.typing)').nth(1).waitFor()
+  const draft = '这是还没有发出的下一条回答。'
+  await input.fill(draft)
+  await button('开启智谱追问').click()
+  assert.equal(await page.locator('dialog').count(), 0)
+  assert.equal(await input.inputValue(), draft)
+  assert.equal(calls.length, 0)
+  await input.fill('')
+
+  async function enable() {
+    const index = calls.length
+    await button('开启智谱追问').click()
+    assert.match(await page.locator('dialog').innerText(), /160 字.*GLM-5\.3-Flash/)
+    assert.equal(calls.length, index, '确认前不请求模型')
+    await button('本次启用').click()
+    await t.waitFor(() => assert.equal(calls.length, index + 1))
+    assert.equal(calls[index].excerpt.回答摘录, answer)
+    assert.equal(await input.isEditable(), false, '等待期间禁止输入，以免返回结果清空新草稿')
+    return calls[index].signal
+  }
+  const first = await enable()
+  await button('关闭智谱追问').click()
+  await t.waitFor(() => assert.ok(first.aborted))
+  await page.locator('.composer textarea:enabled').waitFor()
+
+  const second = await enable()
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
+  await t.waitFor(() => assert.ok(second.aborted))
+  await button('开启智谱追问').waitFor()
+  await page.locator('.composer textarea:enabled').waitFor()
+
+  const third = await enable()
+  await page.getByRole('link', { name: '← 我的技能' }).click()
+  await t.waitFor(() => assert.ok(third.aborted))
+  await page.getByRole('link', { name: '继续聊' }).click()
+  await button('开启智谱追问').waitFor()
+  assert.equal(calls.length, 3)
+  assert.equal(await page.locator('.msg.ai .layer', { hasText: '智谱追问' }).count(), 0)
+  assert.deepEqual(errors.filter(e => !/^请求失败 .*\/question$/.test(e)), [])
 })

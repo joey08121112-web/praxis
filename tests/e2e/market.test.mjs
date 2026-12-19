@@ -38,8 +38,16 @@ async function list(page, { title, summary, category, price }, content) {
   await dlg.getByLabel('简介').fill(summary)
   await dlg.getByLabel('分类').selectOption(category)
   await dlg.getByLabel('价格（测试 MEC / 份）').fill(price)
-  if (content.file) await dlg.getByLabel('技能文件').setInputFiles(content.file)
-  else {
+  if (content.file) {
+    const input = dlg.getByLabel('技能文件')
+    await input.setInputFiles({ ...content.file, name: '旧版本.md' })
+    await input.setInputFiles({ ...content.file, name: '空文件.md', buffer: Buffer.alloc(0) })
+    await visible(page.getByText('请选择非空且不超过 5 MB 的文件'))
+    await button(dlg, '上架').click()
+    await visible(page.getByText('请选择一个文件'))
+    assert.equal(await dlg.getByText('旧版本.md').count(), 0, '无效选择不能继续发布旧文件')
+    await input.setInputFiles(content.file)
+  } else {
     await button(dlg, '直接写').click()
     await dlg.getByLabel('技能内容').fill(content.text)
   }
@@ -159,8 +167,13 @@ test('桌面卖家上架，手机买家购买进入合约托管，核验、回�
   await b.getByRole('link', { name: '技能市场' }).click()
   await visible(b.getByRole('heading', { name: '热门卖家' }))
   await b.getByRole('heading', { name: '线上故障复盘清单' }).click()
-  await Promise.all([b.waitForEvent('download'), button(b, '立即购买').click()])
+  // 买入已完成而第一次自动下载失败，仍应进入原订单并支持直接重试。
+  await b.route('**/api/skills/*/file', route => route.abort(), { times: 1 })
+  await button(b, '立即购买').click()
+  await visible(b.getByText(/订单已创建，自动下载失败/))
   await visible(b.getByRole('heading', { name: '合约记录' }))
+  const [retry] = await Promise.all([b.waitForEvent('download'), button(b, '下载文件').click()])
+  assert.equal(retry.suggestedFilename(), '线上故障复盘清单.md')
   await button(b, '申请退款').click()
   await b.locator('dialog').getByLabel('退款原因').fill('和我的场景不符')
   await button(b.locator('dialog'), '确认退款').click()

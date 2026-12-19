@@ -69,9 +69,14 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
     fieldUrl = 'http://127.0.0.1:' + field.address().port
   }
   const port = studioPort || await freePort()
-  const launch = () => start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview }, {
-    quiet: true, patternSource, clock, questionModel, onRegister: seed ? seedExamples : undefined
-  })
+  const launch = () => {
+    const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview }, {
+      quiet: true, patternSource, clock, questionModel, onRegister: seed ? seedExamples : undefined
+    })
+    // 本地沙盒会原端口重启。避免同进程的 fetch 复用上一次运行留下的 A2A 连接。
+    if (!demoOrigin) instance.server.maxRequestsPerSocket = 1
+    return instance
+  }
   let studio = launch()
   await once(studio.server, 'listening')
   const url = studio.origin + '/'
