@@ -1,6 +1,6 @@
 # Praxis · Personal Intelligence Economy
 
-[Render 在线体验版](docs/decisions/render-demo.md)使用独立的服务器临时数据和模拟结算。仅限虚构资料，服务重启后账号和订单会清空。下文的本机数据和记忆说明适用于本地版。
+[Render 在线体验版](docs/decisions/render-demo.md)使用独立的服务器临时数据和模拟结算。仅限虚构资料，服务重启后账号和订单会清空。体验版可配置[智谱 GLM-5.3-Flash 追问](docs/decisions/render-demo.md#可选的智谱采访追问)。默认关闭，访客确认后才会将最近一条回答的前 160 字和本轮目标发送给智谱。下文的本机数据和记忆说明适用于本地版。
 
 让每个人通过长期积累形成的经验、判断能力、知识和决策方法，能够被 AI 提炼、验证、授权、交易和复用，最终形成个人智能经济网络。
 

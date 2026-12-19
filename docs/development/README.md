@@ -1,6 +1,6 @@
 # 开发指南
 
-需要在线演示时请看 [Render 启动与验收](../decisions/render-demo.md)。执行 `npm run demo:render` 可在本机预览独立的临时体验环境。
+需要在线演示时请看 [Render 启动与验收](../decisions/render-demo.md)。执行 `npm run demo:render` 可在本机预览独立的临时体验环境。本机预览不读取智谱密钥。真实调用的准备与撤销见[智谱采访追问](../decisions/render-demo.md#可选的智谱采访追问)。
 
 ## 环境搭建
 
