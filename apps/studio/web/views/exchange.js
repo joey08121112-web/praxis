@@ -1,3 +1,4 @@
+import { onlineDemo } from '../demo.js'
 import { api } from '../api.js'
 import { proofPanel } from './skill-sale.js'
 import { h, btn, section, dialog, confirmBox, toast, more, money, simulated } from '../ui.js'
@@ -7,8 +8,8 @@ const date = ms => new Date(ms).toLocaleString('zh-CN', { hour12: false })
 const refresh = () => window.dispatchEvent(new Event('praxis:refresh'))
 const execution = {
   manual: '作者核对后交付',
-  rules: '本机卖方 Agent 自动交付',
-  external: '另行授权的外部 Agent 交付'
+  rules: onlineDemo ? '按关键词自动交付' : '本机卖方 Agent 自动交付',
+  ...(onlineDemo ? {} : { external: '另行授权的外部 Agent 交付' })
 }
 
 function ruleEditor() {
@@ -53,22 +54,22 @@ export function publishDialog(c) {
       if (mode.value === 'rules') detail.append(editor.node)
       else detail.append(h('p', { class: 'note' }, '发布后，在「个人中心 → Agent 授权」为此版本签发卖方授权。被授权的客户端能看到交接的问题并直接交付，调价后须重新授权。'))
       detail.append(h('label', { class: 'check' }, authorizes, mode.value === 'rules'
-        ? '允许本机 Agent 无需逐单确认，按以上规则交付。' : '同意将本版本的任务交给另行授权的客户端。'))
+        ? (onlineDemo ? '允许演示服务器按以上规则自动交付，无需逐单确认。' : '允许本机 Agent 无需逐单确认，按以上规则交付。') : '同意将本版本的任务交给另行授权的客户端。'))
     }
     mode.addEventListener('change', show)
     const picks = c.cases.map((entry, i) => ({ entry, i, box: h('input', { type: 'checkbox' }) }))
     const steps = [...(c.logic || []), ...(c.steps || [])].slice(0, 8)
     return h('div', { class: 'dlg trade-dialog' }, h('h2', {}, '发布到共享市场'),
-      h('p', { class: 'muted' }, '同一台服务器上的其他账号和买方 Agent 可见以下商品说明、标价、作者 DID、版本、交付方式和校准统计。'),
+      h('p', { class: 'muted' }, onlineDemo ? '其他演示账号可见商品说明、标价、作者 DID、版本、交付方式和校准统计。请只填写虚构资料。' : '同一台服务器上的其他账号和买方 Agent 可见以下商品说明、标价、作者 DID、版本、交付方式和校准统计。'),
       field('公开名称', title), field('适用场景', problem), field('不适用的情况', limits),
       h('div', { class: 'form-line' }, field('每次价格（测试 MEC）', price), field('交付方式', mode)),
       detail, h('br'),
       more('核对仅提交到私有草稿箱的内容',
         h('b', {}, c.name), h('p', {}, c.scenario), h('ol', {}, steps.map(s => h('li', {}, s))),
         h('p', {}, (c.exceptions || []).join('；')),
-        picks.length ? h('p', {}, '勾选后附加到本机草稿箱，买家不可见。') : null,
+        picks.length ? h('p', {}, onlineDemo ? '勾选后附加到服务器上的私有草稿箱，买家不可见。' : '勾选后附加到本机草稿箱，买家不可见。') : null,
         picks.map(({ entry, box }) => h('label', { class: 'check' }, box, h('span', {}, entry.text, h('br'), entry.result)))),
-      h('label', { class: 'check' }, consent, '已核对并脱敏，同意按以上条件出售，摘要提交至本机私有草稿箱。'),
+      h('label', { class: 'check' }, consent, onlineDemo ? '同意按以上条件模拟出售，并将核对过的摘要提交到演示服务器的私有草稿箱。' : '已核对并脱敏，同意按以上条件出售，摘要提交至本机私有草稿箱。'),
       h('p', { class: 'note' }, '单次使用 · ', simulated(), ' · 暂不上链。交付和验收各限 24 小时。签收或验收期满未拒收时全额给作者，交付前和验收期限内买家可以退款。'),
       h('footer', {}, btn('取消', () => close(), { kind: 'quiet' }), btn('确认发布', async () => {
         if (!consent.checked) throw Error('请先核对并勾选发布授权')
@@ -146,7 +147,7 @@ export function quoteTerms(q) {
     h('dt', {}, '能力版本'), h('dd', {}, 'v' + q.item.passport.version + ' · ' + q.item.passport.short),
     h('dt', {}, '许可'), h('dd', {}, '限本单使用一次 · ' + (q.item.terms.skill ?
       'Skill 第 ' + q.item.terms.skill.serial + ' 版' : execution[q.item.execution])),
-    h('dt', {}, '本次报价'), h('dd', {}, money(q.price) + ' · 本机模拟托管'),
+    h('dt', {}, '本次报价'), h('dd', {}, money(q.price) + (onlineDemo ? ' · 模拟托管' : ' · 本机模拟托管')),
     h('dt', {}, '有效期至'), h('dd', {}, date(q.expires)),
     h('dt', {}, '交付和验收'), h('dd', {}, '各 24 小时。交付前逾期退回买家，验收期限内可拒收，期满未拒收结算给作者。'))
 }
@@ -174,18 +175,18 @@ export async function verifyOrder(o) {
   if (o.item.skill && (!result.releaseVerified || result.skill?.build !== o.item.skill.build ||
       state.receipt !== o.delivery?.receipt || result.executionVerified !== !!o.delivery)) throw Error('Skill 回执不符')
   return dialog(close => h('div', { class: 'dlg' },
-    h('h2', {}, '本地合约重放通过'),
+    h('h2', {}, onlineDemo ? '演示合约重放通过' : '本地合约重放通过'),
     result.skill ? proofPanel(result.skill, state.receipt) : null,
     h('p', { class: 'muted' }, '已逐步执行同一份 Wasm，核对版本、问题摘要、订单状态和转账指令。没有向 ME 网络广播。'),
     h('dl', { class: 'kv trade-terms' },
       h('dt', {}, '本单流程'), h('dd', {}, result.steps.map(s => actions[s]).join(' → ')),
       h('dt', {}, '托管金额'), h('dd', {}, state.price + ' umec'),
-      h('dt', {}, '收款方'), h('dd', {}, result.recipient || '仍在本地合约中'),
+      h('dt', {}, '收款方'), h('dd', {}, result.recipient || (onlineDemo ? '仍在模拟托管中' : '仍在本地合约中')),
       h('dt', {}, '剩余调用'), h('dd', {}, String(state.remaining) + ' 次'),
       h('dt', {}, '订单编号'), h('dd', {}, o.id),
       h('dt', {}, 'Wasm SHA-256'), h('dd', { class: 'mono' }, result.wasmSha256),
       h('dt', {}, '问题摘要'), h('dd', { class: 'mono' }, state.task),
       state.report ? h('dt', {}, '交付摘要') : null, state.report ? h('dd', { class: 'mono' }, state.report) : null),
-    h('p', { class: 'note' }, '本机核验无法证明链上付款或交付质量。导出凭证后可在另一台电脑离线重放。'),
+    h('p', { class: 'note' }, onlineDemo ? '演示核验不能证明链上付款或交付质量。导出凭证后可离线重放。' : '本机核验无法证明链上付款或交付质量。导出凭证后可在另一台电脑离线重放。'),
     h('footer', {}, btn('完成', () => close(), { kind: 'primary' }))))
 }

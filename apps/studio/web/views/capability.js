@@ -1,3 +1,4 @@
+import { onlineDemo, scopeOptions } from '../demo.js'
 import { h, btn, svg, sample, prov, chip, toast, autosize, confirmBox, dialog, when, more, META, money, simulated, closed } from '../ui.js'
 import { api } from '../api.js'
 import { publishDialog } from './exchange.js'
@@ -17,7 +18,7 @@ const STATUS_NOTE = {
   candidate: '来自一次采访，等待你确认 AI 的理解是否准确。',
   confirmed: '你确认了 AI 的理解。用新场景校准后，它会更可靠。',
   calibrating: '正在用新场景检验。至少两个新场景与你的判断一致，且没有未处理的差异，就会变为已验证。',
-  verified: '已在新场景中与你本人的判断一致。可以决定是否分享或授权出售。',
+  verified: onlineDemo ? '已在新场景中与你的判断一致。可以继续自己使用或授权模拟出售。' : '已在新场景中与你本人的判断一致。可以决定是否分享或授权出售。',
   published: '已按授权范围进入分享或出售流程。'
 }
 
@@ -108,7 +109,7 @@ export default async function capability(id, action) {
         btn('定价并发布', submit, { kind: 'primary' }))
     }
     if (c.status === 'verified') {
-      return h('div', { class: 'callout' }, h('div', {}, h('b', {}, '下一步：决定如何使用'), h('p', {}, '这项能力已经过校准。可以只自己用，也可以分享、开放调用或授权出售。')),
+      return h('div', { class: 'callout' }, h('div', {}, h('b', {}, '下一步：决定如何使用'), h('p', {}, onlineDemo ? '在授权范围里选择仅自己使用或授权出售。' : '这项能力已经过校准。可以只自己用，也可以分享、开放调用或授权出售。')),
         btn('再校准一次', calibrate, { small: true }))
     }
     if (live) {
@@ -121,13 +122,13 @@ export default async function capability(id, action) {
   function casesBlock() {
     const wrap = h('div', { class: 'f' })
     const form = () => {
-      const t = autosize(h('textarea', { placeholder: '发生了什么？你当时怎么判断的？' }))
-      const r = autosize(h('textarea', { placeholder: '结果怎样？（只写已经发生的）' }))
+      const t = autosize(h('textarea', { placeholder: onlineDemo ? '虚构一个情境，写下你的判断' : '发生了什么？你当时怎么判断的？' }))
+      const r = autosize(h('textarea', { placeholder: onlineDemo ? '虚构案例的结果怎样？' : '结果怎样？（只写已经发生的）' }))
       wrap.append(h('div', {}, h('label', { class: 'field' }, h('span', {}, '经历'), t), h('label', { class: 'field' }, h('span', {}, '结果'), r),
         h('div', { class: 'row-actions' }, btn('保存案例', async () => { await api('capabilities/' + id + '/case', { text: t.value, result: r.value, contentRevision: c.contentRevision }); toast('已补充'); reload() }, { kind: 'primary', small: true }))))
       t.focus()
     }
-    wrap.append(h('header', {}, h('h4', {}, '真实案例'), h('div', { class: 'tools' }, c.cases?.length ? prov(c.provenance?.cases) : null, btn('补充案例', () => form(), { kind: 'quiet', small: true, icon: 'plus' }))),
+    wrap.append(h('header', {}, h('h4', {}, onlineDemo ? '演示案例' : '真实案例'), h('div', { class: 'tools' }, c.cases?.length ? prov(c.provenance?.cases) : null, btn('补充案例', () => form(), { kind: 'quiet', small: true, icon: 'plus' }))),
       ...(c.cases?.length ? c.cases.map(x => h('div', { class: 'case' }, h('p', {}, x.text), x.result ? h('p', { class: 'res' }, '结果 · ' + x.result) : null)) : [h('p', { class: 'missing' }, '还没有案例。')]))
     return wrap
   }
@@ -208,7 +209,7 @@ export default async function capability(id, action) {
       sc.addEventListener('input', () => present({}))
       present(next)
       return h('div', { class: 'dlg' }, h('h2', {}, '用一个新场景校准'),
-        h('p', { class: 'muted' }, '本机按能力摘要生成示例推演，供你对照自己的判断。' + (c.skill?.state === 'active' ? '记录分歧会停用现有个人 Skill。' : '')),
+        h('p', { class: 'muted' }, (onlineDemo ? '演示服务器按能力摘要生成示例推演，请对照自己的判断。' : '本机按能力摘要生成示例推演，供你对照自己的判断。') + (c.skill?.state === 'active' ? '记录分歧会停用现有个人 Skill。' : '')),
         h('label', { class: 'field' }, h('span', {}, '新场景'), sc),
         h('div', { class: 'row-actions' }, type, preview),
         h('div', { class: 'predict' }, h('b', {}, '按这项能力的推演　'), sample('示例推演'), prediction),
@@ -225,7 +226,7 @@ export default async function capability(id, action) {
 
   function rail() {
     const k = c.check
-    const scopes = Object.entries(META.scope).map(([s, label]) => {
+    const scopes = scopeOptions.map(([s, label]) => {
       const blocked = s === 'sale' && !k.canSell && c.scope !== 'sale'
       return h('button', { type: 'button', 'aria-pressed': String(c.scope === s), disabled: blocked || c.status === 'published',
         onclick: async () => {
@@ -248,18 +249,18 @@ export default async function capability(id, action) {
     if (c.scope === 'sale' || c.listing) {
       const steps = [
         ['定价', !!c.listing, c.listing ? '每次 ' + money(c.listing.price) : '按次收费，0.01–10.00 测试 MEC'],
-        ['摘要提交到草稿箱留档', !!c.publish?.draftId, '通过与 Personal Agent 相同的 MCP 接口提交脱敏摘要，只在本机。'],
-        ['出现在能力市场', !!live, live && !c.listing.shared ? '旧版本仅本人可见，下架后重新发布即可共享。' : '同机账号可按次购买，按你授权的方式交付。']
+        ['摘要提交到草稿箱留档', !!c.publish?.draftId, onlineDemo ? '经你确认的摘要将暂存在演示服务器的私有草稿箱。' : '通过与 Personal Agent 相同的 MCP 接口提交脱敏摘要，只在本机。'],
+        ['出现在能力市场', !!live, live && !c.listing.shared ? '旧版本仅本人可见，下架后重新发布即可共享。' : onlineDemo ? '其他演示账号可以按次购买，按你授权的方式交付。' : '同机账号可按次购买，按你授权的方式交付。']
       ]
       if (c.passport) panels.push(passportPanel(c.passport, { extra: [['价格', money(c.listing.price)]] }))
       panels.push(h('div', { class: 'panel' }, h('h4', {}, '发布到市场 ', simulated()),
         h('ul', { class: 'timeline' }, steps.map(([t, ok, n]) => h('li', {}, h('b', {}, (ok ? '✓ ' : '') + t), h('small', {}, n))),
           h('li', {}, h('b', {}, '独立评审 '), closed(), h('small', {}, '评审需要评审资格认证，暂未开放。'))),
-        live ? h('div', { class: 'row-actions' }, h('a', { class: 'btn small', href: '#/mine/access' }, '调价或下架'), btn('打开草稿箱', () => openLink('inbox'), { small: true, kind: 'quiet', icon: 'out' }))
+        live ? h('div', { class: 'row-actions' }, h('a', { class: 'btn small', href: '#/mine/access' }, '调价或下架'), !onlineDemo && btn('打开草稿箱', () => openLink('inbox'), { small: true, kind: 'quiet', icon: 'out' }))
           : btn('定价并发布', submit, { kind: 'primary', small: true, disabled: !k.canSell })))
     }
     panels.push(h('div', { class: 'row-actions' }, backup(c), btn('删除这项能力', async () => {
-      if (!await confirmBox('删除「' + c.name + '」？', '能力、校准与版本记录会从这台电脑上删除，无法恢复。已提交到草稿箱的内容和已有订单不受影响。', { ok: '删除', danger: true })) return
+      if (!await confirmBox('删除「' + c.name + '」？', onlineDemo ? '将从演示账号中删除能力、校准与版本记录，无法恢复。已提交的草稿和已有订单不受影响。' : '能力、校准与版本记录会从这台电脑上删除，无法恢复。已提交到草稿箱的内容和已有订单不受影响。', { ok: '删除', danger: true })) return
       await api('capabilities/' + id + '/delete', { confirmed: true, revision: c.versions.at(-1).v }); toast('已删除'); location.hash = '#/mine/published'
     }, { kind: 'quiet danger', small: true })))
     return h('aside', { class: 'rail' }, panels)

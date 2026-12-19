@@ -1,4 +1,5 @@
 // 能力市场：发现能力、搜索能力、购买能力
+import { onlineDemo } from '../demo.js'
 import { h, btn, svg, sample, section, toast, autosize, dialog, money, simulated, closed } from '../ui.js'
 import { api } from '../api.js'
 import { subPage } from '../nav.js'
@@ -46,7 +47,7 @@ export async function discover() {
   draw()
   page.append(h('div', { class: 'market-head' }, h('div', { class: 'search' }, svg('search'), q), sorts), chips, h('br'),
     h('div', { class: 'row-actions' }, count, h('span', { class: 'note' }, '· 价格单位：测试 MEC / 次 · ', simulated())), h('br'), grid)
-  page.append(section('交易台：链上托管验证', h('span', { class: 'note' }, '真实数据 · 模拟 umec 结算'), liveList(d),
+  if (!onlineDemo) page.append(section('交易台：链上托管验证', h('span', { class: 'note' }, '真实数据 · 模拟 umec 结算'), liveList(d),
     h('p', { class: 'note' }, h('br'), '交易台是 Praxis 的链上托管验证版：托管合约在本地重放验证，测试网只读核对。目前上架「报名超时」一个模板能力。')))
   return page
 }
@@ -55,7 +56,7 @@ export async function search() {
   const d = await api('market')
   const page = subPage('market', 'search', { wide: true, lead: '用你自己的话描述遇到的问题，不需要知道专业术语。' })
   const q = h('input', { type: 'search', placeholder: '比如：客户一直说再考虑一下', 'aria-label': '搜索能力' })
-  const domains = ['全部', ...new Set(d.items.map(x => x.domain)), '软件可靠性']
+  const domains = ['全部', ...new Set(d.items.map(x => x.domain)), ...(onlineDemo ? [] : ['软件可靠性'])]
   let domain = '全部'
   const filters = h('div', { class: 'filters' })
   const box = h('div')
@@ -64,7 +65,7 @@ export async function search() {
   const draw = () => {
     filters.replaceChildren(...domains.map(x => h('button', { type: 'button', 'aria-pressed': String(x === domain), onclick: () => { domain = x; draw() } }, x)))
     const items = d.items.filter(x => match(x.title + x.problem + x.method + x.domain + x.signals.join(''), x.domain))
-    const live = d.live.filter(o => match(o.title + ' 报名 超时 重复 写入 提交', '软件可靠性'))
+    const live = onlineDemo ? [] : d.live.filter(o => match(o.title + ' 报名 超时 重复 写入 提交', '软件可靠性'))
     box.replaceChildren(
       h('p', { class: 'note' }, '找到 ' + (items.length + live.length) + ' 项能力'), h('br'),
       items.length ? h('div', { class: 'list' }, items.map(x => h('a', { class: 'item', href: '#/market/item/' + x.id },
@@ -95,7 +96,7 @@ export async function buy() {
     h('div', { class: 'grow' }, h('div', { class: 'title' }, h('a', { href: '#/market/item/' + x.id }, x.title), h('span', { class: 'chip' }, x.domain), x.sample ? sample() : null), h('div', { class: 'sub' }, x.problem)),
     h('div', { class: 'price' }, money(x.price)),
     btn(x.shared ? '询价购买' : '购买', () => purchase(x, x.shared ? d.available : d.balance), { small: true, kind: 'primary' }))))))
-  page.append(h('p', { class: 'note' }, '演示环境使用本机的演示额度与模拟结算，不涉及真实资金、钱包签名或链上交易。'))
+  page.append(h('p', { class: 'note' }, onlineDemo ? '演示额度仅用于模拟买卖，不涉及真实资金、钱包签名或链上交易。' : '演示环境使用本机的演示额度与模拟结算，不涉及真实资金、钱包签名或链上交易。'))
   return page
 }
 
@@ -151,14 +152,14 @@ export async function purchase(x, balance, existing) {
     if (!skill) setTimeout(() => problem.focus(), 30)
     return h('div', { class: 'dlg' }, h('h2', {}, '购买「' + x.title + '」'),
       skill ? [proofPanel(skill), h('p', {}, x.problem), h('p', { class: 'note' }, x.limits), inputs.container] :
-        [h('p', { class: 'muted' }, '描述你遇到的问题，作者会按这项能力给出针对你的建议。请不要写入姓名、联系方式等可识别信息。'),
+        [h('p', { class: 'muted' }, onlineDemo ? '请只写虚构情节。共享订单的问题会发给卖家，用于本次交付。' : '描述你遇到的问题，作者会按这项能力给出针对你的建议。请不要写入姓名、联系方式等可识别信息。'),
           h('label', { class: 'field' }, h('span', {}, '你遇到的问题'), problem)],
       q ? quoteTerms(q) : h('dl', { class: 'kv' }, h('dt', {}, '价格'), h('dd', {}, money(x.price) + '（本次）'), h('dt', {}, '付款方式'), h('dd', {}, '先进入托管，签收后结算给作者'),
         h('dt', {}, '可用余额'), h('dd', {}, money(balance) + ' ', simulated('演示额度'))),
-      q ? h('p', { class: 'note' }, '当前可用 ' + money(balance) + '。仅限本机额度，验收后结算给作者。') : null,
+      q ? h('p', { class: 'note' }, '当前可用 ' + money(balance) + (onlineDemo ? '。仅使用演示额度，验收后结算给作者。' : '。仅限本机额度，验收后结算给作者。')) : null,
       short ? h('p', { class: 'note' }, '演示余额不足。') : null,
       q?.agent ? h('label', { class: 'check' }, share, '同意「' + q.clientName + '」交接这一单并获取交付结果，授权不含签收和付款。') : null,
-      h('label', { class: 'check' }, ok, h('span', {}, skill ? '同意按报价下单，将所选条件交给本机服务执行，领取后作者可见。' :
+      h('label', { class: 'check' }, ok, h('span', {}, skill ? (onlineDemo ? '同意按报价下单，由演示服务器执行所选条件，领取后作者可见。' : '同意按报价下单，将所选条件交给本机服务执行，领取后作者可见。') :
         q ? '我已脱敏，同意把问题交给作者' + (x.execution === 'manual' ? '' : '及其卖方 Agent') + '，按上述报价下单。' : '我已阅读这项能力的不适用情况，确认下单。')),
       h('footer', {}, btn('取消', () => close(), { kind: 'quiet' }), btn('确认购买', async () => {
         if (!ok.checked) { toast('请先勾选确认'); return }

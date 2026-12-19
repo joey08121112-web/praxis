@@ -1,3 +1,4 @@
+import { onlineDemo } from '../demo.js'
 import { h, btn, more, svg, toast } from '../ui.js'
 import { api } from '../api.js'
 import { suggestedFacts } from './skill-facts.js'
@@ -149,7 +150,7 @@ export function trialPanel(d, path) {
           sample(p.id === 'qa' ? '清晰度未知' : '凭证未知', { gate: null, value: Math.floor(p.limit / 2) })]
   reset()
   return h('section', { class: 'panel skill-trial', 'aria-label': '试用个人 Skill' },
-    h('div', { class: 'skill-split' }, h('h2', {}, '试用个人 Skill'), h('span', { class: 'skill-mode' }, p.label, ' · 本机规则')),
+    h('div', { class: 'skill-split' }, h('h2', {}, '试用个人 Skill'), h('span', { class: 'skill-mode' }, p.label, onlineDemo ? ' · 服务器规则试算' : ' · 本机规则')),
     h('div', { class: 'row-actions skill-demos' }, h('span', { class: 'note' }, '用示例试跑'), demos, sample('遇到例外', { exception: 0 })),
     h('div', { class: 'skill-layout' },
       h('div', {}, picker?.box, form, warning, h('div', { class: 'row-actions' }, submit, btn('清空', reset, { kind: 'quiet' }))),

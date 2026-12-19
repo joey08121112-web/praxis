@@ -1,3 +1,4 @@
+import { onlineDemo } from '../demo.js'
 import { api } from '../api.js'
 import { h, btn, dialog, more, toast, money } from '../ui.js'
 
@@ -18,8 +19,8 @@ export function describeFacts(skill, facts) {
 export function proofPanel(s, receipt) {
   return h('div', { class: 'skill-proof' },
     h('b', {}, 'Skill 第 ' + s.serial + ' 版 · ' + names[s.kind]),
-    h('p', {}, '作者核对过 ' + s.trials + ' 个试算结果。' + (receipt ? '本机合约已验证这笔订单的执行回执。' : '限本单执行，不提供源文件。')),
-    h('p', { class: 'note' }, '由本机服务签名。签名可核对版本与结果的关联，判断质量仍需你确认。'),
+    h('p', {}, '作者核对过 ' + s.trials + ' 个试算结果。' + (receipt ? (onlineDemo ? '演示合约已验证本单执行回执。' : '本机合约已验证这笔订单的执行回执。') : '限本单执行，不提供源文件。')),
+    h('p', { class: 'note' }, (onlineDemo ? '由演示服务签名。' : '由本机服务签名。') + '签名可核对版本与结果的关联，判断质量仍需你确认。'),
     more('查看版本凭证', h('dl', { class: 'kv trade-terms' },
       [['包指纹', s.build], ['核验记录摘要', s.validation], ['执行器摘要', s.executor],
         ['服务公钥', s.verifier], ['执行回执', receipt]].filter(([, v]) => v)
@@ -33,7 +34,7 @@ export async function selectSale(c) {
     h('h2', {}, '要出售哪种服务？'),
     h('p', {}, '保留第 ' + c.skill.serial + ' 版的判断方式，买家可按单核验执行回执。'),
     btn('核验并出售这版 Skill', () => close('skill'), { kind: 'primary' }),
-    h('p', { class: 'note' }, '选择其他方式会停用当前个人 Skill，需另行设置人工、关键词或外部 Agent 交付。'),
+    h('p', { class: 'note' }, onlineDemo ? '选择其他方式会停用当前个人 Skill，需另行设置人工或关键词交付。' : '选择其他方式会停用当前个人 Skill，需另行设置人工、关键词或外部 Agent 交付。'),
     h('footer', {}, back(close), btn('停用并选择其他方式', () => close('other')))))
   if (action === 'skill') await offerSkill(c.id)
   return action === 'other'
@@ -51,7 +52,7 @@ export async function offerSkill(id, active) {
     const start = () => {
       panel.replaceChildren(h('p', { class: 'skill-kicker' }, '1 / 2　公开说明'),
         h('h2', {}, '按次出售 Skill 第 ' + d.serial + ' 版'),
-        h('p', {}, '同机账号和买方 Agent 可查看以下说明、价格、作者 DID 和校准统计。请删去姓名、内部资料和私有规则。'),
+        h('p', {}, onlineDemo ? '其他演示账号可见以下说明、价格、作者 DID 和校准统计。请只填写虚构资料。' : '同机账号和买方 Agent 可查看以下说明、价格、作者 DID 和校准统计。请删去姓名、内部资料和私有规则。'),
         field('公开名称', title), field('适用场景', problem), field('不适用的情况', limits),
         field('每次价格（测试 MEC）', price),
         h('p', { class: 'note' }, '下一步将用此版本试算。核验前不会发布或提交草稿。'),
@@ -79,8 +80,8 @@ export async function offerSkill(id, active) {
           h('small', {}, describeFacts(review, r.facts)), h('b', {}, r.text)))),
         more('核对提交到私有草稿箱的摘要', h('b', {}, draft.title), h('p', {}, draft.situation),
           h('ol', {}, draft.steps.map(s => h('li', {}, s))), h('p', {}, draft.limits)),
-        agree(summary, '已核对脱敏内容，同意将上述摘要送入本机私有草稿箱。'),
-        agree(consent, '我确认这些结果符合我的判断，授权公开上述信息，并允许本机服务按订单自动执行这一版 Skill。'),
+        agree(summary, onlineDemo ? '我已核对摘要，同意提交到演示服务器的私有草稿箱。' : '已核对脱敏内容，同意将上述摘要送入本机私有草稿箱。'),
+        agree(consent, onlineDemo ? '我确认试算结果，授权公开上述信息，并允许演示服务器按订单执行这一版 Skill。' : '我确认这些结果符合我的判断，授权公开上述信息，并允许本机服务按订单自动执行这一版 Skill。'),
         h('p', { class: 'note' }, '确认后结束个人试用，在作者空间加密保留本版。下架只停止新单，撤销本版会退回未结算订单。交付前买家可随时退款，交付后可在 24 小时验收期限内拒收。买家签收或期满未拒收时，作者获得全部测试额度。'),
         h('footer', {}, btn('返回修改', start, { kind: 'quiet' }), btn('授权并发布', async () => {
           if (!rows.every(r => r.box.checked)) throw Error('请逐项核对本版的试算结果')

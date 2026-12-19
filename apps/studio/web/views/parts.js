@@ -1,3 +1,4 @@
+import { onlineDemo } from '../demo.js'
 import { h, btn, svg, sample, chip, META, toast, when, autosize, money } from '../ui.js'
 import { api } from '../api.js'
 
@@ -51,6 +52,10 @@ export function interviewRow(i, origin) {
 
 // 首页与发现页共用的「从一次对话开始」。
 export function starter({ question = '最近一次让你觉得「这件事我有把握」的判断，是什么事？', placeholder = '比如：上周我拦下了一个看起来很完整的开发方案，因为……' } = {}) {
+  if (onlineDemo) {
+    question = '用一个虚构案例试试。你当时做了什么判断？'
+    placeholder = '例如，顾客想退一件 80 元的商品。我先核对凭证，再判断能否快速处理。'
+  }
   const ta = autosize(h('textarea', { placeholder, 'aria-label': question, maxlength: '2000' }))
   const go = btn('开始聊', async () => {
     const text = ta.value.trim()
@@ -61,7 +66,7 @@ export function starter({ question = '最近一次让你觉得「这件事我有
   return h('div', { class: 'starter' },
     h('div', { class: 'q' }, h('span', { class: 'ava' }, 'P'), h('span', {}, question)),
     ta,
-    h('footer', {}, h('small', { class: 'muted' }, '普通采访 · 约 5 分钟 · 开始后会在本机保存采访记录，可随时暂停'), go))
+    h('footer', {}, h('small', { class: 'muted' }, onlineDemo ? '仅用虚构情节 · 采访记录暂存在服务器上，可随时暂停' : '普通采访 · 约 5 分钟 · 开始后会在本机保存采访记录，可随时暂停'), go))
 }
 
 // 校准一致度：例如 5/6，用小格子表示。
@@ -100,6 +105,6 @@ export function passportPanel(pp, { title = '能力凭证', extra = [] } = {}) {
       h('dt', {}, '作者'), h('dd', {}, pp.author),
       h('dt', {}, '网络'), h('dd', {}, pp.chainName + ' · ' + pp.chain),
       ...extra.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]),
-      h('dt', {}, '状态'), h('dd', {}, pp.status === 'sample' ? h('span', { class: 'state' }, '示例凭证') : h('span', { class: 'state' }, '待上链'))),
-    h('p', {}, '下单时记录版本与条款摘要。共享商品另绑定作者私有版本的加盐摘要，不能据此判断建议质量。本机交易未广播到 ME。'))
+      h('dt', {}, '状态'), h('dd', {}, pp.status === 'sample' ? h('span', { class: 'state' }, '示例凭证') : h('span', { class: 'state' }, onlineDemo ? '模拟 · 未上链' : '待上链'))),
+    h('p', {}, '下单时记录版本与条款摘要。共享商品另绑定作者私有版本的加盐摘要，不能据此判断建议质量。' + (onlineDemo ? '演示交易未广播到 ME。' : '本机交易未广播到 ME。')))
 }

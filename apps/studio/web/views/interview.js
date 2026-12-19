@@ -1,7 +1,9 @@
+import { onlineDemo } from '../demo.js'
 import { h, btn, svg, sample, prov, chip, toast, autosize, confirmBox, more } from '../ui.js'
 import { api } from '../api.js'
 
 const NONE = '以上都不符合，我有其他考虑'
+const caseLabel = onlineDemo ? '演示案例' : '真实案例'
 const LAYER = { 2: '回到具体情境', 3: '换个对比的角度', 4: '如果条件变了', 5: '给你几个可能的方向' }
 const FIELD_ORDER = [
   ['scenario', '适用场景'], ['signals', '关键信号'], ['logic', '决策逻辑'], ['basis', '判断依据'],
@@ -29,7 +31,7 @@ export default async function interview(id) {
   const body = h('div', { class: 'iv-body' })
   let shown = 0, sending = false, useLocal = false, pending
   // 只对这一次打开的普通采访有效。离开页面、手动关闭或退出时停止本次推理。
-  const modelButton = iv.localAI?.available ? btn('开启本机 AI 追问', async () => {
+  const modelButton = !onlineDemo && iv.localAI?.available ? btn('开启本机 AI 追问', async () => {
     if (useLocal) {
       useLocal = false
       pending?.abort()
@@ -183,7 +185,7 @@ export default async function interview(id) {
         btn('继续聊', async () => update(await api('interviews/' + id + '/resume', {})), { kind: 'primary' }))))
       return
     }
-    const ta = autosize(h('textarea', { placeholder: '说说你的想法…', 'aria-label': '你的回答', rows: '1', maxlength: '2000', disabled: busy }))
+    const ta = autosize(h('textarea', { placeholder: onlineDemo ? '只填写虚构资料…' : '说说你的想法…', 'aria-label': '你的回答', rows: '1', maxlength: '2000', disabled: busy }))
     const go = h('button', { class: 'send', type: 'button', title: '发送', 'aria-label': '发送', disabled: true }, svg('send'))
     ta.addEventListener('input', () => { go.disabled = !ta.value.trim() })
     const submit = () => { const text = ta.value.trim(); if (text) send({ type: 'text', text }, text) }
@@ -193,9 +195,9 @@ export default async function interview(id) {
     mic.addEventListener('click', () => toast('语音回答即将支持：会在本机转写，不上传录音'))
     const assist = (label, type) => btn(label, () => send({ type }, label), { kind: 'quiet', small: true, disabled: busy })
     composer.replaceChildren(h('div', { class: 'composer-in' },
-      h('div', { class: 'compose-box' }, ta, mic, go),
+      h('div', { class: 'compose-box' }, ta, onlineDemo ? null : mic, go),
       h('div', { class: 'assists' }, assist('我说不清', 'stuck'), assist('换个问法', 'rephrase'), assist('跳过这个问题', 'skip'),
-        modelButton || h('span', { class: 'hint' }, 'Enter 发送 · Shift + Enter 换行'))))
+        modelButton || h('span', { class: 'hint' }, onlineDemo ? '仅用虚构资料 · 回答暂存在服务器上' : 'Enter 发送 · Shift + Enter 换行'))))
     if (!busy) setTimeout(() => ta.focus(), 30)
   }
 
@@ -208,8 +210,8 @@ export default async function interview(id) {
       h('ul', { class: 'slots' }, iv.progress.map(p => h('li', { class: ['slot', p.status, p.provenance, p.current && 'current'].filter(Boolean).join(' ') },
         h('span', { class: 'mk', 'aria-hidden': 'true' }, p.status === 'filled' ? '✓' : ''),
         h('div', {},
-          h('b', {}, p.label, p.status === 'filled' ? prov(p.provenance) : p.current ? h('span', { class: 'prov' }, '正在聊') : p.status === 'skipped' ? h('span', { class: 'prov' }, '已跳过') : p.status === 'open' ? h('span', { class: 'prov' }, '先放一放') : null),
-          h('p', {}, p.preview || p.hint))))),
+          h('b', {}, p.key === 'case' ? caseLabel : p.label, p.status === 'filled' ? prov(p.provenance) : p.current ? h('span', { class: 'prov' }, '正在聊') : p.status === 'skipped' ? h('span', { class: 'prov' }, '已跳过') : p.status === 'open' ? h('span', { class: 'prov' }, '先放一放') : null),
+          h('p', {}, p.preview || (onlineDemo && p.key === 'case' ? '一个虚构的具体情境' : p.hint)))))),
       iv.context?.length ? h('div', {}, h('h4', {}, '相关经历 ', isSample ? sample() : null), h('ul', { class: 'ctx' }, iv.context.map(c => h('li', {}, h('b', {}, c.label), c.text)))) : null,
       iv.origin?.excerpt ? h('div', {}, h('h4', {}, '参考资料'), h('ul', { class: 'ctx' }, h('li', {}, h('b', {}, iv.origin.label), iv.origin.excerpt))) : null,
       iv.origin?.type === 'agent-draft' ? h('div', {}, h('h4', {}, '参考资料'), h('ul', { class: 'ctx' }, h('li', {}, h('b', {}, 'Personal Agent 草稿'), iv.origin.label))) : null,
@@ -254,11 +256,11 @@ export default async function interview(id) {
       editing ? null : h('div', { class: 'row-actions' }, prov('inferred'), h('span', { class: 'note' }, '名称和描述由 AI 起草，请你确认或修改')),
       h('div', { class: 'fields' },
         FIELD_ORDER.map(([k, l]) => field(k, l)),
-        h('div', { class: 'f' }, h('header', {}, h('h4', {}, '真实案例'), d.cases?.length ? prov(d.provenance.cases) : null),
+        h('div', { class: 'f' }, h('header', {}, h('h4', {}, caseLabel), d.cases?.length ? prov(d.provenance.cases) : null),
           d.cases?.length ? d.cases.map(c => h('div', { class: 'case' }, h('p', {}, c.text), c.result ? h('p', { class: 'res' }, '结果 · ' + c.result) : null)) : h('p', { class: 'missing' }, '这次还没有聊到。')),
         h('div', { class: 'f' }, h('header', {}, h('h4', {}, '经验来源')), h('ul', {}, sources))),
       h('div', { class: 'state' }, h('b', {}, '当前状态　'), '待本人确认，尚未通过独立案例验证。',
-        check.missing.length ? h('span', {}, '　还缺少：' + check.missing.map(k => ({ cases: '真实案例', signals: '关键信号', logic: '决策逻辑', basis: '判断依据' })[k] || k).join('、') + '。') : null),
+        check.missing.length ? h('span', {}, '　还缺少：' + check.missing.map(k => ({ cases: caseLabel, signals: '关键信号', logic: '决策逻辑', basis: '判断依据' })[k] || k).join('、') + '。') : null),
       editing ? h('label', { class: 'field' }, h('span', {}, '备注'), note) : null,
       h('div', { class: 'decide' }, editing
         ? [btn('改好了，符合我的想法', save('accurate'), { kind: 'primary', large: true }), btn('先保存为候选', save('wrong'), { large: true }), btn('取消', () => renderReview(false), { kind: 'quiet', large: true })]

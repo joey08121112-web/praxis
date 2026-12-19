@@ -1,3 +1,4 @@
+import { onlineDemo } from '../demo.js'
 import { h, btn, section, toast, confirmBox, dialog, autosize, when } from '../ui.js'
 import { api, signOut } from '../api.js'
 import { begin } from './parts.js'
@@ -13,7 +14,7 @@ export function security(user) {
     const next = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128 })
     const repeat = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 128 })
     await dialog(close => h('div', { class: 'dlg' }, h('h2', {}, '修改密码'),
-      h('p', { class: 'muted' }, '此账号的所有登录会话会结束，已有 MCP 授权也会同时撤销。'),
+      h('p', { class: 'muted' }, onlineDemo ? '请使用独立的测试密码。修改后会退出此账号的所有会话。' : '此账号的所有登录会话会结束，已有 MCP 授权也会同时撤销。'),
       field('当前密码', password), field('新密码（12–128 位）', next), field('确认新密码', repeat),
       h('footer', {}, btn('取消', () => close(null), { kind: 'quiet' }), btn('确认修改并退出', async () => {
         if (next.value !== repeat.value) throw Error('两次新密码不一致')
@@ -23,8 +24,8 @@ export function security(user) {
   return section('账号与安全', null, h('div', { class: 'list' },
     h('div', { class: 'setting' }, h('div', { class: 'identity-text' }, h('b', {}, user.username), text('账号 ID', user.id)),
       h('div', { class: 'account-controls' }, btn('修改密码', change, { small: true }), btn('退出登录', () => signOut(), { small: true }))),
-    h('div', { class: 'setting' }, h('div', {}, h('b', {}, '仅在本机登录'),
-      h('p', {}, '每次登录最长持续 8 小时。退出时，当前会话及关联的草稿箱会关闭。已授权的 MCP 客户端可独立使用至到期或撤销。')))))
+    h('div', { class: 'setting' }, h('div', {}, h('b', {}, onlineDemo ? '演示账号' : '仅在本机登录'),
+      h('p', {}, onlineDemo ? '退出后服务器仍会暂存账号与内容，请勿填写真实资料。' : '每次登录最长持续 8 小时。退出时，当前会话及关联的草稿箱会关闭。已授权的 MCP 客户端可独立使用至到期或撤销。')))))
 }
 
 export function identity(user) {
@@ -85,7 +86,7 @@ export function notes(items) {
     refresh()
   }
   return section('我的记忆笔记', null,
-    h('div', { class: 'panel' }, h('p', { class: 'note' }, '仅保存在本账号。选择一条记忆开始采访时，文字会复制到该次采访中。'),
+    h('div', { class: 'panel' }, h('p', { class: 'note' }, onlineDemo ? '只填写虚构笔记。内容会暂存在演示服务器上，开始采访时会复制到采访记录中。' : '仅保存在本账号。选择一条记忆开始采访时，文字会复制到该次采访中。'),
       field('新增记忆（最多 400 字）', note), add),
     items.length ? h('div', { class: 'list note-list' }, items.map(item => h('div', { class: 'item' },
       h('div', { class: 'grow' }, item.text, h('div', { class: 'sub' }, when(item.createdAt))),

@@ -1,4 +1,5 @@
 // 首页：问候与采访入口（我的个人 Agent）→ 网络概况与我的位置 → 能力推荐 → 今日动态 → 网络动态
+import { onlineDemo, demoNotice, eventLabel } from '../demo.js'
 import { h, btn, svg, sample, section, when, money } from '../ui.js'
 import { api } from '../api.js'
 import { discoveryCard, capRow, interviewRow, starter, itemCard } from './parts.js'
@@ -18,27 +19,27 @@ export default async function home() {
   // ───── 问候 + 采访入口（像和 Claude 开始一段对话） ─────
   const status = [
     [d.agent.online ? 'dot' : 'dot off', d.agent.online ? '草稿箱已连接' + (d.agent.count ? ' · ' + d.agent.count + ' 份经验待补充' : '') : d.personal.drafts ? '草稿箱未连接' : 'Agent 草稿已关闭'],
-    ['dot warn', '本机身份 ' + n.identity.slice(0, 18) + '…'],
+    ['dot warn', (onlineDemo ? '演示身份 ' : '本机身份 ') + n.identity.slice(0, 18) + '…'],
   ]
   page.append(h('section', { class: 'welcome' },
     h('span', { class: 'brand-mark mark', 'aria-hidden': 'true' }),
     h('h1', {}, greet() + (d.name ? '，' + d.name : '')),
     h('p', { class: 'lead' }, '我会像一位研究员那样采访你，把「说不太清、但确实知道」的判断，整理成可验证、可交易的能力。'),
-    personalPanel(d.personal),
+    onlineDemo ? demoNotice() : personalPanel(d.personal),
     starter({ question: g.total ? '今天想聊哪一段经验？' : '最近一次让你觉得「这件事我有把握」的判断，是什么事？' }),
     h('nav', { class: 'quick', 'aria-label': '快捷入口' },
-      h('a', { href: '#/intel/extract' }, svg('brain'), '从资料里发现经验'),
+      h('a', { href: onlineDemo ? '#/intel/memory' : '#/intel/extract' }, svg('brain'), '从资料里发现经验'),
       h('a', { href: '#/intel/calibrate' }, svg('shield'), '校准我的能力'),
       h('a', { href: '#/market/discover' }, svg('market'), '逛能力市场'),
       h('a', { href: '#/me/wallet' }, svg('wallet'), '我的钱包')),
-    h('div', { class: 'agent-line' }, status.map(([cls, t]) => h('span', {}, h('i', { class: cls }), t)), h('a', { href: '#/me/agent' }, 'Agent 授权'))))
+    h('div', { class: 'agent-line' }, status.map(([cls, t]) => h('span', {}, h('i', { class: cls }), t)), !onlineDemo && h('a', { href: '#/me/agent' }, 'Agent 授权'))))
 
   // ───── Praxis 网络 + 我的位置 ─────
   page.append(h('section', { class: 'network' },
     h('div', {},
       h('h2', {}, '个人智能能力交易网络'),
-      h('p', {}, '和其他账号按次交易。订单锁定购买时的版本，签收后本机额度才会结算给作者。'),
-      h('p', {}, sample('示例 + 本机数据'), ' ', h('span', { class: 'note' }, '凭证待上链 · 模拟结算'))),
+      h('p', {}, onlineDemo ? '和其他演示账号按次交易。订单锁定购买时的版本，验收后作者获得演示额度。' : '和其他账号按次交易。订单锁定购买时的版本，签收后本机额度才会结算给作者。'),
+      h('p', {}, sample(onlineDemo ? '示例 + 演示账号数据' : '示例 + 本机数据'), ' ', h('span', { class: 'note' }, onlineDemo ? '未上链 · 模拟结算' : '凭证待上链 · 模拟结算'))),
     h('div', { class: 'net-stats' },
       h('div', {}, h('b', {}, n.listed), h('span', {}, '在售能力')),
       h('div', {}, h('b', {}, n.authors), h('span', {}, '能力作者')),
@@ -66,10 +67,10 @@ export default async function home() {
     ...today.flatMap(x => [x, h('br')]).slice(0, -1)))
 
   // ───── 网络动态 ─────
-  if (n.feed.length) page.append(section('网络动态', h('span', { class: 'note' }, '凭证待上链 · 模拟结算'),
+  if (n.feed.length) page.append(section('网络动态', h('span', { class: 'note' }, onlineDemo ? '未上链 · 模拟结算' : '凭证待上链 · 模拟结算'),
     h('div', { class: 'list ticker' }, n.feed.map(f => h('div', { class: 'row' },
       h('span', { class: 't' }, when(f.at)),
-      h('span', {}, h('b', {}, f.title), ' · ', f.text, ' ', f.sample ? sample() : null),
+      h('span', {}, h('b', {}, f.title), ' · ', eventLabel(f.text), ' ', f.sample ? sample() : null),
       h('span', { class: 'hash' }, '#' + f.tx.slice(0, 8)),
       h('span', { class: 'amt' }, money(f.amount).replace(' 测试 MEC', '')))))))
   return page

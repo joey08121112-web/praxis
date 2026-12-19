@@ -1,4 +1,5 @@
 import { h, svg, toast, btn } from './ui.js'
+import { onlineDemo, demoNotice } from './demo.js'
 import { api, hasKey, AuthError, signIn, signOut, watchSession } from './api.js'
 import { GROUPS, groupHref, enableSkills, skillsEnabled } from './nav.js'
 import { skillList, skillPage } from './views/skills.js'
@@ -42,11 +43,17 @@ const ROUTES = [
 ]
 // 旧地址与板块根地址
 const ALIASES = {
+  ...(onlineDemo ? { '/me/agent': '/me/privacy' } : {}),
   '/discover': '/intel/extract', '/capabilities': '/mine/published', '/earnings': '/me/earnings', '/settings': '/me/privacy',
   ...Object.fromEntries(GROUPS.filter(g => g.subs.length).map(g => ['/' + g.id, groupHref(g).slice(1)]))
 }
 
 const main = document.getElementById('main')
+const status = document.getElementById('chain-status')
+status.parentElement.title = onlineDemo ? '交易仅作演示，不向 Meta Earth 网络广播。' : '能力凭证哈希已在本机生成，尚未写入 Meta Earth 测试网；买卖为模拟结算'
+status.append(onlineDemo ? 'Praxis 在线演示' : 'Meta Earth 测试网',
+  h('small', {}, onlineDemo ? '模拟结算 · 未上链' : '凭证待上链 · 模拟结算'),
+  h('small', {}, onlineDemo ? '服务器临时保存 · 仅用虚构资料' : '原始经验只保存在这台电脑'))
 let user
 const badge = n => n ? h('span', { class: 'count' }, n) : null
 function chrome(group, sub, counts = {}) {
@@ -109,7 +116,7 @@ export async function render() {
 
 function gate(register = false, previous = '') {
   document.body.classList.add('immersive')
-  const title = register ? '创建本机账号' : '登录 Praxis'
+  const title = register ? (onlineDemo ? '创建演示账号' : '创建本机账号') : '登录 Praxis'
   document.title = title
   const name = h('input', { type: 'text', autocomplete: 'username', name: 'username', value: previous,
     maxlength: 32, required: true, spellcheck: 'false', autocapitalize: 'none', placeholder: '输入账号名' })
@@ -122,7 +129,7 @@ function gate(register = false, previous = '') {
   const form = h('form', { class: 'panel login-panel' },
     h('div', { class: 'brand' }, h('span', { class: 'brand-mark' }), h('span', { class: 'name' }, 'Praxis')),
     h('h1', {}, title),
-    h('p', { class: 'muted' }, register ? '创建独立的个人 Agent、记忆空间和经验库。' : '继续你的采访、记忆和经验整理。'),
+    onlineDemo ? demoNotice() : h('p', { class: 'muted' }, register ? '创建独立的个人 Agent、记忆空间和经验库。' : '继续你的采访、记忆和经验整理。'),
     h('label', { class: 'field' }, h('span', {}, '账号名'), name),
     register ? h('p', { class: 'note login-hint' }, '3–32 位，可用汉字、英文字母、数字、短横线和下划线。') : null,
     h('label', { class: 'field' }, h('span', {}, '密码'), secret),
@@ -138,7 +145,7 @@ function gate(register = false, previous = '') {
     catch (e) { message.textContent = e.message; submit.disabled = swap.disabled = false }
   })
   main.replaceChildren(h('div', { class: 'gate' }, h('div', { class: 'login-wrap' }, form,
-    h('p', { class: 'note' }, '账号仅在这台电脑上可用。共用设备时，请在使用后退出。'))))
+    h('p', { class: 'note' }, onlineDemo ? '演示账号与本机账号相互独立。体验结束后请退出。' : '账号仅在这台电脑上可用。共用设备时，请在使用后退出。'))))
 }
 
 window.addEventListener('hashchange', render)

@@ -1,4 +1,5 @@
 // 订单中心：我购买的、我出售的，以及订单详情（托管 → 交付 → 复验 → 签收 / 退款）
+import { onlineDemo, eventLabel } from '../demo.js'
 import { h, btn, svg, sample, section, toast, autosize, dialog, when, money, simulated, ORDER, confirmBox, empty } from '../ui.js'
 import { api } from '../api.js'
 import { subPage } from '../nav.js'
@@ -77,10 +78,10 @@ export async function detail(id) {
 
   const short = x => x ? x.slice(0, 8) + '…' + x.slice(-6) : '—'
   page.append(h('div', { class: 'escrow', 'aria-label': '托管合约' },
-    h('div', {}, h('span', {}, o.shared ? '托管编号（本地）' : '托管编号（模拟）'), h('b', { title: o.escrow?.id }, o.shared ? short(o.id) : o.escrow?.id || '—')),
+    h('div', {}, h('span', {}, o.shared && !onlineDemo ? '托管编号（本地）' : '托管编号（模拟）'), h('b', { title: o.escrow?.id }, o.shared ? short(o.id) : o.escrow?.id || '—')),
     h('div', {}, h('span', {}, '托管金额'), h('b', {}, money(o.price))),
     h('div', {}, h('span', {}, '能力凭证 v' + (o.item.version || 1)), h('b', {}, '#' + short(o.item.passport))),
-    h('div', {}, h('span', {}, o.shared ? 'ME 合约' : '链上状态'), h('b', { class: 'warm' }, o.shared ? '本地运行 · 未广播' : '待上链'))))
+    h('div', {}, h('span', {}, o.shared ? 'ME 合约' : '链上状态'), h('b', { class: 'warm' }, onlineDemo ? '模拟结算 · 未广播' : o.shared ? '本地运行 · 未广播' : '待上链'))))
   const doc = h('article', { class: 'doc' },
     h('div', { class: 'fields' },
       h('div', { class: 'f' }, h('header', {}, h('h4', {}, o.item.skill ? '本单判断条件' : buyer ? '你描述的问题' : '买家描述的问题')),
@@ -97,7 +98,7 @@ export async function detail(id) {
       h('div', {}, h('b', {}, o.clientName || (o.agent ? '外部客户端' : 'Praxis Studio')), h('span', {}, '买方 Agent')),
       svg('chev'), h('div', {}, h('b', {}, o.dispatched ? '已交接' : '等待交接'), h('span', {}, 'A2A 1.0')),
       svg('chev'), h('div', {}, h('b', {}, o.delivery?.via === 'author' || o.execution === 'manual' || o.assistance === 'manual' ? '作者本人' :
-        o.execution === 'skill' ? '指定 Skill' : o.execution === 'rules' ? '本机 Agent' : '外部 Agent'), h('span', {}, '卖方执行'))))
+        o.execution === 'skill' ? '指定 Skill' : o.execution === 'rules' ? (onlineDemo ? '关键词交付' : '本机 Agent') : '外部 Agent'), h('span', {}, '卖方执行'))))
     page.append(h('div', { class: 'row-actions' },
       btn('刷新订单', reload, { small: true }),
       canRead ? btn('核验合约', () => verifyOrder(o), { small: true }) : null,
@@ -113,10 +114,10 @@ export async function detail(id) {
       !buyer ? revokeRelease(o.item.capId, o.item.passport, o.item.version, o.item.skill) : null))
   }
 
-  page.append(section('订单记录', null, h('ul', { class: 'timeline' }, [...o.events].reverse().map(e => h('li', {}, e.text, e.amount ? h('b', {}, '　' + money(e.amount, true)) : null, h('small', {}, new Date(e.at).toLocaleString('zh-CN')), e.tx ? h('span', { class: 'tx', title: '本机模拟的交易哈希，不是链上交易' }, 'tx ' + short(e.tx) + ' · 模拟') : null)))))
+  page.append(section('订单记录', null, h('ul', { class: 'timeline' }, [...o.events].reverse().map(e => h('li', {}, eventLabel(e.text), e.amount ? h('b', {}, '　' + money(e.amount, true)) : null, h('small', {}, new Date(e.at).toLocaleString('zh-CN')), e.tx ? h('span', { class: 'tx', title: onlineDemo ? '模拟交易哈希，未上链' : '本机模拟的交易哈希，不是链上交易' }, 'tx ' + short(e.tx) + ' · 模拟') : null)))))
   page.append(h('p', { class: 'note' }, o.shared
-    ? '双方共享同一笔订单。演示额度由本地运行的 ME 托管合约管理，未使用真实资产或钱包。签收后全部托管额度转给提供者。'
-    : '仅使用本机演示额度，不涉及真实资金、钱包签名或链上交易。'))
+    ? '双方共享同一笔订单。演示额度由' + (onlineDemo ? '服务器' : '本地') + '运行的 ME 托管合约管理，未使用真实资产或钱包。签收后全部托管额度转给提供者。'
+    : onlineDemo ? '仅模拟结算，不涉及真实资金、钱包签名或链上交易。' : '仅使用本机演示额度，不涉及真实资金、钱包签名或链上交易。'))
   return page
 }
 
@@ -198,7 +199,7 @@ async function deliver(o) {
   return dialog(close => {
     const ta = autosize(h('textarea', { value: text, maxlength: '2000' }))
     return h('div', { class: 'dlg' }, h('h2', {}, '交付给买家'),
-      h('p', { class: 'muted' }, '草稿由本机规则按你的能力内容生成。请读一遍，改成你真正会给的建议，再发出。'),
+      h('p', { class: 'muted' }, onlineDemo ? '草稿由演示服务器根据能力内容生成。请核对内容，只提交虚构资料。' : '草稿由本机规则按你的能力内容生成。请读一遍，改成你真正会给的建议，再发出。'),
       h('p', {}, h('b', {}, '买家的问题　'), o.problem),
       h('label', { class: 'field' }, h('span', {}, '交付内容'), ta),
       h('footer', {}, btn('取消', () => close(), { kind: 'quiet' }), btn('交付', async () => {

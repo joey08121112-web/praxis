@@ -1,5 +1,6 @@
 // 我的能力：创建能力、已发布能力、版本管理、授权管理
-import { h, btn, svg, section, toast, when, more, chip, empty, money, META, confirmBox, simulated } from '../ui.js'
+import { onlineDemo, scopeOptions } from '../demo.js'
+import { h, btn, svg, section, toast, when, more, chip, empty, money, confirmBox, simulated } from '../ui.js'
 import { api } from '../api.js'
 import { revokeRelease } from './exchange.js'
 import { selectSale } from './skill-sale.js'
@@ -22,8 +23,8 @@ export async function create() {
   if (ongoing.length) page.append(section('没聊完的', null, h('div', { class: 'list' }, ongoing.map(i => interviewRow(i)))))
   page.append(section('其他开始方式', null, h('div', { class: 'list' },
     topicRow(),
-    h('a', { class: 'item', href: '#/intel/memory' }, h('span', { class: 'icon' }, svg('file')), h('div', { class: 'grow' }, h('div', { class: 'title' }, '从资料开始'), h('div', { class: 'sub' }, '导入笔记或复盘文档，AI 找出其中的判断句，再从那里聊起。')), h('span', { class: 'chev' }, svg('chev'))),
-    h('a', { class: 'item', href: '#/intel/experience' }, h('span', { class: 'icon' }, svg('agent')), h('div', { class: 'grow' }, h('div', { class: 'title' }, '从 Personal Agent 提交的经验开始'), h('div', { class: 'sub' }, '补充一次简短采访，把 Agent 整理的摘要变成完整的能力。')), h('span', { class: 'chev' }, svg('chev'))))))
+    h('a', { class: 'item', href: '#/intel/memory' }, h('span', { class: 'icon' }, svg('file')), h('div', { class: 'grow' }, h('div', { class: 'title' }, '从资料开始'), h('div', { class: 'sub' }, onlineDemo ? '粘贴虚构资料，找出其中的判断句。' : '导入笔记或复盘文档，AI 找出其中的判断句，再从那里聊起。')), h('span', { class: 'chev' }, svg('chev'))),
+    !onlineDemo && h('a', { class: 'item', href: '#/intel/experience' }, h('span', { class: 'icon' }, svg('agent')), h('div', { class: 'grow' }, h('div', { class: 'title' }, '从 Personal Agent 提交的经验开始'), h('div', { class: 'sub' }, '补充一次简短采访，把 Agent 整理的摘要变成完整的能力。')), h('span', { class: 'chev' }, svg('chev'))))))
   return page
 }
 
@@ -73,7 +74,7 @@ export async function access() {
   if (!caps.length) { page.append(h('div', { class: 'list' }, empty('还没有能力', '创建第一项能力后，可以在这里管理授权。'))); return page }
   page.append(h('div', { class: 'list' }, caps.map(c => {
     const k = c.check, isLive = c.status === 'published' && c.listing
-    const scopes = h('div', { class: 'seg', role: 'group', 'aria-label': '授权范围' }, Object.entries(META.scope).map(([s, label]) => {
+    const scopes = h('div', { class: 'seg', role: 'group', 'aria-label': '授权范围' }, scopeOptions.map(([s, label]) => {
       const blocked = isLive || (s !== 'private' && c.status === 'candidate') || (s === 'sale' && !k.canSell && c.scope !== 'sale')
       return h('button', { type: 'button', 'aria-pressed': String(c.scope === s), disabled: blocked && c.scope !== s, title: SCOPE_NOTE[s],
         onclick: async () => {
@@ -107,6 +108,6 @@ export async function access() {
         h('div', { class: 'sub' }, SCOPE_NOTE[c.scope] + '。')),
       h('div', { class: 'stack-end' }, scopes, control))
   })))
-  page.append(h('p', { class: 'note' }, h('br'), '「分享给指定的人」与「允许 Agent 调用」目前只记录授权意向，通道尚未开放。价格使用测试 MEC，', simulated(), '。'))
+  page.append(h('p', { class: 'note' }, h('br'), onlineDemo ? '价格使用测试 MEC，' : '「分享给指定的人」与「允许 Agent 调用」目前只记录授权意向，通道尚未开放。价格使用测试 MEC，', simulated(), '。'))
   return page
 }

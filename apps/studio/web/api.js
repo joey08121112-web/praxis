@@ -1,3 +1,5 @@
+import { onlineDemo } from './demo.js'
+
 // 每个标签页只持有本次登录的随机会话。永远不从 URL 接收账号、通用密钥或登录令牌。
 const slot = 'praxis.session'
 sessionStorage.removeItem('praxisKey')
@@ -26,7 +28,7 @@ export async function api(path, body, { signal } = {}) {
       headers: { ...(!entry ? { Authorization: 'Bearer ' + key } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body)
     })
-  } catch { throw Error('连接中断，请确认 Praxis 仍在运行（npm run dev）') }
+  } catch { throw Error(onlineDemo ? '暂时无法连接演示服务器，请稍后重试。' : '连接中断，请确认 Praxis 仍在运行（npm run dev）') }
   if (res.status === 401 && !entry) { leave(); throw new AuthError('请重新登录') }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw Object.assign(Error(data.error || '请求失败'), { status: res.status })
