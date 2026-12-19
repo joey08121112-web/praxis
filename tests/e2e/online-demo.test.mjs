@@ -46,50 +46,65 @@ async function openDemo(t, questionModel) {
   page.on('dialog', d => d.accept())
   const button = name => page.getByRole('button', { name, exact: true })
   const check = async title => {
-    const text = await page.locator('main').innerText()
-    assert.ok(/在线演示.*虚构资料.*可能清空/s.test(text), title + ' 缺少演示数据说明')
+    // 弹窗和通知挂在 main 外，输入框提示也不在 innerText 中。
+    const text = await page.evaluate(() => [
+      document.title, document.body.innerText,
+      ...Array.from(document.querySelectorAll('[placeholder],[title],[aria-label]'), node =>
+        [node.getAttribute('placeholder'), node.title, node.getAttribute('aria-label')].join(' '))
+    ].join('\n'))
+    assert.doesNotMatch(text, /演示|体验版|体验人数|虚构资料|模拟结算|测试密码|数据可能清空/, title + ' 出现旧提示')
     assert.ok(!/只保存在本机|只保存在这台电脑|npm run dev|Codex|Agent 授权/.test(text), title + ' 显示了本机功能')
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(overflow <= 1, title + ' 横向溢出 ' + overflow + 'px')
   }
+  const register = async () => {
+    await button('登录').waitFor()
+    assert.equal(await page.locator('#top').isVisible(), false, '登录页不显示空白顶栏')
+    await check('登录')
+    await button('注册新账号').click()
+    await check('注册')
+    const password = randomUUID()
+    await page.getByLabel('账号名', { exact: true }).fill('member-' + randomUUID().slice(0, 12))
+    for (const name of ['密码', '确认密码']) await page.getByLabel(name, { exact: true }).fill(password)
+    await button('创建并登录').click()
+    await page.getByRole('heading', { name: '买别人用实践换来的经验' }).waitFor()
+    assert.doesNotMatch(await page.locator('.hero').innerText(), /测试额度|模拟托管|不上链|清空|重启/)
+    await check('首页')
+  }
   await page.goto(demoOrigin)
-  await button('登录').waitFor()
-  assert.equal(await page.locator('#top').isVisible(), false, '登录页不显示空白顶栏')
-  await button('注册新账号').click()
-  await check('注册')
-  const password = randomUUID()
-  await page.getByLabel('账号名', { exact: true }).fill('demo-' + randomUUID().slice(0, 12))
-  for (const name of ['密码', '确认密码']) await page.getByLabel(name, { exact: true }).fill(password)
-  await button('创建并登录').click()
-  await page.getByRole('heading', { name: '买别人用实践换来的经验' }).waitFor()
-  assert.match(await page.locator('.lead').innerText(), /测试额度模拟托管，订单不上链/)
-  await check('首页')
-  return { page, button, check, errors }
+  await register()
+  return { page, button, check, errors, register }
 }
 
-test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能、和 AI 对话确认字段、编译技能包并上架，每页都有演示说明且不请求本机接口', { timeout: 45000 }, async t => {
-  const { page, button, check, errors } = await openDemo(t)
+test('Chrome 网站：手机端上架文字和 AI 技能包，桌面端购买、查单与断网重试，各入口不显示演示提示', { timeout: 45000 }, async t => {
+  const { page, button, check, errors, register } = await openDemo(t)
   await button('上架技能').first().click()
   const dlg = page.locator('dialog')
-  await dlg.getByLabel('名称').fill('演示技能')
-  await dlg.getByLabel('简介').fill('只用虚构内容的演示技能。')
+  await check('上架窗口')
+  await dlg.getByLabel('名称').fill('收纳清单')
+  await dlg.getByLabel('简介').fill('每周整理房间的步骤。')
   await dlg.getByLabel('分类').selectOption('生活')
   await button('直接写').click()
-  await dlg.getByLabel('技能内容').fill('# 演示\n\n这是一段虚构的技能内容。')
+  await dlg.getByLabel('技能内容').fill('# 收纳清单\n\n先整理衣柜，再整理书桌。')
   await button('上架').click()
-  await page.getByRole('heading', { name: '演示技能' }).waitFor()
+  await page.getByRole('heading', { name: '收纳清单' }).waitFor()
   await check('首页')
-  await page.getByRole('heading', { name: '演示技能' }).click()
+  await page.getByRole('heading', { name: '收纳清单' }).click()
   await page.getByRole('heading', { name: '你将获得' }).waitFor()
   assert.match(await page.locator('.file').innerText(), /服务重启后文件会清空/)
   assert.match(await page.locator('.points').innerText(), /退款后无法再次下载/)
+  assert.match(await page.locator('.points').innerText(), /测试额度模拟托管，订单不上链，不涉及真实资金/)
   await check('技能详情')
+  await page.locator('.byline').click()
+  await page.locator('.profile').waitFor()
+  await check('卖家主页')
   await page.getByRole('link', { name: '我的技能' }).click()
   await page.getByRole('heading', { name: '我在卖' }).waitFor()
   await check('我的技能')
 
   // 和 AI 对话生成技能：未配置智谱时按规则提问，结束后逐项确认字段，经编译器生成技能包再上架
   await button('和 AI 对话生成技能').first().click()
+  await check('开始对话窗口')
   await dlg.getByLabel('想沉淀的经验').fill('怎么安排一周的家务')
   await button('开始对话').click()
   await page.locator('.msg.ai').first().waitFor()
@@ -115,6 +130,7 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   assert.match(await page.locator('.skill-doc details pre').textContent(), /每天十分钟/, '规则文件保留本人确认的原话')
   await check('技能包')
   await button('上架这个技能包').click()
+  await check('技能包上架窗口')
   assert.match(await dlg.locator('.file').innerText(), /praxis-guide-[a-f0-9]{12}\.zip/)
   assert.equal(await dlg.getByLabel('技能内容').count(), 0, '技能包上架不能再改内容')
   await dlg.getByLabel('分类').selectOption('生活')
@@ -126,7 +142,31 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   assert.equal(await page.getByRole('heading', { name: 'AI 对话草稿' }).count(), 0, '上架后不再出现在草稿里')
   await button('退出').click()
   await button('登录').waitFor()
+
+  // 桌面端买家检查订单及合约，避免移动端隐藏的文案遗漏。
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await register()
+  await page.getByRole('heading', { name: '收纳清单' }).click()
+  await Promise.all([page.waitForEvent('download'), button('立即购买').click()])
+  await page.getByRole('heading', { name: '模拟托管凭证' }).waitFor()
+  assert.match(await page.locator('.kv').innerText(), /服务器模拟执行，未广播/)
+  await check('订单详情')
+  await page.getByRole('link', { name: '订单', exact: true }).click()
+  await page.getByRole('heading', { name: '我买的' }).waitFor()
+  await check('订单列表')
+  await page.getByRole('link', { name: /ME 测试网合约/ }).click()
+  await page.getByRole('heading', { name: '链上托管合约' }).waitFor()
+  assert.match(await page.locator('main').innerText(), /不会广播到测试网/)
+  await check('合约页')
   assert.deepEqual(errors, [])
+
+  await page.route('**/api/skills', route => route.abort(), { times: 1 })
+  await page.getByRole('link', { name: '技能市场', exact: true }).click()
+  await button('重试').waitFor()
+  await check('断网提示')
+  await button('重试').click()
+  await page.getByRole('heading', { name: '收纳清单' }).waitFor()
+  assert.deepEqual(errors, ['请求失败 /api/skills'])
 })
 
 test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开对话撤销授权', { timeout: 45000 }, async t => {
@@ -137,7 +177,7 @@ test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开�
     await once(signal, 'abort', { signal: AbortSignal.timeout(8000) })
     return '审核这笔退货申请时，最先引起你注意的是什么？'
   }, { engine: 'glm-5.3-flash' })
-  const { page, button, errors } = await openDemo(t, model)
+  const { page, button, check, errors } = await openDemo(t, model)
   await page.getByRole('link', { name: '我的技能' }).click()
   await button('和 AI 对话生成技能').first().click()
   await page.getByLabel('想沉淀的经验').fill('如何审核申请')
@@ -158,7 +198,8 @@ test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开�
   async function enable() {
     const index = calls.length
     await button('开启智谱追问').click()
-    assert.match(await page.locator('dialog').innerText(), /160 字.*GLM-5\.3-Flash/)
+    await check('智谱追问授权')
+    assert.match(await page.locator('dialog').innerText(), /上一条回答的前 160 字.*提问目标.*智谱 GLM-5\.3-Flash.*仅本次对话有效/)
     assert.equal(calls.length, index, '确认前不请求模型')
     await button('本次启用').click()
     await t.waitFor(() => assert.equal(calls.length, index + 1))

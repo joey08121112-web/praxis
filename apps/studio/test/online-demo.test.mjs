@@ -62,11 +62,15 @@ test('公网入口限定站点和接口，内部入口继续拒绝外部来源',
   for (const path of ['/api/stop', '/api/mcp/grants', '/api/links/inbox', '/api/links/field',
     '/api/trade/grants', '/api/personal/codex', '/api/integrations', '/agent/search', '/mcp/buyer',
     '/a2a/v1', '/.well-known/agent-card.json', '/api/market?x=1', '/api/interviews/any/question']) {
-    assert.equal((await call(path, {})).status, 404, path)
+    const blocked = await call(path, {})
+    assert.equal(blocked.status, 404, path)
+    assert.equal(JSON.parse(blocked.text).error, '此功能暂不可用')
     assert.equal((await call(path)).status, 404, path)
   }
   for (let i = 0; i < 20; i++) assert.equal((await call('/api/auth/register', {})).status, 400)
-  assert.equal((await call('/api/auth/register', {})).status, 429)
+  const limited = await call('/api/auth/register', {})
+  assert.equal(limited.status, 429)
+  assert.equal(JSON.parse(limited.text).error, '请求过于频繁，请稍后再试')
   assert.equal((await call('/healthz')).status, 200)
 })
 
@@ -74,7 +78,8 @@ test('体验版采访、校准、草稿箱、双账号发布与签收，内部 A
   const { account } = await instance(t)
   const seller = await account(), buyer = await account()
   assert.equal((await seller('settings')).privacy.localOnly, false)
-  await seller('settings', { memory: { persome: true } }, 403)
+  const blocked = await seller('settings', { memory: { persome: true } }, 403)
+  assert.equal(blocked.error, '此功能暂不可用')
   await seller('settings', { profile: { name: '演示者' }, interview: { maxCards: 2 } })
   assert.equal((await seller('export')).settings.privacy.localOnly, false)
   await seller('capabilities/' + randomUUID() + '/submit', { publication: { execution: { mode: 'external' } } }, 403)
