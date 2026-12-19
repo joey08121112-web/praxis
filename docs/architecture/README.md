@@ -1,5 +1,7 @@
 # 架构总览
 
+[Render 体验版](../decisions/render-demo.md)单独开放受限的网页入口，复用回环地址上的 Studio 与 Inbox。下图说明完整本地版。
+
 从个人经验生成私有 Skill 的前两阶段已经接入 Studio。见[实现决策](../decisions/private-skills.md)和[架构方案与离线实验](skill-production.md)。独立评测和持续改进仍在方案阶段。
 
 Praxis 支持同一可信主机上的多个本地账号。每个账号有独立的 Agent、记忆空间、Studio 数据库和 Inbox 数据库。

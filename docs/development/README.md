@@ -1,5 +1,7 @@
 # 开发指南
 
+需要在线演示时请看 [Render 启动与验收](../decisions/render-demo.md)。执行 `npm run demo:render` 可在本机预览独立的临时体验环境。
+
 ## 环境搭建
 
 | 要求 | 说明 |
