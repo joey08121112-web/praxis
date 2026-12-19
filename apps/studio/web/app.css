@@ -293,6 +293,13 @@ body.immersive .main { padding: 0; }
 .assists { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
 .assists .btn { height: 28px; font-size: var(--t-s); font-weight: 500; color: var(--muted); }
 .assists .hint { margin-left: auto; font-size: var(--t-xs); color: var(--faint); }
+.cloud-questions { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: var(--t-xs); color: var(--muted); }
+.cloud-questions .btn { border-color: var(--line-strong); color: var(--ink-2); height: 32px; }
+.cloud-questions .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); }
+@media (max-width: 660px) {
+  .cloud-questions { flex-basis: 100%; justify-content: space-between; padding-left: 10px; }
+  .cloud-questions .btn { height: 36px; }
+}
 .iv-side { border-left: 1px solid var(--line); background: var(--surface); overflow-y: auto; padding: 24px 22px; }
 .iv-side h4 { font-size: var(--t-s); color: var(--muted); font-weight: 600; margin-bottom: 10px; }
 .slots { list-style: none; margin: 0 0 26px; padding: 0; }

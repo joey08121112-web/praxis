@@ -11,6 +11,12 @@ const FIELD_ORDER = [
 ]
 const LIST = new Set(['signals', 'logic', 'steps', 'exceptions'])
 const wait = ms => new Promise(r => setTimeout(r, ms))
+const cloudEngine = 'glm-5.3-flash'
+const modelLabel = onlineDemo ? '智谱追问' : '本机 AI 追问'
+function modelInfo(state) {
+  if (!onlineDemo) return state.localAI
+  if (state.cloudAI?.engine === cloudEngine && ['open', 'topic', 'discovery'].includes(state.origin?.type)) return state.cloudAI
+}
 
 export default async function interview(id) {
   let iv = await api('interviews/' + id)
@@ -29,22 +35,21 @@ export default async function interview(id) {
   const composer = h('div', { class: 'composer' })
   const chat = h('section', { class: 'iv-chat' }, scroller, composer)
   const body = h('div', { class: 'iv-body' })
-  let shown = 0, sending = false, useLocal = false, pending
-  // 只对这一次打开的普通采访有效。离开页面、手动关闭或退出时停止本次推理。
-  const modelButton = !onlineDemo && iv.localAI?.available ? btn('开启本机 AI 追问', async () => {
-    if (useLocal) {
-      useLocal = false
-      pending?.abort()
-      updateButton()
-      return
-    }
+  let shown = 0, sending = false, enabled = false, pending
+  // 授权只随当前采访页面存活，不写入会话或账号偏好。
+  const modelButton = modelInfo(iv)?.available ? btn('开启' + modelLabel, async () => {
+    if (enabled) return stopQuestions()
     if (sending || composer.querySelector('textarea')?.value.trim()) { toast('请先完成当前回答'); return }
-    if (!await confirmBox('本次采访启用本机 AI 追问？',
-      '每次只向这台 Mac 上的 Qwen3 提供上一条本人回答的前 160 字和本轮目标。问题保存在本次采访中。你可随时关闭，离开页面后也会关闭。',
-      { ok: '本次启用' })) return
-    useLocal = true
+    const notice = onlineDemo
+      ? '请只用虚构资料。每次追问时，演示服务器会把上一条回答的前 160 字和本轮目标发送给智谱 GLM-5.3-Flash。仅本次采访有效，可随时关闭，离开页面自动关闭。追问失败时保留规则问题。'
+      : '每次只向这台 Mac 上的 Qwen3 提供上一条本人回答的前 160 字和本轮目标。问题保存在本次采访中。你可随时关闭，离开页面后也会关闭。'
+    if (!await confirmBox('本次采访启用' + modelLabel + '？', notice, { ok: '本次启用' }) || !root.isConnected) return
+    enabled = true
+    window.addEventListener('hashchange', stopQuestions)
+    window.addEventListener('pagehide', stopQuestions)
+    window.addEventListener('praxis:refresh', stopQuestions)
     updateButton()
-    if (!iv.localAI.eligible) return
+    if (!modelInfo(iv)?.eligible) return
     sending = true
     renderComposer(true)
     // 按钮需要立刻恢复可用，等待第一次追问时也能停止。
@@ -53,30 +58,41 @@ export default async function interview(id) {
       renderComposer()
     })
   }, { kind: 'quiet', small: true }) : null
+  const cloudHint = onlineDemo && modelButton ? h('span') : null
+  const modelControl = cloudHint ? h('div', { class: 'cloud-questions' }, cloudHint, modelButton) : modelButton
+  updateButton()
+  function stopQuestions() {
+    enabled = false
+    window.removeEventListener('hashchange', stopQuestions)
+    window.removeEventListener('pagehide', stopQuestions)
+    window.removeEventListener('praxis:refresh', stopQuestions)
+    pending?.abort()
+    updateButton()
+  }
   function updateButton() {
     if (!modelButton) return
-    modelButton.textContent = pending ? '追问中 · 停止' : useLocal ? '关闭本机 AI 追问' : '开启本机 AI 追问'
-    modelButton.setAttribute('aria-pressed', String(useLocal))
+    modelButton.textContent = pending && enabled ? '追问中 · 停止' : (enabled ? '关闭' : '开启') + modelLabel
+    modelButton.setAttribute('aria-pressed', String(enabled))
+    if (cloudHint) cloudHint.textContent = enabled ? '追问时向智谱发送至多 160 字及目标' : '默认按规则提问 · 仅用虚构资料'
   }
   async function personalize(next) {
-    if (!useLocal || !next.localAI?.eligible || !root.isConnected) return next
+    const info = modelInfo(next)
+    if (!enabled || !info?.available || !info.eligible || !root.isConnected) return next
     const request = new AbortController()
-    const leave = () => { useLocal = false; request.abort() }
-    window.addEventListener('hashchange', leave, { once: true })
-    window.addEventListener('pagehide', leave, { once: true })
     pending = request
     updateButton()
     try {
-      const result = await api('interviews/' + id + '/question', { turnVersion: next.turnVersion, confirmed: true }, { signal: request.signal })
+      const body = { turnVersion: next.turnVersion, confirmed: true }
+      if (onlineDemo) body.cloudConsent = cloudEngine
+      const result = await api('interviews/' + id + '/question', body, { signal: request.signal })
+      if (request.signal.aborted) return next
       if (!result.changed && root.isConnected) toast('本轮保留原来的问题')
       return result.interview
     } catch {
-      if (!root.isConnected) return next
-      if (!request.signal.aborted) toast('本机追问未完成，已保留原问题')
+      if (!root.isConnected || (onlineDemo && request.signal.aborted)) return next
+      if (!request.signal.aborted) toast(onlineDemo ? '智谱追问未完成，已保留规则问题' : '本机追问未完成，已保留原问题')
       return await api('interviews/' + id).catch(() => next)
     } finally {
-      window.removeEventListener('hashchange', leave)
-      window.removeEventListener('pagehide', leave)
       pending = null
       updateButton()
     }
@@ -117,7 +133,9 @@ export default async function interview(id) {
     if (t.role === 'ai') {
       return h('div', { class: 'turn ai' + (t.kind === 'note' ? ' note' : '') },
         h('span', { class: 'ava', 'aria-hidden': 'true' }, 'P'),
-        h('div', { class: 'say' }, t.text, t.engine === 'qwen3-local' ? h('span', { class: 'layer' }, '本机 AI 追问') : null,
+        h('div', { class: 'say' }, t.text,
+          t.engine === cloudEngine ? h('span', { class: 'layer' }, '智谱追问') : null,
+          t.engine === 'qwen3-local' ? h('span', { class: 'layer' }, '本机 AI 追问') : null,
           t.kind === 'question' && LAYER[t.layer] ? h('span', { class: 'layer' }, LAYER[t.layer]) : null))
     }
     const meta = t.kind !== 'text' && t.kind !== 'choice'
@@ -197,7 +215,7 @@ export default async function interview(id) {
     composer.replaceChildren(h('div', { class: 'composer-in' },
       h('div', { class: 'compose-box' }, ta, onlineDemo ? null : mic, go),
       h('div', { class: 'assists' }, assist('我说不清', 'stuck'), assist('换个问法', 'rephrase'), assist('跳过这个问题', 'skip'),
-        modelButton || h('span', { class: 'hint' }, onlineDemo ? '仅用虚构资料 · 回答暂存在服务器上' : 'Enter 发送 · Shift + Enter 换行'))))
+        modelControl || h('span', { class: 'hint' }, onlineDemo ? '仅用虚构资料 · 回答暂存在服务器上' : 'Enter 发送 · Shift + Enter 换行'))))
     if (!busy) setTimeout(() => ta.focus(), 30)
   }
 

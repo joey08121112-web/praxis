@@ -101,6 +101,7 @@ export async function privacy() {
     row('首页同时显示的发现卡', '越少越不打扰。', seg([[1, '1 张'], [2, '2 张'], [3, '3 张']], s.interview.maxCards, '发现卡', v => ({ interview: { maxCards: v } }))))))
   page.append(section(onlineDemo ? '数据存储与公开范围' : '什么会离开这台电脑', null, h('div', { class: 'list' },
     row('采访记录与能力全文', onlineDemo ? '记录会发送到演示服务器，默认不会在市场公开。请勿填写个人信息或工作机密。' : '只保存在本机（.run/studio），不会上传。'),
+    onlineDemo && row('可选的智谱追问', '默认关闭。普通采访中若有「开启智谱追问」按钮，只有你确认本次启用后，演示服务器才会把上一条回答的前 160 字和本轮目标发送给智谱 GLM-5.3-Flash。请只用虚构资料。可随时关闭，离开采访页面后自动关闭。'),
     row('发布到市场的内容', '其他账号可见你核对过的公开说明、作者 DID、价格、版本、交付方式和校准统计。' + (onlineDemo ? '交易双方可查看订单中的问题与交付内容。' : '订单问题与交付仅对双方及获授权的客户端开放。')),
     !onlineDemo && row('记忆来源', h('span', {}, '在「', h('a', { href: '#/intel/memory' }, '我的记忆'), '」里逐项授权，可以随时关闭。')))))
   page.append(section('数据', null, h('div', { class: 'list' },
