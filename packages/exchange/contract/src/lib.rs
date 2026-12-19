@@ -79,11 +79,17 @@ pub enum ExecuteMsg {
         report: String,
         receipt: Option<Binary>,
     },
+    /// 交付前随时可退。交付后只能在验收期限内拒收。
     Refund {
         id: String,
     },
-    /// 已撤销或逾期后，任何人可代为触发，收款方始终是原买家。
+    /// 已撤销，或交付前逾期后，任何人可代为触发，收款方始终是原买家。
     ReturnFunds {
+        buyer: String,
+        id: String,
+    },
+    /// 已交付且验收期限届满、买家未拒收时，任何人可代为触发，收款方始终是该版作者。
+    Release {
         buyer: String,
         id: String,
     },
@@ -495,13 +501,30 @@ pub fn execute(deps: DepsMut, env: Env, info: MessageInfo, msg: ExecuteMsg) -> S
             };
             let mut order = ORDERS.load(deps.storage, (&buyer, id))?;
             open(&order)?;
+            let delivered = order.phase == Phase::Delivered;
             if matches!(msg, ReturnFunds { .. }) {
                 let offer = OFFERS.load(deps.storage, (&order.author, &order.version))?;
-                require(now >= order.deadline || offer.revoked, "not returnable yet")?;
+                require(
+                    offer.revoked || (now >= order.deadline && !delivered),
+                    "not returnable yet",
+                )?;
+            } else if delivered {
+                // 验收期限届满后托管归作者，买家不能再与 Release 抢先退款。
+                require(now < order.deadline, "acceptance window closed")?;
             }
             order.phase = Phase::Refunded;
             order.remaining = 0;
             commit(deps, &order, "refund", Some(&order.buyer))
+        }
+        Release { buyer, id } => {
+            let buyer = deps.api.addr_validate(&buyer)?;
+            let mut order = ORDERS.load(deps.storage, (&buyer, &id))?;
+            require(order.phase == Phase::Delivered, "not delivered")?;
+            require(now >= order.deadline, "acceptance window open")?;
+            let offer = OFFERS.load(deps.storage, (&order.author, &order.version))?;
+            require(!offer.revoked, "license revoked")?;
+            order.phase = Phase::Completed;
+            commit(deps, &order, "release", Some(&order.author))
         }
     }
 }
