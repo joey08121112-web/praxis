@@ -51,6 +51,7 @@ a { color: inherit; }
 .who { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 14px; }
 
 /* 页面 */
+.top[hidden] { display: none; }
 .main { min-height: calc(100vh - 60px); }
 .page { max-width: 1080px; margin: 0 auto; padding: 36px 20px 80px; display: grid; gap: 24px; }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -261,7 +262,7 @@ dialog::backdrop { background: rgba(20, 20, 19, .35); }
 .drop .muted { font-size: 13px; }
 
 /* 登录 */
-.gate { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+.gate { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .login { width: min(400px, 100%); display: grid; gap: 12px; padding: 32px; }
 .login .btn { width: 100%; }
 .notice { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }

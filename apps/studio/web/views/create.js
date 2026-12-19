@@ -63,25 +63,48 @@ export default async function create(id) {
   const cloud = () => onlineDemo && iv.cloudAI?.engine === GLM
   const glmButton = btn('开启智谱追问', async () => {
     if (glm) return stopGlm()
+    if (busy || composer.querySelector('textarea')?.value.trim()) {
+      toast('请先完成当前回答')
+      return
+    }
     const ok = await dialog(close => h('div', { class: 'dlg' }, h('h2', {}, '本次对话启用智谱追问？'),
       h('p', { class: 'muted' }, '请只用虚构资料。每次追问时，演示服务器会把你上一条回答的前 160 字和本轮目标发送给智谱 GLM-5.3-Flash。仅本次对话有效，可随时关闭，离开页面自动关闭。追问失败时保留规则问题。'),
       h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), btn('本次启用', () => close(true), { kind: 'primary' }))))
-    if (!ok || !root.isConnected) return
+    if (!ok || !root.isConnected || busy) return
     glm = true
-    window.addEventListener('hashchange', stopGlm, { once: true })
+    for (const event of leaveEvents) window.addEventListener(event, stopGlm)
     glmButton.textContent = '关闭智谱追问'
-    if (iv.cloudAI?.eligible) update(await followUp(iv))
+    // btn 会锁住尚未结束的点击操作。先释放按钮，首轮追问也要能随时停止。
+    if (iv.cloudAI?.eligible) {
+      busy = true
+      renderComposer()
+      void showNextQuestion(iv)
+    }
   }, { kind: 'quiet' })
-  function stopGlm() { glm = false; pending?.abort(); glmButton.textContent = '开启智谱追问' }
+  const leaveEvents = ['hashchange', 'pagehide', 'praxis:refresh']
+  function stopGlm() {
+    glm = false
+    for (const event of leaveEvents) window.removeEventListener(event, stopGlm)
+    pending?.abort()
+    glmButton.textContent = '开启智谱追问'
+  }
+  async function showNextQuestion(next) {
+    const result = await followUp(next)
+    busy = false
+    if (root.isConnected) update(result)
+  }
   async function followUp(next) {
-    if (!glm || !cloud() || !next.cloudAI?.eligible || next.status !== 'active') return next
-    pending = new AbortController()
+    if (!glm || !root.isConnected || !cloud() || !next.cloudAI?.eligible || next.status !== 'active') return next
+    const request = new AbortController()
+    pending = request
     try {
-      const r = await api('interviews/' + id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM }, { signal: pending.signal })
+      const r = await api('interviews/' + id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM }, { signal: request.signal })
+      if (request.signal.aborted || !root.isConnected) return next
       if (!r.changed) toast('本轮保留规则问题')
       return r.interview
     } catch {
-      if (!pending.signal.aborted) toast('智谱追问未完成，已保留规则问题')
+      if (request.signal.aborted || !root.isConnected) return next
+      toast('智谱追问未完成，已保留规则问题')
       return await api('interviews/' + id).catch(() => next)
     } finally { pending = null }
   }
@@ -90,7 +113,10 @@ export default async function create(id) {
     iv = next
     const filled = iv.progress.filter(p => p.status === 'filled').length
     meter.textContent = iv.status === 'review' ? '对话已结束，技能文档已整理好' : '已聊到 ' + filled + ' / ' + iv.progress.length + ' 个环节，随时可以结束并生成'
-    if (iv.status === 'review') return review()
+    if (iv.status === 'review') {
+      stopGlm()
+      return review()
+    }
     thread.replaceChildren(...iv.turns.filter(t => t.kind !== 'summary').map(turn))
     const last = iv.turns.at(-1)
     if (iv.status === 'active' && last?.kind === 'question' && last.options?.length) thread.append(options(last))
@@ -130,8 +156,7 @@ export default async function create(id) {
     renderComposer()
     try {
       const next = await api('interviews/' + id + '/answer', { ...input, turnVersion: iv.turnVersion })
-      busy = false
-      update(await followUp(next))
+      await showNextQuestion(next)
     } catch (e) {
       busy = false
       toast(e.message, 'error')
