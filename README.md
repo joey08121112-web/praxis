@@ -1,6 +1,6 @@
 # Praxis · Personal Intelligence Economy
 
-[Render 在线体验版](docs/decisions/render-demo.md)使用独立的服务器临时数据和模拟结算。仅限虚构资料，服务重启后账号和订单会清空。首页预置 12 份带「示例」标识的技能（虚构卖家、项目自写内容），可以直接体验购买和退款。体验版可配置[智谱 GLM-5.3-Flash 追问](docs/decisions/render-demo.md#可选的智谱采访追问)。默认关闭，访客确认后才会将最近一条回答的前 160 字和本轮目标发送给智谱。下文的本机数据和记忆说明适用于本地版。
+[Render 在线体验版](docs/decisions/render-demo.md)使用独立的服务器临时数据和模拟结算。仅限虚构资料，服务重启后账号和订单会清空。首页预置 12 份带「示例」标识的技能（虚构卖家、项目自写内容），可以直接体验购买和退款。体验版可配置[智谱 GLM-5.3-Flash 对话](docs/decisions/render-demo.md#可选的智谱采访追问)。配置后，AI 对话的输入框下方默认勾选「用智谱 AI 让对话更自然」并写明发送内容：每轮将上一条回答的前 300 字和本轮目标发送给智谱，访客可随时取消勾选，改为按规则提问。下文的本机数据和记忆说明适用于本地版。
 
 让每个人通过长期积累形成的经验、判断能力、知识和决策方法，能够被 AI 提炼、验证、授权、交易和复用，最终形成个人智能经济网络。
 
@@ -20,7 +20,7 @@
 | 买方 MCP 与 A2A 1.0 | ✅ 客户端实测 | Codex、Claude Code 均能搜索、询价、交接和查收。卖方可用独立进程、外部 Agent 或本人交付，资金操作只在 Studio 本人会话中进行 |
 | 能力凭证与 ME 结算 | ✅ 合约已部署到 ME 测试网 | code 199，链上跑通普通订单的签收和退款，以及一笔带服务证书和执行回执的 Skill 订单（命令行由本人签名）。Studio 应用内订单（包括文件技能订单）在本机执行同一份 Wasm，尚未直接广播；界面顶栏「ME 测试网合约」页列出 code 199、两个实例地址和 9 笔测试网交易。[普通订单记录](docs/deployments/me-testnet.md) · [Skill 订单记录](docs/deployments/me-testnet-skill.md) · [本轮设计与证据](docs/decisions/agent-exchange.md) · [部署与离线核验手册](packages/exchange/README.md) |
 | 评审 | ⛔ 未开放 | 评审需要资格认证，认证暂未开放；交易台保留原评审流程用于链上托管验证演示 |
-| 和 AI 对话生成技能（packages/interview） | ✅ 已实现 | 「我的技能」第二层入口：说一句想沉淀的经验，AI 按规则逐项追问（本机可单次开启 Qwen3，Render 体验版可单次开启智谱追问），随时结束。作者在确认表单里补齐、修改字段后，由仓颉式编译器（`packages/skill-production`，市场编译器 `praxis-market/1`）生成 SKILL.md 与 `references/criteria.json` 的 ZIP 包，编译摘要写入上架版本的合约承诺，之后走托管合约售卖。原来的能力确认与校准页面仍未恢复 |
+| 和 AI 对话生成技能（packages/interview） | ✅ 已实现 | 「我的技能」第二层入口：不弹窗，直接进入对话。AI 一次问一个问题，先复述你刚说的话并说明记在哪一项，再按规则引导到下一个环节（Render 体验版可用智谱写出整句回应）。结束后 AI 在对话里复述它的理解，缺少的必填项逐个追问，作者在对话里补充、改写或删掉条目，没有表单。确认后由仓颉式编译器（`packages/skill-production`，市场编译器 `praxis-market/1`）生成 SKILL.md 与 `references/criteria.json` 的 ZIP 包，编译摘要写入上架版本的合约承诺，之后走托管合约售卖。原来的能力确认与校准页面仍未恢复 |
 | 个人 Skill | 后端保留，界面已移除 | 支持退货复核、外观质检、二选一和步骤提示。作者逐版核验并授权，执行服务签回执。未独立评测 |
 | 能力校准与授权 | 后端保留，界面已移除 | 候选 → 已确认 → 校准中 → 已验证 → 已发布；出售前经 MCP 提交到草稿箱 |
 | Personal Agent 采访 Skill | ✅ 已实现 | `skills/praxis-interview/SKILL.md`，与平台采访共用同一份策略（测试保证一致） |
