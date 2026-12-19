@@ -4,6 +4,7 @@
 
 | 决策 | 文件 |
 | --- | --- |
+| 为什么把 Studio 界面收敛为技能市场（2026-12-19） | [skill-market.md](skill-market.md) |
 | Render 体验版如何隔离本机数据与公网入口 | [render-demo.md](render-demo.md) |
 | 为什么采用当前架构（单机演示 + 可演进结构） | [why-current-architecture.md](why-current-architecture.md) |
 | 为什么采用 MCP | [why-mcp.md](why-mcp.md) |

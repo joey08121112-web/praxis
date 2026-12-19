@@ -37,6 +37,7 @@ People build real decision methods at work: when a return request needs a superv
 | **Self-calibration** | The author compares the Skill's output with their own judgment on two new scenarios before selling. This measures consistency with the author, **not** quality for buyers. | Implemented |
 | **Per-call market** | The author approves one exact package version for sale. A buyer confirms the scope, exceptions and price. Each order is locked to the version it bought, so later edits or price changes do not affect it. | Implemented, two local accounts |
 | **Agent-to-agent trading** | A buyer's agent (tested with Codex and Claude Code) searches, gets a quote and hands over the task through MCP and A2A. The human confirms payment and acceptance. | Implemented. Client tests passed with Codex and Claude Code (the Claude Code run used a mocked model response) |
+| **Skill file market** | The main app's home page. A seller uploads a PDF, Markdown or any file (or writes the method directly) and sets a price. Listing registers the version with `publish`. A purchase runs `buy` → `claim` → `deliver` with the file's SHA-256 as the delivery commitment, so payment sits in escrow while the buyer downloads. The buyer accepts to pay the seller, or refunds within 24 hours; after the deadline it settles to the seller. Each order page replays the contract and exports a receipt that `npm run me:verify` checks offline. A header link shows the ME testnet deployment (code 199, instances, transactions). | Implemented, runs the same Wasm locally with test balances |
 | **On-chain escrow on ME** | CosmWasm contract v1.2.0: version registration, single-use license, exact escrow, claim, delivery commitment, acceptance and payout, refunds, retire and revoke. Skill orders also check service-signed certificates and execution receipts. | **Deployed to ME testnet. Three orders run on chain, including one Skill order** |
 
 ## How Praxis uses ME Network
@@ -68,7 +69,7 @@ All application work in this repository was committed during the event window (`
 | Layer | Status |
 | --- | --- |
 | On ME testnet | Contract deployed. Plain settlement, plain refund and a signed Skill order all ran on chain. Transactions were signed by the owner with the `med` CLI. |
-| Local only | The Praxis app's own orders run the same Wasm locally with test balances. The app does not connect a wallet or broadcast yet. |
+| Local only | The Praxis app's own orders, including skill file purchases, run the same Wasm locally with test balances. The app does not connect a wallet or broadcast yet. |
 | Trust boundary | The contract checks escrow, versions and commitments. It cannot check advice quality or observe off-chain execution. Skill orders rely on a trusted execution service that signs receipts. |
 
 ## Try it
@@ -78,7 +79,7 @@ Requirements: macOS, Node.js ≥ 24, and Chrome for the browser demos.
 ```sh
 npm install
 npm run sandbox     # temporary accounts and data, deleted on exit
-npm run try:a2a     # two accounts: publish, agent quote, escrow, accept or refund
+npm run try:a2a     # two windows: seller lists a skill file, buyer pays into escrow and downloads
 npm run demo:skill  # same input, two Skill versions, each order keeps the version it bought
 ```
 

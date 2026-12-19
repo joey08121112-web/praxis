@@ -17,6 +17,8 @@ import { CHAIN, localIdentity, sampleDid, passport } from './ledger.mjs'
 import { must, parse, Refused } from './errors.mjs'
 import { catalog, hash, publicFields, publicationFor, publish, publishInput, removeReleases, withdraw } from './exchange/catalog.mjs'
 import { exchangeOrders } from './exchange/orders.mjs'
+import { fileSkills, CATEGORIES } from './file-skills.mjs'
+import { skillDoc } from './skill-doc.mjs'
 export { Refused }
 
 function editedOrigin(cap, field, next) {
@@ -246,7 +248,7 @@ export function createService(store, links, clock = () => new Date().toISOString
       id: s.id, status: s.status, title: s.topic.title, updatedAt: s.updatedAt, origin: s.origin,
       answered: s.turns.filter(t => t.role === 'user').length,
       filled: Object.values(s.slots).filter(x => x.status === 'filled').length, total: SLOTS.length,
-      capabilityId: s.capabilityId
+      capabilityId: s.capabilityId, listedSkill: s.listedSkill
     }))
   }
   function step(id, fn, version) {
@@ -345,8 +347,9 @@ export function createService(store, links, clock = () => new Date().toISOString
   const uid = scope.user().id
   const shared = exchangeOrders(store, uid, me.did, clock, scope.validGrant, enabled)
   const sale = skillSale({ skills, clock, db: store.exchange, did: me.did, grantVersion, settings, submit })
+  const files = fileSkills(store.exchange, scope.user(), me.did, clock)
   const trade = createTrade(store, clock, {
-    shared,
+    shared, files,
     Refused, findItem: id => findItem(id), capability: id => capability(id),
     demoProblem(cap, used) {
       const pool = packOf(cap.pack).scenarios.concat(packOf('generic').scenarios)
@@ -727,8 +730,32 @@ export function createService(store, links, clock = () => new Date().toISOString
 
   return {
     meta: { FIELDS, STATUS, SCOPES, PROVENANCE, SLOTS, privateSkills: enabled },
+    files: {
+      market: () => { files.sweep(); return { items: files.list(), balance: trade.wallet().available, categories: CATEGORIES } },
+      one: id => { files.sweep(); return { item: files.one(id), balance: trade.wallet().available } },
+      mine: () => { files.sweep(); return { ...files.mine(), wallet: trade.wallet() } },
+      // 从 AI 对话整理的技能上架后，记下技能编号，草稿列表不再提示上架。
+      upload: body => {
+        const { interview: from, ...rest } = body ?? {}
+        const source = from === undefined ? null : z.uuid().safeParse(from).success ? store.get('interview', from) : null
+        must(from === undefined || source?.status === 'review', '这次对话不存在或尚未整理好', 400)
+        const listed = files.upload(rest)
+        if (source) store.put('interview', source.id, { ...source, listedSkill: listed.id, updatedAt: clock() })
+        return listed
+      },
+      unlist: files.unlist, download: files.download,
+      buy: (id, body) => files.buy(id, body, () => trade.wallet().available, me.did),
+      orders: () => { files.sweep(); return files.trades() },
+      order: id => { files.sweep(); return files.trade(id) },
+      accept: files.accept, refund: files.refund, receipt: files.receipt, verify: files.verify
+    },
     skills, sale, localQuestion,
     home, discoveries, actDiscovery, agentDrafts, scan, memories: () => store.list('memory'), memory, addMemory, deleteMemory,
+    skillDoc: id => {
+      const s = interview(id)
+      must(s.status === 'review', '请先结束这次对话', 409)
+      return skillDoc(s, clock())
+    },
     startFrom, interview: id => view(interview(id)), interviews, answer, edit, pause: doPause, resume: doResume, finish, reopen, save, abandon,
     capabilities, capability, editField, addCase, confirm, nextScenario, calibrate, resolve, setScope, submit, setPrice, unlist, removeCapability,
     market, integrations, settings, updateSettings, exportAll, wipe, revokeRelease, archive,

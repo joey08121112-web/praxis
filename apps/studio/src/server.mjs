@@ -16,6 +16,8 @@ import { hash, search } from './exchange/catalog.mjs'
 import { createRunner } from './exchange/runner.mjs'
 import { handleBuyerMcp } from './exchange/mcp.mjs'
 import { openGateway } from './exchange/db.mjs'
+import { UPLOAD_BODY_MAX } from './file-skills.mjs'
+import { CHAIN_RECORD } from './chain-record.mjs'
 import { workspaces } from './sessions.mjs'
 import { openLocalModel } from '../local-ai/model.mjs'
 import { AccountError, openAccounts, privateDir } from '../../inbox/src/accounts.mjs'
@@ -89,6 +91,20 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
   }
   // 路由表：[方法, 路径正则, 处理函数(参数, 请求体)]
   return [
+    ['GET', /^\/api\/skills$/, () => svc.files.market()],
+    ['GET', /^\/api\/skills\/mine$/, () => svc.files.mine()],
+    ['POST', /^\/api\/skills$/, (_, b) => svc.files.upload(b)],
+    ['GET', /^\/api\/skills\/([a-f0-9-]{36})$/, ([id]) => svc.files.one(id)],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/buy$/, ([id], b) => svc.files.buy(id, b)],
+    ['GET', /^\/api\/skill-orders$/, () => svc.files.orders()],
+    ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})$/, ([id]) => svc.files.order(id)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/accept$/, ([id], b) => svc.files.accept(id, b)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/refund$/, ([id], b) => svc.files.refund(id, b)],
+    ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})\/receipt$/, ([id]) => svc.files.receipt(id)],
+    ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})\/verify$/, ([id]) => svc.files.verify(id)],
+    ['GET', /^\/api\/chain$/, () => CHAIN_RECORD],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/unlist$/, ([id]) => svc.files.unlist(id)],
+    ['GET', /^\/api\/skills\/([a-f0-9-]{36})\/file$/, ([id]) => svc.files.download(id)],
     ['GET', /^\/api\/agent$/, () => ({ ...actor.user.agent, memorySpaceId: actor.user.memorySpaceId })],
     ['POST', /^\/api\/agent$/, (_, b) => accounts.rename(actor, b)],
     ['GET', /^\/api\/memories$/, () => svc.memories()],
@@ -128,6 +144,7 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
     ['POST', /^\/api\/interviews\/([\w-]{36})\/reopen$/, ([id]) => svc.reopen(id)],
     ['POST', /^\/api\/interviews\/([\w-]{36})\/save$/, ([id], b) => svc.save(id, input.save(b))],
     ['POST', /^\/api\/interviews\/([\w-]{36})\/abandon$/, ([id]) => svc.abandon(id)],
+    ['GET', /^\/api\/interviews\/([\w-]{36})\/skill$/, ([id]) => svc.skillDoc(id)],
     ['GET', /^\/api\/capabilities$/, () => svc.capabilities()],
     ['GET', /^\/api\/capabilities\/([\w-]{36})$/, ([id]) => svc.capability(id)],
     ['GET', /^\/api\/capabilities\/([\w-]{36})\/skill$/, ([id]) => svc.skills.detail(id)],
@@ -268,8 +285,10 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
       let body = {}
       if (method === 'POST') {
         if (headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(415, { error: '需要 JSON' })
+        // 只有上传技能文件的接口允许大请求，其余仍限 64 KB。
+        const limit = url === '/api/skills' ? UPLOAD_BODY_MAX : 65536
         const chunks = []; let size = 0
-        for await (const chunk of req) { size += chunk.length; if (size > 65536) return send(413, { error: '请求超过 64 KB' }); chunks.push(chunk) }
+        for await (const chunk of req) { size += chunk.length; if (size > limit) return send(413, { error: limit > 65536 ? '文件需要小于 5 MB' : '请求超过 64 KB' }); chunks.push(chunk) }
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return send(400, { error: '无效 JSON' }) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: '无效参数' })
       }

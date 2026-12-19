@@ -1,4 +1,5 @@
-// 仅使用全新合成账号和示例商品，不向共享市场上架内容。账号及其模拟订单会留在体验环境。
+// 仅使用全新合成账号。主流程会以「冒烟测试」为名上架一份合成技能，由另一个合成账号托管购买并确认收货，结束后立即下架。
+// 账号及其模拟订单会留在体验环境。
 import { randomUUID } from 'node:crypto'
 import { request as http } from 'node:http'
 import { request as https } from 'node:https'
@@ -67,6 +68,30 @@ async function smoke() {
       check(result.changed && result.interview.turns.at(-1).engine === engine, '本轮沿用规则问题，尚未证实智谱追问可用')
       console.log('已确认采用 GLM-5.3-Flash 的追问')
     }
+    // 主流程：和 AI 对话 → SKILL.md → 上架 → 另一个账号托管购买 → 核验合约 → 确认收货 → 下架
+    const chat = await call('interviews', { type: 'topic', title: '冒烟测试：需求是否值得做' })
+    for (const text of answers.slice(0, 3)) await call('interviews/' + chat.id + '/answer', { type: 'text', text })
+    check((await call('interviews/' + chat.id + '/finish', {})).status === 'review', 'AI 对话未能结束')
+    const doc = await call('interviews/' + chat.id + '/skill')
+    check(doc.markdown.startsWith('---\nname: ') && doc.markdown.includes(answers[0]), 'SKILL.md 未保留本人原话')
+    const skill = await call('skills', { title: '冒烟测试 · ' + doc.title.slice(0, 40), summary: doc.summary, price: 1, category: '其他', text: doc.markdown, interview: chat.id })
+    const seller = token
+    try {
+      token = (await call('auth/register', { username: 'smoke-' + randomUUID().slice(0, 16), password: randomUUID() })).token
+      const bought = await call('skills/' + skill.id + '/buy', { confirmed: true, price: 1 })
+      check(bought.status === 'delivered' && bought.escrow.phase === 'delivered', '购买未进入托管交付')
+      const proof = await call('skill-orders/' + bought.id + '/verify')
+      check(proof.verified && proof.deployed && proof.steps.join() === 'publish,buy,claim,deliver', '合约重放不一致')
+      const accepted = await call('skill-orders/' + bought.id + '/accept', { confirmed: true, report: bought.delivery.hash })
+      check(accepted.status === 'completed', '确认收货未放款')
+      await call('auth/logout', {})
+    } finally {
+      token = seller
+      await call('skills/' + skill.id + '/unlist', {})
+    }
+    const chain = await call('chain')
+    check(chain.contract.codeId === 199 && chain.local.wasmSha256 === chain.contract.checksum, '本机 Wasm 与测试网 code 199 不一致')
+
     const iv = await call('interviews', { type: 'discovery', id: 'sample-product-demand' })
     const path = 'interviews/' + iv.id
     for (const text of answers) await call(path + '/answer', { type: 'text', text })
@@ -89,7 +114,7 @@ async function smoke() {
 
 try {
   await smoke()
-  console.log('通过：注册、退出、登录、草稿箱、采访确认、示例商品购买、签收和模拟余额核对')
+  console.log('通过：注册、退出、登录、草稿箱、AI 对话生成 SKILL.md 并上架、托管购买、合约核验、确认收货、下架、ME 测试网记录、采访确认、示例商品购买、签收和模拟余额核对')
 } catch (error) {
   // 网络错误和响应正文可能含敏感信息。仅打印脚本自身的检查结果。
   console.error('体验环境检查失败', error instanceof SmokeError ? error.message : '请核对服务状态及命令 node scripts/smoke-render.mjs <base-url>')

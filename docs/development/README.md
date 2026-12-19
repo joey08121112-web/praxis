@@ -53,8 +53,6 @@ npm run sandbox:ai             # 只读取已安装的模型，账号和业务�
 
 ```sh
 node --test tests/unit/skill-production.test.mjs apps/studio/test/private-skills.test.mjs
-node --test tests/e2e/private-skills.test.mjs
-npm run test:e2e:skills:ai
 node --test scripts/skill-lab/lifecycle.test.mjs
 node scripts/skill-lab/audit.mjs
 node scripts/skill-lab/exchange_probe.mjs
@@ -91,31 +89,29 @@ Codex 在有本人判断的相关任务收尾时按 Skill 发起检查，项目�
 
 ```sh
 node --test apps/inbox/test/accounts.test.mjs apps/studio/test/isolation.test.mjs apps/studio/test/sources.test.mjs
-node --test tests/e2e/accounts.test.mjs
 node --test tests/unit/personal-agent.test.mjs tests/unit/codex-personal.test.mjs tests/unit/persome-stdio.test.mjs
-node --test tests/e2e/personal-agent.test.mjs
 ```
 
-账号测试覆盖双向越权、同名授权、即时撤销、改密、到期和换源。个人 Agent 测试覆盖两个入口共用提醒、证据去重、预览版本校验、撤回及确认前无正文写入。Chrome 用合成账号走完采访、修改、取消、保存和换号。
+账号测试覆盖双向越权、同名授权、即时撤销、改密、到期和换源。个人 Agent 测试覆盖两个入口共用提醒、证据去重、预览版本校验、撤回及确认前无正文写入。采访、个人 Skill、Persome 邀请和托管订单的页面已在 2026-12-19 重构中移除，相应的浏览器回归一并删除，接口仍由上面的单元测试覆盖。
 
 | 命令 | 覆盖 |
 | --- | --- |
 | `npm test` | 五工具契约/幂等/通道隔离/持久化、隐私拦截、导出保护、只读调用 Field 原件、协议副本一致；采访防诱导与渐进层级、Skill 与策略一致；主应用凭证与来源校验、采访 → 校准 → 出售 → MCP 提交全路径及拒绝路径 |
-| `npm run test:e2e` | 真实 Chrome：提交→审核→发送→接收→逐句授权→提炼→试跑；含越权/版本失效/取消授权反例 |
+| `npm run test:e2e` | 真实 Chrome：技能市场（桌面卖家上传文件与文字上架、手机买家筛选购买进入合约托管、核验合约与导出回执、确认收货放款、退款、ME 测试网合约页、卖家主页、下架、退出换号无残留）；在线体验版（窄屏注册、上架、和 AI 对话生成 SKILL.md 并预填上架、每页演示说明、不请求本机接口）；草稿箱提交→审核→发送→Field 接收→逐句授权→提炼→试跑及反例 |
 
 调试单个测试：`node --test apps/inbox/test/bridge.test.mjs` 或
-`node --test tests/e2e/browser.test.mjs`。E2E 可设 `PRAXIS_SHOTS=<dir>` 截图留存。
+`node --test tests/e2e/market.test.mjs`。E2E 可设 `PRAXIS_SHOTS=<dir>` 截图留存。
 
 ## 跨用户交易验证
 
 在临时沙盒中运行 `npm run demo:skill`，再用 `npm run me:verify -- target/exchange-demo/skill-plan.json` 核对签收与退款。样例仅含合成订单的公开消息、签名、状态和预期转账。完整回执另含私有输入、输出和随机盐，勿提交。关闭 `PRAXIS_PRIVATE_SKILLS` 后不接受新 Skill 询价、下单和执行，保留订单核验与退款。
 
-直接检查 `node --test apps/studio/test/skill-exchange.test.mjs apps/studio/test/settlement.test.mjs apps/studio/test/me.test.mjs` 和 `node --test tests/e2e/exchange.test.mjs`。运行器、解释器、编译器或领域代码改变都会更新执行器指纹。升级前先结清旧版或保留原执行环境。切勿换用新执行器签旧单。合约二进制升级与执行器升级是两件事，1.0 普通订单保留原 Wasm 重放能力。
+直接检查 `node --test apps/studio/test/skill-exchange.test.mjs apps/studio/test/settlement.test.mjs apps/studio/test/me.test.mjs`。运行器、解释器、编译器或领域代码改变都会更新执行器指纹。升级前先结清旧版或保留原执行环境。切勿换用新执行器签旧单。合约二进制升级与执行器升级是两件事，1.0 普通订单保留原 Wasm 重放能力。
 
 | 命令 | 检查内容 |
 | --- | --- |
 | `npm run demo:a2a` | 沙盒创建普通买卖账号、授权买方、启动独立卖方进程。依次核对放款、退款、余额及 Wasm 状态 |
-| `npm run try:a2a` | 两个独立的 Chrome 窗口，用户自行决定是否确认和签收。附加 `-- --check` 可以无界面跑完合成流程 |
+| `npm run try:a2a` | 两个独立的 Chrome 窗口：A 的上架表单已预填，由用户核对后上架，B 购买（付款进入合约托管）并下载，到订单页确认收货后 A 才入账。附加 `-- --check` 可以无界面跑完合成流程 |
 | `npm run test:a2a-clients` | macOS 本机需 Codex CLI 和 Claude Code。临时配置只允许指定回环端口，模拟模型响应，实测两种客户端的四个 MCP 工具 |
 | `npm run test:a2a-clients -- --skill` | 在两个客户端分别询价、取回已确认的输入摘要、调用封存版本并核对回执，模拟本人签收或退款 |
 | `npm run me:verify` | Node.js 无网络重放样例。追加 `-- 凭证文件路径` 可复核导出的私密订单 |
@@ -124,7 +120,7 @@ node --test tests/e2e/personal-agent.test.mjs
 
 打包需 Rustup、1.80.0 工具链和 wasm32 目标、cosmwasm-check 1.5.11、zip 与 unzip。具体版本与复现命令见[合约手册](../../packages/exchange/README.md)。发布文件写到 `target/releases/`。改动合约代码后应重新核对二进制、部署参数、UI 单位、回执编码和升级方案。发现现有共享交易库与 Wasm 指纹不一致时必须先处理旧单，不能通过删除校验或重置账本绕过。
 
-应用测试位于 `apps/studio/test/`。其中 `settlement.test.mjs` 覆盖重启、数据库写失败回滚、原路退款、越权与密文损坏。浏览器测试位于 `tests/e2e/exchange.test.mjs`。测试只生成临时账号，禁止引用正式钱包或用户数据库。交易网关与草稿 MCP 分开配置，见[接入指南](../architecture/mcp-flow.md#交易客户端)。
+应用测试位于 `apps/studio/test/`。其中 `settlement.test.mjs` 覆盖重启、数据库写失败回滚、原路退款、越权与密文损坏。技能市场与文件技能托管订单的浏览器测试位于 `tests/e2e/market.test.mjs`，旧的能力询价订单浏览器测试已随页面移除。测试只生成临时账号，禁止引用正式钱包或用户数据库。交易网关与草稿 MCP 分开配置，见[接入指南](../architecture/mcp-flow.md#交易客户端)。
 
 ## 调试方法
 

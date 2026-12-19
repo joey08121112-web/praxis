@@ -1,60 +1,45 @@
 # Praxis Studio（apps/studio）
 
-Praxis 的主应用，也是普通用户的唯一入口。六个板块：
+Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中心（2026-12-19 重构，见[决策记录](../../docs/decisions/skill-market.md)）：
 
-| 板块 | 子页面 |
-| --- | --- |
-| 首页 | 我的个人 Agent · 今日动态 · 能力推荐 |
-| 个人智能中心 | 我的记忆 · 我的经验 · 能力提炼（**AI 采访**） · 能力校准 |
-| 能力市场 | 发现能力 · 搜索能力 · 购买能力 |
-| 我的能力 | 创建能力 · 个人 Skill · 已发布能力 · 版本管理 · 授权管理 |
-| 订单中心 | 我购买的 · 我出售的 |
-| 个人中心 | 我的钱包 · 我的收益 · Agent 授权 · 隐私设置 · 评审认证（未开放） |
+| 页面 | 地址 | 内容 |
+| --- | --- | --- |
+| 技能市场（首页） | `#/`、`#/skill/<id>`、`#/seller/<账号名>` | 搜索、分类筛选与排序，热门卖家，技能详情与购买（进入合约托管），卖家主页 |
+| 订单 | `#/orders`、`#/order/<id>` | 我买的、我卖的；状态（托管中 / 待验收 / 已完成 / 已退款）、合约记录时间线、确认收货、申请退款、核验合约、导出回执 |
+| 和 AI 对话生成技能 | `#/create/<id>`（从「我的技能」进入） | AI 一次问一个问题，可选候选答案、我说不清、换个问法、跳过；随时结束并生成 SKILL.md，预填到上架表单。未聊完的对话列在「我的技能」的 AI 对话草稿里 |
+| 我的技能 | `#/mine` | 上架技能（上传文件或直接写），在售列表（销量、下载、下架），已购列表（状态、再次下载），可用余额、托管中、待结算与已结算收入 |
+| ME 测试网合约 | `#/chain`（顶栏绿色标签） | code 199 校验值与本机 Wasm 对比、两个合约实例地址、9 笔测试网交易及浏览器链接 |
 
-**一个账号既能买也能卖**（`src/trade.mjs`）。评审需要资格认证，认证暂未开放，界面显示「未开放」。
-设计依据见 [docs/product/redesign-v2.md](../../docs/product/redesign-v2.md)。
+**一个账号既能买也能卖。** 文件技能由独立模块 [`src/file-skills.mjs`](src/file-skills.mjs) 实现：
 
-- 本机多账号，只监听 `127.0.0.1:18760`。每个账号独享 `.run/studio/users/<账号ID>/studio.sqlite`。另见[账号和记忆边界](../../docs/decisions/local-account-isolation.md)。
-- 无框架、无构建：服务端 Node ESM，前端原生 ES modules，严格 CSP（`script-src 'self'`，不内联脚本）。
-- 采访策略、能力结构和质量校验来自共享包 [`packages/interview`](../../packages/interview)，
-  与 Personal Agent 使用的 [`skills/praxis-interview/SKILL.md`](../../skills/praxis-interview/SKILL.md) 是同一套规则。
-- 默认用规则提问。可在 Apple 芯片 Mac 选择本机 Qwen3，针对上条本人回答追问。模型没有工具权限，不能改写回答、生成批准、校准结果或市场订单。
+- 卖家上传任意文件（最大 5 MB）或直接写 Markdown（保存为 `.md`），填写 2–60 字名称、4–500 字简介、分类和 0.01–10.00 测试 MEC 的价格。
+- 上架时生成版本条款（文件名、大小、SHA-256 加盐承诺进版本号），以 `publish` 登记到托管合约，得到版本凭证（passport）。下架执行 `retire`。
+- 购买在一个事务里执行合约 `buy`（付款锁进托管）→ `claim`（单次许可 1 → 0）→ `deliver`（以文件指纹作为交付摘要），订单进入「待验收」，买家立即可下载。
+- 买家 24 小时内可 `accept`（确认收货，放款给卖家）或 `refund`（全额退回，之后不能再下载）。期满未处理，任一方查看时按 `release` 结算给卖家。
+- 余额计入 `src/trade.mjs` 的本机测试额度：托管中的金额不可用，卖家在放款前只显示为待结算。同一买家未退款前重复购买只扣一次，退款后可重新购买。
+- 卖家下架后市场不再显示，已购买的买家仍可下载。只有卖家本人和订单待验收或已完成的买家能下载文件。
+- 数据存于共享交易库的 `skill_files`、`skill_orders` 两张表，合约状态与其他共享订单共用 `src/exchange/settlement.mjs`，执行 `packages/exchange/artifacts/praxis_exchange.wasm`（SHA-256 与 ME 测试网 code 199 一致），不广播。
+
+技术约束不变：
+
+- 本机多账号，只监听 `127.0.0.1:18760`。每个账号独享 `.run/studio/users/<账号ID>/studio.sqlite`，跨账号商品与订单在共享交易库。另见[账号和记忆边界](../../docs/decisions/local-account-isolation.md)。
+- 无框架、无构建：服务端 Node ESM，前端原生 ES modules（`web/app.js` + `web/views/{market,orders,mine,skill}.js`），严格 CSP（`script-src 'self'`，不内联脚本）。
+- 除上传接口 `POST /api/skills` 外，POST 请求体仍限 64 KB。
+
+**AI 对话生成技能**复用原有采访引擎（`packages/interview`，规则追问，可选本机 Qwen3 或 Render 智谱追问）。结束后 `GET /api/interviews/:id/skill` 由 `src/skill-doc.mjs` 把本人回答整理成带 `name` / `description` 前置信息的 SKILL.md：只搬运原话，名称和简介由规则起草并标明，缺少的关键环节会提示。上架时带上 `interview` 编号，对话会记下技能编号，不再出现在草稿里。
+
+**已从界面移除**：采访后的能力确认页、能力校准、个人 Skill 试用与出售、旧的能力询价订单、Persome 邀请、Codex 连接、Agent 授权、隐私设置。对应接口、数据与单元测试保留，见下方 API 一览。`web/experience.js` 和 `web/views/skill-facts.js` 不再被页面加载，仅供单元测试引用。
 
 ## 运行
 
 ```sh
 npm run dev       # 与交易台、草稿箱一起启动，并打开 Praxis
-npm run try:a2a   # 两个临时账号，双窗口体验询价、确认、交接和收款
-npm run demo:a2a  # 无需浏览器，自动跑一笔放款、一笔退款
 npm run sandbox   # 一次性体验环境：临时目录 + 随机端口，退出即删除，不占用 18760–18762
+npm run try:a2a   # 两个临时账号、两个 Chrome 窗口，A 上架、B 购买（进入托管）并下载
+npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款（旧托管流程）
 ```
 
-`npm run sandbox` 会在每个临时账号注册时预置两份虚构的 Agent 草稿，并在内存里启动一个交易台。
-在旧版演示仍占用 18761/18762 时，也可以用它完整体验。
-
-## 试用个人 Skill
-
-在仓库根目录执行 `npm run sandbox`。已准备离线模型时也可执行 `npm run sandbox:ai`，再在普通采访中点「开启本机 AI 追问 → 本次启用」。终端会打印临时地址。详见[本机准备](../../docs/development/README.md#本机追问和个人-skill)。
-
-打开「我的能力 → 创建能力」。下面的合成案例对应[浏览器回归](../../tests/e2e/private-skills.test.mjs)，可按采访问题逐条输入。实际问题可能根据上一条回答调整。
-
-| 环节 | 示例回答 |
-| --- | --- |
-| 开场 | 上周我审核一笔退货申请，顾客提出小额商品退货，请求尽快处理。 |
-| 关键信号 | 先核对凭证是否齐全，再核对商品金额的整数元数值。 |
-| 决策逻辑 | 凭证不全时补齐凭证。凭证齐全且金额不超过100元时进入快速复核。超过上限则主管复核。 |
-| 判断依据 | 小额快速复核可以缩短等候时间，大额需要主管控制风险。 |
-| 执行步骤 | 先说明复核通道，再向申请人说明下一步需要准备的材料。 |
-| 例外 | 如果涉及商品安全事故，立即转交负责人核实。 |
-| 实际结果 | 这是一次合成案例演练，已经完成复核。 |
-| 适用场景 | 用于电商退货申请的复核分流，只提供建议，不执行退款。 |
-
-核对后点「符合我的想法」，保持「仅自己使用」，展开检查拟打包的字段，再点「一键生成并试用」。执行步骤默认随包，个人理由需要另选。支持「调整生成范围」、查看文件、撤回、重新生成和下载。ZIP 是未加密的 Skill 文件，与「导出加密经验包」用途不同。撤回后已下载的副本还会保留在本机。
-
-- 退货试用先确认适用且没有例外。凭证齐全时，100 元快速复核，101 元主管复核。凭证状态未知时先补问，命中安全事故时暂停常规判断。用「从一句话填入条件」填入“凭证齐全，商品金额为 88 元”，检查表单后再运行。短句原文只留在页面。
-- 退货和外观质检复用 [Field 三句语法](../field/domains.js)，只接受完整规则和有效的整数上限。质检例句为“图像模糊时重新拍摄。图像清晰且瑕疵不超过2处时常规复核。超过上限则加严复检。”
-- 明确的二选一句，如“如果有重复操作记录，就先做样品，否则先访谈”，由本人确认条件是否成立。其余情况逐项核对信号，信息不足先补问，信息齐全后列出本人原方法和可选步骤。复杂表述不会被强行解析成数字上限。
-- 改版或撤回后旧页面不能继续使用旧包。个人试用不写入校准记录。未通过独立评测，不给其他 Agent 自动选择、执行或出售。
+开发时设 `PRAXIS_STUDIO_LIVE=1` 可在每次刷新时重新读取 `web/` 下的文件，无需重启。
 
 ## 凭证与边界
 
@@ -72,18 +57,25 @@ npm run sandbox   # 一次性体验环境：临时目录 + 随机端口，退出
 - 请求必须带正确的 Host 和同源 Origin；POST 只接受 JSON，单次不超过 64 KB；凭证比对使用 `timingSafeEqual`。
 - 采访与能力数据只存在本机。从「资料」发现判断句在浏览器读取文件、在本机按规则识别，不上传。
 
-## 个人 Agent 的邀请
-
-先按[接入步骤](../../docs/development/README.md#个人-agent-的两个入口)完成账号绑定并开启 Persome。首页只在打开时主动检查，Codex 依靠采访 Skill 在相关任务收尾时检查。未授权、没有足够证据、处于静默期或连接失败时不会生成猜测性草稿。
-
-点 Persome 卡片上的「聊一聊」将打开私密采访。回答及未确认摘要只在此标签页中。预览时先在浏览器检查常见敏感信息，仅向服务端发送校验值。最后勾选确认并点击「存入私有草稿箱」，才提交名称、场景、做法和例外。对照原意和删除可识别信息仍由本人负责。普通采访和从记忆笔记启动的采访会保留采访记录。
-
 ## API 一览
 
 注册和登录接受同源 JSON。业务接口需要 `Authorization: Bearer <当前登录令牌>`，账号由服务端确定。进程停止接口单独校验管理凭证。
 
 | 路径 | 说明 |
 | --- | --- |
+| `GET /api/skills` | 市场：在售文件技能（含分类、卖家、销量、是否本人/已购）、可用余额、分类列表 |
+| `GET /api/skills/:id` | 技能详情与本人未退款的订单。已下架的只对卖家本人和已购买的买家可见 |
+| `GET /api/skills/mine` | 我在卖的（含已下架、已结算收入）、我买到的订单、钱包（可用、托管中、待结算、已结算） |
+| `POST /api/skills` | 上架：`{ title, summary, price, category?, file: { name, data(base64) } }` 或 `{ ..., text }`，请求体上限约 7 MB。可带 `interview`（本人已整理好的对话编号） |
+| `POST /api/skills/:id/buy` | `{ confirmed: true, price }`，价格须与当前一致，余额不足拒绝。执行 buy → claim → deliver，返回订单 |
+| `POST /api/skills/:id/unlist` | 卖家本人下架 |
+| `GET /api/skills/:id/file` | 下载 `{ name, data(base64) }`，仅卖家本人与订单待验收或已完成的买家 |
+| `GET /api/skill-orders`、`GET /api/skill-orders/:id` | 本人买到和卖出的文件技能订单：状态、托管阶段与截止时间、交付摘要、合约记录 |
+| `POST /api/skill-orders/:id/accept` | 买家确认收货：`{ confirmed: true, report: <交付摘要> }`，合约放款给卖家 |
+| `POST /api/skill-orders/:id/refund` | 买家在验收期内退款：`{ reason? }`，合约全额退回 |
+| `GET /api/skill-orders/:id/verify` | 本机重放合约：调用步骤、合约状态、收款方、Wasm 是否与测试网 code 199 一致 |
+| `GET /api/skill-orders/:id/receipt` | 导出本单回执（条款、订单、随机盐、合约状态），可用 `npm run me:verify -- 文件路径` 离线核对。含随机盐，须保密 |
+| `GET /api/chain` | ME 测试网部署记录：网络、code 199 校验值、合约实例、测试网交易，以及本机 Wasm 校验值 |
 | `POST /api/auth/{register,login}` | 账号名和密码，成功后返回本次会话 |
 | `GET /api/auth/me`、`POST /api/auth/{logout,password}` | 查看本人、退出本次登录、改密并撤销全部会话与 MCP 授权 |
 | `GET/POST /api/agent` | 查看 Agent、修改名称 |
@@ -98,6 +90,7 @@ npm run sandbox   # 一次性体验环境：临时目录 + 随机端口，退出
 | `POST /api/scan` | 在一段文字里按规则找判断句 |
 | `POST /api/interviews` | 开始采访可选 `open` / `discovery` / `agent-draft` / `memory` / `material` / `topic` |
 | `POST /api/interviews/:id/{answer,edit,pause,resume,finish,reopen,save,abandon}` | 采访操作；`save` 需要本人选择「符合 / 理解有误」 |
+| `GET /api/interviews/:id/skill` | 对话结束（`review`）后整理出的 `{ title, summary, markdown, missing }` |
 | `POST /api/interviews/:id/question` | 本轮 `turnVersion` 和 `confirmed: true`。只在可用且本人选择启用的普通采访中提出一个问题 |
 | `GET /api/capabilities[/:id]` | 我的能力 |
 | `GET/POST /api/capabilities/:id/scenario` | GET 签发示例题，POST 按 `contentRevision` 和本人输入的 `scenario` 重新推演。校准提交题号 `ticket`、原场景、选择和分歧说明 |
@@ -159,6 +152,10 @@ npm run sandbox   # 一次性体验环境：临时目录 + 随机端口，退出
 node --test apps/studio/test/*.test.mjs   # 也包含在根目录 npm test 中
 ```
 
-测试在临时目录中启动真实的草稿箱和内存交易台，走完整条路径，并逐一覆盖拒绝路径：
+`test/ai-skill.test.mjs` 覆盖和 AI 对话生成技能：话题开始、回答、结束、SKILL.md 保留原话、他人和未整理好的对话不能挂到技能上、上架后对话记下技能编号。
+`test/file-skills.test.mjs` 覆盖文件技能：上架登记版本凭证、参数校验、跨账号购买与去重、托管中余额与待结算、验收放款、验收期内退款与退款后重购、期满自动结算、回执重放与篡改检测、下载权限、下架、余额不足与 5 MB 上限。
+浏览器回归在 `tests/e2e/market.test.mjs`（桌面卖家上架、手机买家筛选与购买进入托管、核验合约、导出回执、确认收货后卖家入账、退款、链上记录页、卖家主页、下架、退出换号）和 `tests/e2e/online-demo.test.mjs`（在线体验版）。
+
+其余测试在临时目录中启动真实的草稿箱和内存交易台，覆盖保留的采访、校准与托管接口及其拒绝路径：
 未授权、错误来源、非 JSON、超大请求、未校准就出售、未确认就提交、暂停后回答、重复提交，
 以及买卖中的越权操作（买自己的能力、买家交付、卖家签收、签收后退款、下架后下单）和钱包与收益的金额一致性。

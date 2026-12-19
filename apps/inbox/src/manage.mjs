@@ -32,6 +32,6 @@ if (command === 'stop') {
     for (let i = 0; i < 50 && !running; i++) { await sleep(120); running = await online() }
   }
   if (!running) throw Error('启动失败，运行 npm start 查看错误。')
-  if (command === 'open') execFileSync('/usr/bin/open', ['http://127.0.0.1:18760/#/intel/experience'])
+  if (command === 'open') execFileSync('/usr/bin/open', ['http://127.0.0.1:18760/'])
   console.log('本地草稿箱正在运行 ' + origin)
 }

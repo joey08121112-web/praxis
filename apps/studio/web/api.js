@@ -38,8 +38,7 @@ export async function api(path, body, { signal } = {}) {
 export async function signIn(action, username, password) {
   const { token } = await api('auth/' + action, { username, password })
   sessionStorage.setItem(slot, token)
-  const deep = /^#\/(?:quote|order)\/[0-9a-f-]{36}$/.test(location.hash)
-  history.replaceState(null, '', deep ? '/' + location.hash : '/')
+  history.replaceState(null, '', '/')
   location.reload()
 }
 export async function signOut(passwordChange) {

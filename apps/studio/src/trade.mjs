@@ -12,9 +12,9 @@ export const START_BALANCE = 1000 // 演示额度：10.00 测试 MEC
 export const PRICE_MIN = 1, PRICE_MAX = 1000
 const OPEN = ['escrow', 'delivered']
 
-export function createTrade(store, clock, { Refused, findItem, sellerDelivery, demoProblem, capability, shared }) {
+export function createTrade(store, clock, { Refused, findItem, sellerDelivery, demoProblem, capability, shared, files }) {
   const must = (ok, message, code = 409) => { if (!ok) throw new Refused(message, code) }
-  const orders = () => [...shared.all(), ...store.list('order')].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  const orders = () => [...shared.all(), ...(files?.orders() ?? []), ...store.list('order')].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   const order = id => store.get('order', id) ?? shared.order(id)
   // 每条订单记录带一个本机模拟的交易哈希，用来演示上链后的样子；不是链上交易。
   const event = (o, text, amount) => { const at = clock(); o.events.push({ at, text, tx: txHash(o.id, o.events.length, at, text), ...(amount ? { amount } : {}) }); o.updatedAt = at }

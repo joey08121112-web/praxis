@@ -22,7 +22,6 @@
     "sandbox": "node apps/studio/scripts/sandbox.mjs",
     "sandbox:ai": "PRAXIS_LOCAL_INTERVIEW=1 node apps/studio/scripts/sandbox.mjs",
     "setup:interviewer": "node apps/studio/local-ai/setup.mjs",
-    "test:e2e:skills:ai": "PRAXIS_SKILL_TEST_MLX=1 node --test tests/e2e/private-skills.test.mjs",
     "test:a2a-clients": "node scripts/test-exchange-clients.mjs",
     "try:a2a": "node scripts/try-exchange.mjs",
     "demo:a2a": "node scripts/demo-exchange.mjs",

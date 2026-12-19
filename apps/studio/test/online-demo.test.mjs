@@ -142,7 +142,7 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   assert.equal(payload.reasoning_effort, 'low')
   assert.equal(payload.max_tokens, 1024)
   assert.ok(!options.body.includes(iv.id) && !options.body.includes(marker))
-  for (const response of [iv, answer, await alice('export'), await call('/'), await call('/views/interview.js')]) {
+  for (const response of [iv, answer, await alice('export'), await call('/'), await call('/views/market.js')]) {
     assert.ok(!JSON.stringify(response).includes(marker) && !JSON.stringify(response).includes(reasoning))
   }
 })

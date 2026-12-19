@@ -1,98 +1,77 @@
 #!/usr/bin/env node
-// 使用两个独立 Chrome 浏览器上下文和本机 MCP 客户端。只在临时沙盒内使用合成数据。
-import { randomUUID } from 'node:crypto'
+// 双窗口体验技能市场：两个临时账号，A 上架技能，B 购买（付款进入合约托管）并下载。只在临时沙盒内使用虚构数据。
+// --check：无界面自动走完一遍，用于验收。
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
-import assert from 'node:assert/strict'
-import { environment, publishExample, rules, grant, problem } from '../apps/studio/test/exchange-fixture.mjs'
-import { openBuyer } from '../apps/studio/test/protocol-client.mjs'
-import { verifyLocalReceipt } from '../packages/exchange/messages.mjs'
+import { environment } from '../apps/studio/test/exchange-fixture.mjs'
 
 const require = createRequire(import.meta.url)
 let chromium
 try { ({ chromium } = require('playwright')) } catch {
-  const root = execFileSync('npm',['root','-g'],{ encoding:'utf8' }).trim()
-  ;({ chromium } = createRequire(join(root,'index.js'))('playwright'))
+  const root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim()
+  ;({ chromium } = createRequire(join(root, 'index.js'))('playwright'))
 }
 const check = process.argv.includes('--check')
 const cleanup = []
 const scope = { after: fn => cleanup.unshift(fn) }
-const button = (p,name) => p.getByRole('button',{name,exact:true})
+const button = (p, name) => p.getByRole('button', { name, exact: true })
 let done
-const closed = new Promise(resolve => {done=resolve})
-for (const signal of ['SIGINT','SIGTERM']) process.once(signal,() => done('closed'))
+const closed = new Promise(resolve => { done = resolve })
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => done('closed'))
 
 async function enter(browser, credentials, url) {
-  const context = await browser.newContext({locale:'zh-CN',serviceWorkers:'block',viewport:{width:1120,height:850}})
+  const context = await browser.newContext({ locale: 'zh-CN', serviceWorkers: 'block', viewport: { width: 1120, height: 850 }, acceptDownloads: true })
   const page = await context.newPage()
-  page.on('close',()=>done('closed'))
+  page.on('close', () => done('closed'))
+  page.on('dialog', d => d.accept())
   await page.goto(url)
-  await page.getByLabel('账号名').fill(credentials.username)
-  await page.getByLabel('密码',{exact:true}).fill(credentials.password)
-  await button(page,'登录').click()
+  await page.getByLabel('账号名', { exact: true }).fill(credentials.username)
+  await page.getByLabel('密码', { exact: true }).fill(credentials.password)
+  await button(page, '登录').click()
   await page.locator('main .page').waitFor()
   return page
 }
 
-async function tryTrade() {
-  const { buyer,seller,origin,url } = await environment(scope)
-  const item = await publishExample(seller,rules)
-  const { token } = await buyer('trade/grants',grant('试用买家 Agent'))
-  const agent = await openBuyer(scope,origin,token)
-  const [hit] = (await agent('search_market',{ query:'报表' })).items
-  const q = await agent('request_quote',{ itemId:hit.id,passport:hit.passport.hash,maxPrice:hit.price,requestId:randomUUID() })
-  assert.equal(q.quote.item.id,item.itemId)
-  const browser = await chromium.launch({channel:'chrome',headless:check})
+async function tryMarket() {
+  const { buyer, seller, url } = await environment(scope)
+  const browser = await chromium.launch({ channel: 'chrome', headless: check })
   scope.after(() => browser.close())
-  const a = await enter(browser,seller.credentials,url)
-  await a.goto(url+'#/orders/sold')
-  const b = await enter(browser,buyer.credentials,q.confirmUrl)
-  await button(b,'核对并下单').click()
-  await b.getByLabel('你遇到的问题').fill(problem)
-  await b.bringToFront()
-  console.log('临时账号 A 已发布，B 的 Agent 已询价。请在 B 窗口核对问题与价格，勾选两项确认，再点击「确认购买」。')
-  console.log('保留预填问题可体验自动交付，报价有效期 5 分钟。只使用虚构内容。关闭任一窗口或按 Control + C 即退出并删除临时数据。')
+  const a = await enter(browser, seller.credentials, url)
+  // 预填 A 的上架表单，由本人核对后点击「上架」。
+  await button(a, '上架技能').first().click()
+  const dlg = a.locator('dialog')
+  await dlg.getByLabel('名称').fill('需求验证三步法')
+  await dlg.getByLabel('简介').fill('用户提新需求时，先看他们现在怎么凑合，再用表格版试一周，最后决定做不做。')
+  await dlg.getByLabel('分类').selectOption('产品')
+  await button(dlg, '直接写').click()
+  await dlg.getByLabel('技能内容').fill('# 需求验证三步法\n\n1. 先访谈三位真正的使用者\n2. 给一个表格版本试一周\n3. 看谁在重复使用，再决定是否开发\n')
+  const b = await enter(browser, buyer.credentials, url)
+  await a.bringToFront()
+  console.log('A 窗口已预填一份虚构技能。核对后点击「上架」，再到 B 窗口刷新市场、打开技能并购买。')
+  console.log('关闭任一窗口或按 Control + C 即退出并删除临时数据。')
   const timeout = check ? 15_000 : 0
-  const bought = b.waitForURL(loc => loc.origin === origin && loc.hash.startsWith('#/order/'),{timeout})
+  if (check) await button(dlg, '上架').click()
+  const listed = a.getByText('已上架到技能市场').waitFor({ timeout })
+  if (await Promise.race([listed, closed]) === 'closed') return
   if (check) {
-    await b.getByLabel('同意「试用买家 Agent」').check()
-    await b.getByLabel('我已脱敏').check()
-    await button(b,'确认购买').click()
+    await b.reload()
+    await b.getByRole('heading', { name: '需求验证三步法' }).click()
+    await button(b, '立即购买').click()
   }
-  if (await Promise.race([bought,closed]) === 'closed') return
-  const orderId = b.url().split('/').pop()
-  const path = 'orders/'+orderId
-  const order = await buyer(path)
-  if (order.taskId !== q.taskId) throw Error('本次报价与订单不同')
-  const result = await agent('dispatch_task',{taskId:q.taskId,contextId:q.contextId,orderId,requestId:randomUUID()})
-  await Promise.all([a.goto(url+'#/order/'+orderId), b.reload()])
-  if (result.integrityChecked) {
-    const fetched = await agent('get_task',{taskId:q.taskId})
-    assert.equal(fetched.reportHash,result.reportHash)
-    console.log('独立卖方 Agent 已交付，买方 Agent 已核验摘要。可点击「核验合约」，然后签收或退款。')
-  } else {
-    console.log('规则未匹配。请在 A 窗口手动交付，B 窗口刷新订单查看结果，也可直接退款。')
-  }
-  const terminal = b.waitForResponse(r=>[origin+'/api/'+path+'/accept',origin+'/api/'+path+'/refund'].includes(r.url()) && r.ok(),{timeout})
-  if (check) {
-    await button(b,'签收').click()
-    await button(b,'签收并结算').click()
-  }
-  if (await Promise.race([terminal,closed]) === 'closed') return
-  const receipt = await buyer(path+'/receipt')
-  assert(verifyLocalReceipt(receipt))
-  assert.deepEqual(receipt,await seller(path+'/receipt'))
-  await a.reload()
-  console.log('双方的订单凭证一致，Wasm 复验通过。' + (receipt.order.status === 'completed' ? '已放款。' : '已退款。'))
-  if (check) await a.getByText('收益已结算',{exact:true}).waitFor()
-  else await closed
+  const bought = b.waitForEvent('download', { timeout })
+  if (await Promise.race([bought, closed]) === 'closed') return
+  const { selling } = await seller('skills/mine'), { bought: got } = await buyer('skills/mine')
+  if (selling[0]?.sales !== 1 || got.length !== 1 || got[0].status !== 'delivered') throw Error('双方记录不一致')
+  console.log('B 已购买并下载，付款在合约托管中。B 在订单页「确认收货」后，A 的「我的技能」里才会出现这笔收入。')
+  await a.goto(url + '#/mine')
+  if (!check) await closed
 }
 
-try { await tryTrade() }
+try { await tryMarket() }
 catch {
-  if (check) { console.error('双窗口验收失败'); process.exitCode=1 }
-  else console.error('体验已结束或连接中断。请检查 Node 24+、Chrome 与 Playwright，并在报价有效期内操作。')
+  if (check) { console.error('双窗口验收失败'); process.exitCode = 1 }
+  else console.error('体验已结束或连接中断。请检查 Node 24+、Chrome 与 Playwright。')
 } finally {
   for (const close of cleanup) await close()
 }

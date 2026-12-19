@@ -2,7 +2,7 @@
 import { createServer } from 'node:http'
 import { z } from 'zod'
 
-const allowed = /^\/api\/(?:auth\/(?:me|register|login|logout|password)|agent|home|agent-drafts|meta|scan|settings|wallet|earnings|export|wipe|(?:memories|discoveries|interviews|capabilities|market|quotes|orders)(?:\/[\w-]+)*)$/
+const allowed = /^\/api\/(?:auth\/(?:me|register|login|logout|password)|agent|home|agent-drafts|meta|chain|scan|settings|wallet|earnings|export|wipe|(?:memories|discoveries|interviews|capabilities|market|quotes|orders|skills|skill-orders)(?:\/[\w-]+)*)$/
 const preferences = z.strictObject({
   profile: z.strictObject({ name: z.string().max(200) }).optional(),
   interview: z.strictObject({ maxCards: z.literal([1, 2, 3]) }).optional()

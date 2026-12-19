@@ -378,7 +378,7 @@ if (command === 'start') {
   }
   if (await portBusy(INBOX_PORT)) log('草稿箱端口被占用：草稿会写入同一账号数据库，服务无需重启。')
   seed()
-  if (open && await studioOnline()) execFileSync('/usr/bin/open', [STUDIO_URL + '#/intel/experience'])
+  if (open && await studioOnline()) execFileSync('/usr/bin/open', [STUDIO_URL])
 } else {
   log('用法：node scripts/dev.mjs start [--open] | restart-studio | stop | status | seed')
 }

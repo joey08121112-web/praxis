@@ -70,7 +70,7 @@ graph LR
 
 | 模块 | 职责 | 入口 |
 | --- | --- | --- |
-| apps/studio | 普通用户唯一入口，六个板块：首页、个人智能中心（记忆/经验/AI 采访提炼/校准）、能力市场、我的能力、订单中心、个人中心；一账号买卖（`src/trade.mjs`，模拟结算）；只读交易台在售，不持有交易台凭据 | `src/server.mjs`、`scripts/sandbox.mjs` |
+| apps/studio | 普通用户唯一入口，界面以售卖为中心：技能市场（首页、详情、卖家主页）、订单、我的技能与 ME 测试网合约页；文件技能模块 `src/file-skills.mjs` 上架登记版本、购买经托管合约 buy → claim → deliver，确认收货放款或验收期内退款，期满自动结算，计入本机钱包（`src/trade.mjs`，测试额度，不广播）。采访、校准、能力询价订单等接口保留但已无页面 | `src/server.mjs`、`src/file-skills.mjs`、`scripts/sandbox.mjs` |
 | apps/studio/src/exchange | 共享市场、报价、订单、买方 MCP、A2A、密文存储、独立卖家执行和本地合约核对 | `catalog.mjs`、`orders.mjs`、`mcp.mjs`、`a2a.mjs`、`settlement.mjs` |
 | packages/exchange | 交易凭证、ME 测试网按次许可、托管合约、离线重放、未签名消息与只读核对 | [部署包手册](../../packages/exchange/README.md) |
 | packages/interview | 采访策略（环节/层级/防诱导）、规则引擎、能力结构与 MCP 映射，平台与 Agent Skill 共用 | `index.mjs` |
