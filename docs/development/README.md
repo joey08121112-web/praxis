@@ -99,7 +99,7 @@ node --test tests/unit/personal-agent.test.mjs tests/unit/codex-personal.test.mj
 | 命令 | 覆盖 |
 | --- | --- |
 | `npm test` | 五工具契约/幂等/通道隔离/持久化、隐私拦截、导出保护、只读调用 Field 原件、协议副本一致；采访防诱导与渐进层级、Skill 与策略一致；主应用凭证与来源校验、采访 → 校准 → 出售 → MCP 提交全路径及拒绝路径 |
-| `npm run test:e2e` | 真实 Chrome：技能市场（桌面卖家上传文件与文字上架、手机买家筛选购买进入合约托管、核验合约与导出回执、确认收货放款、退款、ME 测试网合约页、卖家主页、下架、退出换号无残留）；在线体验版（窄屏注册、上架、和 AI 对话→确认字段→编译技能包→上架 ZIP、每页演示说明、不请求本机接口）；草稿箱提交→审核→发送→Field 接收→逐句授权→提炼→试跑及反例 |
+| `npm run test:e2e` | 技能市场覆盖文件与文字上架、购买、合约核验、回执、验收、退款、下架和换号。网站覆盖窄屏注册、AI 对话、确认字段、编译与上架 ZIP、桌面购买、订单、合约及断网重试。检查页面和弹窗不显示演示提示、保留交易和智谱授权说明、不请求本机接口。另含草稿箱到 Field 的审核、授权与试跑。 |
 
 调试单个测试：`node --test apps/inbox/test/bridge.test.mjs` 或
 `node --test tests/e2e/market.test.mjs`。E2E 可设 `PRAXIS_SHOTS=<dir>` 截图留存。
