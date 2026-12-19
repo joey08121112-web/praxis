@@ -2,6 +2,7 @@
 // 只搬运本人的回答。名称和简介由规则起草，上架前由本人核对。对话里的修改记在 revisedFields，继续聊之后仍然生效。
 import { z } from 'zod'
 import { draftFromInterview, clip } from '../../../packages/interview/schema.mjs'
+import { englishLabels } from '../../../packages/interview/packs.mjs'
 import { splitItems } from '../../../packages/interview/strategy.mjs'
 import { selection, compile } from '../../../packages/skill-production/compile.mjs'
 import { archive } from '../../../packages/skill-production/archive.mjs'
@@ -22,9 +23,13 @@ export function skillDraft(interview, now) {
   const named = d.name && d.name !== PLACEHOLDER ? d.name : interview.topic.title || PLACEHOLDER
   const revised = interview.revisedFields || {}
   const fields = Object.fromEntries(FIELD_KEYS.map(k => [k, k in revised ? revised[k] : valueOf(d, k)]))
+  const en = interview.language === 'en'
+  // 英文上架表单只摘录当前字段，避免带入开场案例或已经删除的内容。
+  const subject = fields.scenario || fields.logic[0] || 'My decision guide'
+  const summary = [fields.scenario, fields.logic[0]].filter(Boolean).join(' ')
   return {
-    title: clip(tidy(named), 60).padEnd(2, '。'),
-    summary: clip(tidy(d.description), 500),
+    title: en ? clip(tidy(subject).replace(/\.$/, ''), 59).padEnd(2, '.') : clip(tidy(named), 60).padEnd(2, '。'),
+    summary: en ? clip(tidy(summary), 499) : clip(tidy(d.description), 500),
     fields,
     provenance: Object.fromEntries(FIELD_KEYS.filter(k => d.provenance?.[k]).map(k => [k, d.provenance[k]])),
     missing: REQUIRED.filter(k => empty(fields[k]))
@@ -42,12 +47,14 @@ const DONE = { add: '好，我把这条加进「{f}」。', replace: '好，「{
 export function reviseField(interview, body, now) {
   const x = parse(revision, body, '请说明要补充或修改哪一项')
   const state = structuredClone(interview)
+  const en = state.language === 'en'
+  const label = (en ? englishLabels : LABELS)[x.field]
   const current = skillDraft(state, now).fields[x.field]
   let next, said
   if (LIST.includes(x.field)) {
     if (x.mode === 'remove') {
       if (x.index >= current.length) throw new Refused('这一条已经不存在，请刷新', 409)
-      said = '删掉：' + current[x.index]
+      said = (en ? 'Remove — ' : '删掉：') + current[x.index]
       next = current.filter((_, i) => i !== x.index)
     } else {
       const items = splitItems(x.text).map(tidy).filter(Boolean)
@@ -58,11 +65,14 @@ export function reviseField(interview, body, now) {
     if (next.length > 16) throw new Refused('「' + LABELS[x.field] + '」最多 16 条，请先删掉一些', 400)
   } else {
     next = x.mode === 'remove' ? '' : tidy(x.text)
-    said = x.mode === 'remove' ? '删掉「' + LABELS[x.field] + '」' : x.text
+    said = x.mode === 'remove' ? (en ? 'Remove “' + label + '”' : '删掉「' + label + '」') : x.text
   }
   state.revisedFields = { ...state.revisedFields, [x.field]: next }
+  const mode = x.mode === 'add' && !LIST.includes(x.field) ? 'replace' : x.mode
+  const note = en ? { add: `I’ve added that to “${label}”.`, replace: `I’ve updated “${label}”.`, remove: `I’ve removed that from “${label}”.` }[mode]
+    : DONE[mode].replace('{f}', label)
   state.turns.push({ role: 'user', kind: 'revise', field: x.field, text: said, at: now },
-    { role: 'ai', kind: 'note', text: DONE[x.mode === 'add' && !LIST.includes(x.field) ? 'replace' : x.mode].replace('{f}', LABELS[x.field]), at: now })
+    { role: 'ai', kind: 'note', text: note, at: now })
   return state
 }
 
@@ -86,6 +96,6 @@ export function buildPackage(interview, body, now) {
   }
   const { criteria, issues } = selection(cap, { includeSteps: cap.steps.length > 0, includeBasis: !!cap.basis })
   if (issues.length) return { issues }
-  const build = compile(criteria, { market: true })
+  const build = compile(criteria, { market: true, language: interview.language })
   return { build, zip: archive(build) }
 }

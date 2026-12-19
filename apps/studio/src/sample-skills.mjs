@@ -3,6 +3,7 @@
 // 内容为项目自写：sampleCatalog 中四份官方示例经编译器生成技能包，其余为 Markdown 操作指南。
 // 只在启动时检查一次：交易库里已有示例卖家的上架记录就跳过，不会重复上架；买家照常走合约托管。
 import { sampleCatalog } from './samples.mjs'
+import { guides as guidesEn, methods as methodsEn } from './sample-skills-en.mjs'
 import { sampleDid } from './ledger.mjs'
 import { fileSkills } from './file-skills.mjs'
 import { selection, compile } from '../../../packages/skill-production/compile.mjs'
@@ -289,14 +290,19 @@ const guides = [
 
 // 官方示例：项目自带的四份判断方法。字段与 sampleCatalog 一致，由作者设定（provenance: source），经市场编译器生成技能包。
 function catalogPackage(s) {
+  // 两个语种共用一次上架和一个文件指纹。每条信号保留一一对应的中英文，不重复计数。
+  const en = methodsEn[s.id]
+  if (!en || en.signals.length !== s.signals.length) throw Error('示例技能缺少英文规则：' + s.id)
   const cap = {
-    scenario: s.problem, signals: s.signals, logic: [s.method], exceptions: [s.limits],
+    scenario: en.problem + '\n' + s.problem,
+    signals: s.signals.map((line, i) => en.signals[i] + '\n' + line),
+    logic: [en.method + '\n' + s.method], exceptions: [en.limits + '\n' + s.limits],
     provenance: { scenario: 'source', signals: 'source', logic: 'source', exceptions: 'source' },
     confirmedFields: ['scenario', 'signals', 'logic', 'exceptions']
   }
   const { criteria, issues } = selection(cap, { includeSteps: false, includeBasis: false })
   if (issues.length) throw Error('示例技能未通过编译：' + s.id)
-  const build = compile(criteria, { market: true })
+  const build = compile(criteria, { market: true, language: 'en' })
   return { build, zip: archive(build) }
 }
 
@@ -310,7 +316,12 @@ export function sampleSkills() {
       build: { name: build.name, digest: build.digest, compiler: build.compiler }
     }
   })
-  return [...packaged, ...guides]
+  const documents = guides.map(({ text, ...meta }) => {
+    const en = guidesEn[meta.title]
+    const both = en.text + '\n\n---\n\n' + text
+    return { ...meta, file: { name: en.filename, data: Buffer.from(both).toString('base64') } }
+  })
+  return [...packaged, ...documents]
 }
 
 // db：已挂载交易库（venue）的连接。now()：ISO 时间。上架时间依次错开，首页顺序稳定。

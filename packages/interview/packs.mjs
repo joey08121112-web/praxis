@@ -1,6 +1,6 @@
 // 规则策略引擎使用的话题包。generic 适用于任何经验。
 // 其余三个包附带「示例观察」，用于演示三种采访触发模式；它们不是真实记忆数据，界面会标注「示例」。
-import { NONE_OPTION } from './strategy.mjs'
+import { NONE_OPTION, noneOption } from './strategy.mjs'
 
 const withNone = list => [...list, NONE_OPTION]
 
@@ -65,6 +65,68 @@ const generic = {
     '你手上有两件同样紧急的事，但资源只够先做一件。',
     '一位新加入的伙伴第一次独立处理这类问题，来向你请教。'
   ]
+}
+
+// Studio 从一条亲身经历开始的英语对话。层级、顺序与多选规则和中文相同。
+export const englishLabels = {
+  case: 'Example', signals: 'Key signals', logic: 'Decision process', basis: 'Reasoning',
+  steps: 'Steps', exceptions: 'Exceptions', result: 'Outcome', scenario: 'When to use it'
+}
+const english = {
+  questions: {
+    case: {
+      1: 'Tell me about a recent decision you felt confident about. What happened?',
+      2: 'Let’s focus on that moment. What was happening around you?',
+      3: 'When did you see things differently from the people around you?'
+    },
+    signals: {
+      1: '{echo}What did you notice first?',
+      2: 'Picture yourself back there. Which detail first caught your attention?',
+      3: 'What might someone new to this work have missed?',
+      5: 'Which details mattered to you? Choose all that apply.'
+    },
+    logic: {
+      1: '{echo}How did you go from those observations to a decision?',
+      2: 'What was your first thought at the time?',
+      3: 'Think of a similar situation where you made a different choice. What changed?',
+      4: 'If you only had a day to decide, which step would you leave out?',
+      5: 'Which approach comes closest to yours?'
+    },
+    basis: {
+      1: '{echo}What gave you confidence in that decision?',
+      2: 'Which past experience taught you to approach it this way?',
+      3: 'What tends to go wrong when people take a different approach?',
+      4: 'If that reason no longer held, how would your approach change?',
+      5: 'Which reason comes closest to yours?'
+    },
+    steps: {
+      1: 'How would you walk a new teammate through your method, starting with the first step?',
+      2: 'What did you do last time, in order?',
+      5: 'Which steps do you usually take? Choose all that apply.'
+    },
+    exceptions: {
+      1: 'When would you change course or do the opposite?',
+      2: 'Think of a time you broke your own rule. What made that situation different?',
+      4: 'How would you handle an emergency with no time for the usual steps?',
+      5: 'Which situations would you handle differently? Choose all that apply.'
+    },
+    result: {
+      1: 'How did things turn out that time?',
+      2: 'Looking back, what difference did your decision make?'
+    },
+    scenario: {
+      1: 'One last question. When is this method most useful?',
+      5: 'Which situation fits your method best?'
+    }
+  },
+  options: {
+    signals: ['What people actually did', 'Unusual patterns in the data', 'People’s reactions and concerns', 'Time, budget or resource limits'],
+    logic: ['Rule out the biggest risk first', 'Run a low-cost test', 'Compare with a similar case', 'Decide whether it’s worth doing before choosing how'],
+    basis: ['Avoiding wasted effort', 'A lesson from a similar experience', 'Reducing uncertainty at low cost', 'Trusting actions more than words'],
+    steps: ['Clarify the problem', 'Talk to the people involved', 'Run a small trial', 'Use the results to decide whether to continue'],
+    exceptions: ['Urgent issues or safety risks', 'People have already shown they need it', 'A mistake would cost very little', 'Legal or compliance requirements'],
+    scenario: ['Deciding where to invest resources', 'Making a decision with limited information', 'Onboarding or working across teams', 'Explaining a decision to others']
+  }
 }
 
 export const PACKS = {
@@ -153,13 +215,13 @@ export const PACKS = {
   }
 }
 
-export function packOf(id) {
-  const p = PACKS[id] || {}
+export function packOf(id, language) {
+  const p = language === 'en' ? english : PACKS[id] || {}
   return {
     id: PACKS[id] ? id : 'generic',
     title: p.title, name: p.name, observation: p.observation, context: p.context || [],
     question: (slot, layer) => p.questions?.[slot]?.[layer] || generic.questions[slot]?.[layer],
-    options: slot => p.options?.[slot] || generic.options[slot],
+    options: slot => p === english && p.options[slot] ? [...p.options[slot], noneOption(language)] : p.options?.[slot] || generic.options[slot],
     multi: slot => generic.multi.includes(slot),
     scenarios: p.scenarios || generic.scenarios
   }

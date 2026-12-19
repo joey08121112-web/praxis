@@ -1,37 +1,48 @@
 // 采访引擎：纯函数状态机，输入输出都可序列化。
 // 问题的「措辞」由 adapter 生成（默认是本机规则 adapter；可替换为大模型 adapter），
 // 但「问什么、问几层、记录成什么出处」由引擎决定，并对 adapter 输出做防诱导校验。
-import { SLOTS, slotOf, assess, checkQuestion, echoOf, NONE_OPTION } from './strategy.mjs'
-import { packOf } from './packs.mjs'
+import { SLOTS, slotOf, assess, checkQuestion, echoOf, noneOption } from './strategy.mjs'
+import { packOf, englishLabels } from './packs.mjs'
 import { clip } from './schema.mjs'
 
 export const OPEN_QUESTION = '最近一次让你觉得「这件事我有把握」的判断，是什么事？'
+export const openingQuestion = language => language === 'en' ? packOf('generic', language).question('case', 1) : OPEN_QUESTION
 const MAX_USER_TURNS = 40
 const ACKS = ['明白了。', '记下了。', '好的。', '嗯，我听明白了。']
 // 回应刚才的回答：复述原话，并说明记在哪个环节，让对话像交谈而不是填表。只复述、不评价、不补充。
-function reflect(slot, text) {
-  const echo = echoOf(text || ''), label = slotOf(slot)?.label
+function reflect(slot, text, en) {
+  const echo = en ? excerpt(text) : echoOf(text || ''), label = en ? englishLabels[slot] : slotOf(slot)?.label
+  if (en) return echo ? 'I’ve added “' + echo + '” to ' + label + '. ' : 'I’ve added that to ' + label + '. '
   if (!label) return ''
   return echo ? '你提到「' + echo + '」，我记在「' + label + '」里。' : '好，我记在「' + label + '」里。'
+}
+
+// 英语复述取完整单词，避免在单词中间截断。
+function excerpt(text) {
+  const first = text.split(/[.?!。！？\n]/, 1)[0].trim().replace(/\s+/g, ' ')
+  if (first.length <= 54) return first
+  return clip(first, 53).replace(/\s+\S*…$/, '…')
 }
 
 // 默认 adapter：模板 + 复述用户原话。不调用任何模型，不发送任何数据。
 export const scriptedAdapter = {
   id: 'scripted',
-  question({ slot, layer, pack, topic, echo }) {
+  question({ slot, layer, pack, topic, echo, state }) {
     let text = pack.question(slot, layer) || ''
-    text = text.replace('{topic}', clip(topic.title, 24)).replace('{echo}', echo ? '你提到「' + echo + '」。' : '')
+    const mention = state?.language === 'en' ? 'You mentioned “' + echo + '”. ' : '你提到「' + echo + '」。'
+    text = text.replace('{topic}', () => clip(topic.title, 24)).replace('{echo}', () => echo ? mention : '')
     const q = { text }
     if (layer === 5) { q.options = pack.options(slot); q.multi = pack.multi(slot) }
     return q
   }
 }
 
-export function startInterview({ id, topic, origin = { type: 'open' }, known = {}, opening, intro, now = new Date().toISOString(), adapter = scriptedAdapter }) {
-  const pack = packOf(topic.pack)
+export function startInterview({ id, topic, language, origin = { type: 'open' }, known = {}, opening, intro, now = new Date().toISOString(), adapter = scriptedAdapter }) {
+  const en = language === 'en'
+  const pack = packOf(topic.pack, language)
   const state = {
-    id, origin, status: 'active', createdAt: now, updatedAt: now, adapter: adapter.id,
-    topic: { title: topic.title || pack.title || '一次让你有把握的判断', name: topic.name ?? pack.name ?? null, pack: pack.id },
+    id, origin, ...(en ? { language } : {}), status: 'active', createdAt: now, updatedAt: now, adapter: adapter.id,
+    topic: { title: topic.title || pack.title || (en ? 'A decision you felt confident about' : '一次让你有把握的判断'), name: topic.name ?? pack.name ?? null, pack: pack.id },
     context: topic.context || pack.context,
     turns: [], slots: {}, cursor: null
   }
@@ -43,10 +54,10 @@ export function startInterview({ id, topic, origin = { type: 'open' }, known = {
   if (learned.length) state.turns.push({ role: 'ai', kind: 'note', text: '你授权的资料里已经写到了' + learned.join('、') + '，这些我先整理在右侧，不再重复问你，最后请你一起确认。', at: now })
   if (opening !== undefined) {
     // 首页对话：开场问题已经问过，用户的第一句话就是这次的真实案例。
-    state.turns.push({ role: 'ai', kind: 'question', slot: 'case', layer: 1, text: OPEN_QUESTION, at: now })
+    state.turns.push({ role: 'ai', kind: 'question', slot: 'case', layer: 1, text: openingQuestion(language), at: now })
     state.cursor = { slot: 'case', layer: 1, tries: 0 }
     const next = respond(state, { type: 'text', text: opening }, { now, adapter })
-    if (!topic.title && next.slots.case?.text) next.topic.title = echoOf(next.slots.case.text)
+    if (!topic.title && next.slots.case?.text) next.topic.title = (en ? excerpt : echoOf)(next.slots.case.text) || next.topic.title
     return next
   }
   return ask(state, null, now, adapter)
@@ -60,9 +71,9 @@ function ask(state, prefix, now, adapter, forced, echoed = false) {
   const slot = forced?.slot || nextSlot(state)
   if (!slot) return toReview(state, now)
   const layer = forced?.layer || slotOf(slot).layers[0]
-  const pack = packOf(state.topic.pack)
+  const pack = packOf(state.topic.pack, state.language)
   const last = [...state.turns].reverse().find(t => t.role === 'user' && t.kind === 'text')
-  const echo = forced || echoed ? '' : echoOf(last?.text || '')
+  const echo = forced || echoed ? '' : (state.language === 'en' ? excerpt : echoOf)(last?.text || '')
   let q = safeQuestion(adapter, { slot, layer, pack, topic: state.topic, echo, state })
   if (forced?.text) q = { text: forced.text }
   const text = (prefix || '') + q.text
@@ -76,7 +87,7 @@ function ask(state, prefix, now, adapter, forced, echoed = false) {
 function safeQuestion(adapter, args) {
   try {
     const q = adapter.question(args)
-    if (q?.text && !checkQuestion({ ...q, layer: args.layer }).length) return q
+    if (q?.text && !checkQuestion({ ...q, layer: args.layer }, args.state.language).length) return q
   } catch {}
   return scriptedAdapter.question(args)
 }
@@ -90,6 +101,7 @@ function record(state, slot, text, provenance, status) {
 }
 
 function escalate(state, now, adapter, reason) {
+  const en = state.language === 'en'
   const { slot, layer, tries } = state.cursor
   const layers = slotOf(slot).layers
   let next = layers[layers.indexOf(layer) + 1]
@@ -97,9 +109,11 @@ function escalate(state, now, adapter, reason) {
   if (!next) {
     if (!state.slots[slot]) state.slots[slot] = { status: 'open', text: '' }
     else state.slots[slot].status = 'filled'
-    return ask(state, '这个问题我们先放一放，之后随时可以补充。', now, adapter)
+    return ask(state, en ? 'Let’s leave that for now. You can come back to it later. ' : '这个问题我们先放一放，之后随时可以补充。', now, adapter)
   }
-  const prefix = reason === 'stuck' ? '没关系，换个方式。' : reason === 'rephrase' ? '换个问法。' : reason === 'brief' ? '再具体一点：' : '没关系，我们慢慢来。'
+  const prefix = en
+    ? ({ stuck: 'Let’s try another way. ', rephrase: 'Let me rephrase that. ', brief: 'Let’s get more specific. ', vague: 'Take your time. ' })[reason]
+    : reason === 'stuck' ? '没关系，换个方式。' : reason === 'rephrase' ? '换个问法。' : reason === 'brief' ? '再具体一点：' : '没关系，我们慢慢来。'
   return ask(state, prefix, now, adapter, { slot, layer: next, tries: tries + 1 })
 }
 
@@ -109,47 +123,49 @@ export function respond(prev, input, { now = new Date().toISOString(), adapter =
   if (!state.cursor) return ask(state, null, now, adapter)
   const { slot, layer } = state.cursor
   const userTurns = state.turns.filter(t => t.role === 'user').length
-  const ack = ACKS[userTurns % ACKS.length]
+  const en = state.language === 'en'
+  const ack = en ? 'Got it. ' : ACKS[userTurns % ACKS.length]
   if (userTurns >= MAX_USER_TURNS) return toReview(state, now)
 
   if (input.type === 'skip') {
-    state.turns.push({ role: 'user', kind: 'skip', slot, text: '跳过这个问题', at: now })
+    state.turns.push({ role: 'user', kind: 'skip', slot, text: en ? 'Skip this question' : '跳过这个问题', at: now })
     if (!state.slots[slot]?.text) state.slots[slot] = { status: 'skipped', text: '' }
     else state.slots[slot].status = 'filled'
-    return ask(state, '好，我们跳过这个。', now, adapter)
+    return ask(state, en ? 'Let’s skip that one. ' : '好，我们跳过这个。', now, adapter)
   }
   if (input.type === 'stuck' || input.type === 'rephrase') {
-    state.turns.push({ role: 'user', kind: input.type, slot, text: input.type === 'stuck' ? '我说不清' : '换个问法', at: now })
+    state.turns.push({ role: 'user', kind: input.type, slot, text: input.type === 'stuck' ? (en ? 'I’m not sure' : '我说不清') : (en ? 'Rephrase' : '换个问法'), at: now })
     return escalate(state, now, adapter, input.type)
   }
   if (input.type === 'choice') {
     const choices = (input.choices || []).map(String).filter(Boolean)
     if (!choices.length) throw Error('请至少选择一项')
     const other = String(input.other || '').trim()
-    const own = choices.filter(c => c !== NONE_OPTION)
-    state.turns.push({ role: 'user', kind: 'choice', slot, text: [...own, ...(other ? [other] : choices.includes(NONE_OPTION) ? [NONE_OPTION] : [])].join('；'), at: now })
-    if (own.length) record(state, slot, own.join('；'), 'guided', 'filled')
+    const none = noneOption(state.language), separator = en ? '; ' : '；'
+    const own = choices.filter(c => c !== none)
+    state.turns.push({ role: 'user', kind: 'choice', slot, text: [...own, ...(other ? [other] : choices.includes(none) ? [none] : [])].join(separator), at: now })
+    if (own.length) record(state, slot, own.join(separator), 'guided', 'filled')
     if (other) record(state, slot, other, 'self', 'filled')
     if (!own.length && !other) {
-      return ask(state, '好的，那就用你自己的话说。', now, adapter, { slot, layer: 1, tries: 9, freeform: true, text: '你自己的考虑是什么？' })
+      return ask(state, en ? 'Tell me in your own words. ' : '好的，那就用你自己的话说。', now, adapter, { slot, layer: 1, tries: 9, freeform: true, text: en ? 'What else did you have in mind?' : '你自己的考虑是什么？' })
     }
-    return ask(state, reflect(slot, '') || ack, now, adapter)
+    return ask(state, reflect(slot, '', en) || ack, now, adapter)
   }
   const text = String(input.text || '').trim()
   if (!text) throw Error('回答不能为空')
   if ([...text].length > 2000) throw Error('回答太长了，请分几次说')
-  const quality = assess(text)
+  const quality = assess(text, state.language)
   state.turns.push({ role: 'user', kind: 'text', slot, text, quality, at: now })
   if (state.cursor.freeform || quality === 'rich' || (quality === 'brief' && state.slots[slot]?.status === 'partial')) {
     record(state, slot, text, 'self', 'filled')
-    return ask(state, reflect(slot, text) || ack, now, adapter, undefined, true)
+    return ask(state, reflect(slot, text, en) || ack, now, adapter, undefined, true)
   }
   if (quality === 'brief') {
     record(state, slot, text, 'self', 'partial')
     const layers = slotOf(slot).layers
     if (layers.indexOf(layer) + 1 >= layers.length || state.cursor.tries >= 1) {
       state.slots[slot].status = 'filled'
-      return ask(state, reflect(slot, text) || ack, now, adapter, undefined, true)
+      return ask(state, reflect(slot, text, en) || ack, now, adapter, undefined, true)
     }
     // 回答偏短：保留原话，再追问一层具体情境。
     return escalate(state, now, adapter, 'brief')
@@ -192,7 +208,7 @@ export function resume(prev, now = new Date().toISOString()) {
   if (state.status === 'paused') {
     state.status = 'active'
     const q = [...state.turns].reverse().find(t => t.role === 'ai' && t.kind === 'question')
-    state.turns.push({ role: 'ai', kind: 'note', text: '欢迎回来。我们接着上次的问题聊。', at: now })
+    state.turns.push({ role: 'ai', kind: 'note', text: state.language === 'en' ? 'Welcome back. Let’s pick up where we left off.' : '欢迎回来。我们接着上次的问题聊。', at: now })
     if (q) state.turns.push({ ...q, at: now })
   }
   state.updatedAt = now
@@ -202,7 +218,7 @@ export function resume(prev, now = new Date().toISOString()) {
 function toReview(state, now) {
   state.status = 'review'
   state.cursor = null
-  state.turns.push({ role: 'ai', kind: 'summary', text: '谢谢你。我把刚才聊的内容整理成了一份能力草稿，请看看哪里理解得不对。', at: now })
+  state.turns.push({ role: 'ai', kind: 'summary', text: state.language === 'en' ? 'Thanks. I’ve put together a draft for you to review.' : '谢谢你。我把刚才聊的内容整理成了一份能力草稿，请看看哪里理解得不对。', at: now })
   if (!state.topic.name) state.topic.name = inferName(state)
   state.updatedAt = now
   return state
@@ -214,7 +230,7 @@ export function reopen(prev, { now = new Date().toISOString(), adapter = scripte
   if (state.status !== 'review') throw Error('采访不在总结阶段')
   for (const k of Object.keys(state.slots)) if (['skipped', 'open'].includes(state.slots[k].status)) delete state.slots[k]
   state.status = 'active'
-  state.turns.push({ role: 'ai', kind: 'note', text: '好的，我们把还没说清的部分补上。', at: now })
+  state.turns.push({ role: 'ai', kind: 'note', text: state.language === 'en' ? 'Let’s fill in the gaps.' : '好的，我们把还没说清的部分补上。', at: now })
   return ask(state, null, now, adapter)
 }
 
@@ -222,7 +238,7 @@ export function reopen(prev, { now = new Date().toISOString(), adapter = scripte
 export function finishEarly(prev, now = new Date().toISOString()) {
   const state = structuredClone(prev)
   if (!['active', 'paused'].includes(state.status)) return state
-  state.turns.push({ role: 'user', kind: 'finish', text: '先到这里', at: now })
+  state.turns.push({ role: 'user', kind: 'finish', text: state.language === 'en' ? 'Finish & review' : '先到这里', at: now })
   return toReview(state, now)
 }
 
@@ -243,6 +259,7 @@ export function inferName(state) {
   // 适用场景说明了要解决的问题，开场案例可能只提到某个部门或角色。
   const scene = state.slots.scenario?.text || ''
   const text = ['logic', 'signals', 'case'].map(k => state.slots[k]?.text || '').join(' ')
+  if (state.language === 'en') return excerpt(scene || state.slots.logic?.text || '') || 'My decision guide'
   const hit = NAMES.find(([re]) => re.test(scene)) || NAMES.find(([re]) => re.test(text))
   if (hit) return hit[1]
   const first = state.slots.case?.text || state.slots.logic?.text || ''
@@ -254,7 +271,7 @@ export function progress(state) {
     const v = state.slots[s.key]
     const current = state.cursor?.slot === s.key && state.status === 'active'
     return {
-      key: s.key, label: s.label, hint: s.hint, current,
+      key: s.key, label: state.language === 'en' ? englishLabels[s.key] : s.label, hint: s.hint, current,
       status: v?.status || 'pending', provenance: v?.provenance || null, preview: v?.text ? clip(v.text.replace(/\n/g, ' '), 46) : ''
     }
   })

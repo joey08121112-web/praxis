@@ -39,28 +39,30 @@ export const PROVENANCE = {
 }
 
 export const NONE_OPTION = '以上都不符合，我有其他考虑'
+export const noneOption = language => language === 'en' ? 'None of these. I had something else in mind.' : NONE_OPTION
 
 // 回答质量判断：决定是否需要加深一层引导。
 const HEDGES = /不知道|说不清|讲不清|说不上|不太清楚|不清楚|凭感觉|凭直觉|直觉吧|没想过|不好说|看情况|忘了|记不清|随便|都行|不确定|^嗯+$|^哦+$|^额+$|^呃+$/
-export function assess(text) {
+const EN_HEDGES = /^(?:i (?:don['’]?t know|can['’]?t remember|am not sure)|i['’]?m not sure|not sure|(?:it )?depends|no idea|hard to say|just a feeling)[.!?]*$/i
+export function assess(text, language) {
   const t = String(text || '').normalize('NFKC').replace(/\s+/g, ' ').trim()
   const size = [...t.replace(/[\s\p{P}]/gu, '')].length
   if (!size) return 'empty'
-  if (size < 5 || (HEDGES.test(t) && size < 12)) return 'vague'
+  if (size < 5 || (HEDGES.test(t) && size < 12) || (language === 'en' && EN_HEDGES.test(t))) return 'vague'
   if (size < 14) return 'brief'
   return 'rich'
 }
 
 // 引擎强制的防诱导约束：任何 adapter（规则或大模型）生成的问题都要通过。
-export function checkQuestion(q) {
+export function checkQuestion(q, language) {
   const problems = []
   const marks = (q.text.match(/[？?]/g) || []).length
   if (marks !== 1) problems.push('每轮必须且只能有一个问题')
   if (q.options?.length) {
     if (q.layer !== 5) problems.push('只有第 5 层可以提供候选答案')
-    if (q.options.at(-1) !== NONE_OPTION) problems.push('候选答案必须包含「' + NONE_OPTION + '」')
+    if (q.options.at(-1) !== noneOption(language)) problems.push('候选答案必须包含「' + noneOption(language) + '」')
   }
-  if (q.layer < 5 && /是不是|难道|对吧|对不对|是否因为|你一定|显然/.test(q.text)) problems.push('第 1 到 4 层不得使用诱导性措辞')
+  if (q.layer < 5 && /是不是|难道|对吧|对不对|是否因为|你一定|显然|\b(?:surely|obviously|wouldn['’]?t you agree|you must have)\b/i.test(q.text)) problems.push('第 1 到 4 层不得使用诱导性措辞')
   return problems
 }
 

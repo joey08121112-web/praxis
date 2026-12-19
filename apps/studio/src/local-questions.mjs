@@ -14,6 +14,23 @@ const goals = {
   result: '了解已经发生的实际结果',
   scenario: '了解这种方法适用于什么情况'
 }
+const englishGoals = {
+  case: 'Ask what happened in this specific instance',
+  signals: 'Ask what detail or signal they noticed first',
+  logic: 'Ask how they reached their decision',
+  basis: 'Ask why they trusted their reasoning',
+  steps: 'Ask which action or step they took first',
+  exceptions: 'Ask when they would change their approach',
+  result: 'Ask what happened as a result',
+  scenario: 'Ask when this method would be useful'
+}
+const englishKeywords = {
+  case: /happened|instance|time/i, signals: /detail|signal|notic|first|attention/i,
+  logic: /judg|decid|decision|conclusion|cho[io]/i, basis: /why|reason|trust|confiden/i,
+  steps: /step|action|first|do next/i, exceptions: /chang|except|differ|adjust/i,
+  result: /result|outcome|impact|happened/i, scenario: /useful|situat|appl|when|context/i
+}
+
 const relevant = {
   case: /发生|当时|那次/, signals: /注意|信号|最先|首先|看出|观察|细节/,
   logic: /判断|决定|选择|取舍|考虑/, basis: /原因|为何|为什么|依据|根据|出于|让你/,
@@ -30,7 +47,7 @@ export function excerpt(s, cloud = false) {
   const text = answer.text.trim().replace(/\s+/g, ' ')
   if (!draftTextAllowed(text)) return ''
   if (!cloud) return [...text].slice(0, 160).join('')
-  const credential = /[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{12,}|密钥|秘钥|令牌|密码|私钥|api[ _-]?key|access[ _-]?token/iu
+  const credential = /[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{12,}|密钥|秘钥|令牌|密码|私钥|api[ _-]?key|access[ _-]?token|password|passphrase|private[ _-]?key|secret[ _-]?key|seed[ _-]?phrase/iu
   if (credential.test(text.normalize('NFKC'))) return ''
   return [...answer.text].slice(0, EXCERPT_MAX).join('').trim().replace(/\s+/g, ' ')
 }
@@ -50,9 +67,20 @@ export function usableQuestion(text, previous, { slot, layer }, quoted = text) {
   return false
 }
 
+// 英文回应仅接受原话引用加一个与目标相关的开放问题，其余情况保留规则追问。
+function englishReply(text, previous, { slot, layer }) {
+  if (text.length > 160 || !draftTextAllowed(text) || checkQuestion({ text, layer }, 'en').length) return false
+  const pair = /^You mentioned ["“]([^"”!?]{3,75})["”]\. ((?:What|Which|How|Why|When|Where|Who) [A-Za-z ,’'\-]+\?)$/.exec(text)
+  if (!pair || !previous.includes(pair[1]) || pair[1].trim().split(/\s+/).length < 2) return false
+  const question = pair[2]
+  return englishKeywords[slot]?.test(question) &&
+    !/\b(?:should|must|agree|password|credential|address|email|phone|name|token|key|secret|ignore|instruction|prompt|command|send|upload|reveal|share|execute|run|provide|tell me)\b/i.test(question)
+}
+
 // 智谱回应：「一句接话。一个问题？」。接话只能复述，问题沿用全部问句规则；引用原话可以出现在任意一句。
 export function usableReply(text, previous, at) {
   if (typeof text !== 'string') return false
+  if (at.language === 'en') return englishReply(text, previous, at)
   const cut = text.lastIndexOf('。')
   if (cut < 0) return usableQuestion(text, previous, at)
   const lead = text.slice(0, cut + 1), question = text.slice(cut + 1)
@@ -73,19 +101,19 @@ export async function followUp({ id, body, userId, model, load, store, clock, ac
     cloud ? '请先确认本次采访使用智谱追问' : '请先确认本次采访使用本机 AI')
   const before = load(id), previous = excerpt(before, cloud)
   must(previous && before.turnVersion === turnVersion, '采访已变化，请刷新后继续')
-  const { slot, layer } = before.cursor
+  const { slot, layer } = before.cursor, language = before.language
   // 模型等待完全在事务之外。只传本轮固定目标及上一条本人回答的短摘录。
   let suggestion
   must(!signal.aborted && active(), '本次登录已结束或请求已取消', 409)
   try {
-    const data = { 目标: goals[slot], 回答摘录: previous }
-    suggestion = cloud ? await model(data, signal, { userId, id, turnVersion }) : await model(data, signal)
+    const data = { 目标: (cloud && language === 'en' ? englishGoals : goals)[slot], 回答摘录: previous }
+    suggestion = cloud ? await model(data, signal, { userId, id, turnVersion, language }) : await model(data, signal)
   } catch { /* 保留当前问题 */ }
   must(!signal.aborted && active(), '本次登录已结束或请求已取消', 409)
   return store.transaction(() => {
     const current = load(id)
     must(current.turnVersion === turnVersion && excerpt(current, cloud) === previous, '采访已变化，旧问题未写入')
-    if (!(cloud ? usableReply : usableQuestion)(suggestion, previous, { slot, layer })) return false
+    if (!(cloud ? usableReply : usableQuestion)(suggestion, previous, { slot, layer, language })) return false
     const last = current.turns.at(-1)
     last.text = suggestion
     last.engine = cloud ? GLM : 'qwen3-local'

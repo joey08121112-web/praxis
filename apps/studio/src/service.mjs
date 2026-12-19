@@ -3,7 +3,7 @@ import { z } from 'zod'
 import {
   startInterview, respond, editAnswer, reopen as reopenInterview, pause, resume, finishEarly, progress, predict,
   draftFromInterview, checkCapability, toInboxDraft, toInboxEvidence, packOf, clip,
-  FIELDS, STATUS, SCOPES, PROVENANCE, SLOTS, scenarioKey, NONE_OPTION
+  FIELDS, STATUS, SCOPES, PROVENANCE, SLOTS, scenarioKey, noneOption
 } from '../../../packages/interview/index.mjs'
 import { versioned, revise, calibration } from './revisions.mjs'
 import { privateSkills } from './private-skills.mjs'
@@ -187,7 +187,7 @@ export function createService(store, links, clock = () => new Date().toISOString
     let args
     if (from.type === 'open') {
       must(String(from.opening || '').trim(), '先说一句你的经历吧', 400)
-      args = { topic: {}, opening: String(from.opening).slice(0, 2000) }
+      args = { topic: {}, language: from.language, opening: String(from.opening).slice(0, 2000) }
     } else if (from.type === 'discovery') {
       const d = store.get('discovery', from.id)
       must(d, '这条发现不存在', 404)
@@ -271,10 +271,11 @@ export function createService(store, links, clock = () => new Date().toISOString
     if (input.type === 'choice') {
       const question = s.turns.at(-1)
       const allowed = question?.options ?? []
+      const none = noneOption(s.language)
       const choices = input.choices.map(c => Number.isInteger(c) ? allowed[c] : c)
       must(allowed.length && choices.every(c => allowed.includes(c)) && choices.length === new Set(choices).size &&
-        (choices.length === 1 || (question.multi && !choices.includes(NONE_OPTION))) &&
-        (!input.other || choices.includes(NONE_OPTION)), '请从当前问题的候选答案中选择', 400)
+        (choices.length === 1 || (question.multi && !choices.includes(none))) &&
+        (!input.other || choices.includes(none)), '请从当前问题的候选答案中选择', 400)
       input = { ...input, choices }
     }
     try { return respond(s, input, { now: clock() }) } catch (e) { throw new Refused(e.message, 400) }

@@ -10,7 +10,7 @@ const contentRevision = z.int().positive().optional()
 const fieldTypes = Object.fromEntries(FIELDS.filter(f => f.key !== 'cases').map(f =>
   [f.key, f.list ? z.union([line(2000), z.array(line(2000)).max(12)]) : line(600)]))
 const start = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('open'), opening: required(2000) }),
+  z.strictObject({ type: z.literal('open'), opening: required(2000), language: z.enum(['en', 'zh']).optional() }),
   z.strictObject({ type: z.literal('discovery'), id: required(160) }),
   z.strictObject({ type: z.literal('agent-draft'), draftId: required(160) }),
   z.strictObject({ type: z.literal('memory'), memoryId: z.uuid() }),
