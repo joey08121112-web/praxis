@@ -10,6 +10,10 @@ Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中�
 | 我的技能 | `#/mine` | 上架技能（上传文件或直接写），在售列表（销量、下载、下架），已购列表（状态、再次下载），可用余额、托管中、待结算与已结算收入 |
 | ME 测试网合约 | `#/chain`（顶栏绿色标签） | code 199 校验值与本机 Wasm 对比、两个合约实例地址、9 笔测试网交易及浏览器链接 |
 
+**语言切换**　首次访问使用英文。登录和注册卡片以及登录后的顶栏都提供地球按钮，文字显示要切换到的语言。选择保存在当前站点的 `localStorage`（`praxis.language`），存储不可用时只在当前页面生效。切换时保留正在填写的登录信息、市场搜索和筛选、对话未发送的文字。示例支持按中英文名称和简介搜索。用户的商品、回答、退款理由和订单回执保留原文。
+
+新对话使用发送第一条回答时的界面语言。之后切换界面会翻译控件，但已有对话的追问和生成的技能包继续使用原语言，避免改写已确认的内容。
+
 **一个账号既能买也能卖。** 文件技能由独立模块 [`src/file-skills.mjs`](src/file-skills.mjs) 实现：
 
 - 卖家上传任意文件（最大 5 MB）或直接写 Markdown（保存为 `.md`），填写 2–60 字名称、4–500 字简介、分类和 0.01–10.00 测试 MEC 的价格。
@@ -88,7 +92,7 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 | `GET/POST /api/discoveries[/:id]` | 发现卡（示例数据）；`snooze` / `dismiss` / `restore` |
 | `GET /api/agent-drafts` | 草稿箱里 Personal Agent 提交的草稿（真实） |
 | `POST /api/scan` | 在一段文字里按规则找判断句 |
-| `POST /api/interviews` | 开始采访可选 `open` / `discovery` / `agent-draft` / `memory` / `material` / `topic` |
+| `POST /api/interviews` | 开始采访可选 `open` / `discovery` / `agent-draft` / `memory` / `material` / `topic`。`open` 可传 `language`（`en` 或 `zh`），省略时沿用原有中文行为 |
 | `POST /api/interviews/:id/{answer,edit,pause,resume,finish,reopen,save,abandon}` | 采访操作；`save` 需要本人选择「符合 / 理解有误」 |
 | `GET /api/interviews/:id/skill` | 对话结束（`review`）后整理出的 `{ title, summary, fields, provenance, missing }` |
 | `GET /api/interviews/ai` | 开始对话前查询可用的云端模型：`{ cloudAI: { engine } \| null }` |

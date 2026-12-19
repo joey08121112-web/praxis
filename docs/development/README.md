@@ -4,6 +4,8 @@
 
 改动预置技能时，运行 `node --test apps/studio/test/sample-skills.test.mjs tests/e2e/online-demo.test.mjs`，检查重复初始化、卖家标识、购买和退款。普通沙盒默认不加载这批技能。
 
+Studio 新增文案使用 `t(英文, 中文)`，在渲染时取值。新增分类要保持 API 原值，补充 `web/i18n.js` 的显示标签。运行 `node --test tests/e2e/online-demo.test.mjs` 验证默认英文、中英文切换、手机布局、下单、退款和 AI 技能包。修改采访引擎后需重启服务，前端热更新不会重载服务端。
+
 ## 环境搭建
 
 | 要求 | 说明 |
