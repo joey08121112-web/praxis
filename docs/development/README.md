@@ -17,6 +17,8 @@ npm test          # 账号、MCP 草稿箱、采访引擎、个人 Agent、Studi
 npm run test:e2e  # 真实浏览器端到端（自动起临时联调环境）
 ```
 
+本地沙盒的重启测试会在同一端口重新启动 Studio。为避免测试进程的 HTTP 连接池复用已关闭的 A2A 连接，本地沙盒每次请求后关闭连接。Render 入口和正式服务保留连接复用。改动这部分时，可先运行 `node --test apps/studio/test/settlement.test.mjs`，核对服务重启前后的回执和余额。
+
 ## 目录说明
 
 ```
