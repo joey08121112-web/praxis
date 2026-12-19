@@ -18,7 +18,7 @@ import { must, parse, Refused } from './errors.mjs'
 import { catalog, hash, publicFields, publicationFor, publish, publishInput, removeReleases, withdraw } from './exchange/catalog.mjs'
 import { exchangeOrders } from './exchange/orders.mjs'
 import { fileSkills, CATEGORIES } from './file-skills.mjs'
-import { skillDraft, buildPackage } from './ai-skill.mjs'
+import { skillDraft, buildPackage, reviseField } from './ai-skill.mjs'
 export { Refused }
 
 function editedOrigin(cap, field, next) {
@@ -175,6 +175,7 @@ export function createService(store, links, clock = () => new Date().toISOString
       else out.localAI = ai
     }
     if (state.status === 'review') {
+      if (['open', 'topic'].includes(state.origin.type)) out.skill = skillDraft(state, clock())
       const draft = draftFromInterview(state, clock())
       out.draft = draft
       out.check = checkCapability(draft)
@@ -766,6 +767,14 @@ export function createService(store, links, clock = () => new Date().toISOString
       must(s.status === 'review', '请先结束这次对话', 409)
       return skillDraft(s, clock())
     },
+    // 对话里补充、修改或删掉一项。改动后旧技能包作废（turnVersion 变化）。
+    reviseSkill: (id, body) => step(id, s => {
+      must(s.status === 'review', '请先结束这次对话', 409)
+      must(!s.listedSkill, '这次对话已经上架', 409)
+      return reviseField(s, body, clock())
+    }, body?.turnVersion),
+    // 对话里可用的云端模型：开始对话前用来显示是否可以开启智谱。
+    interviewAI: () => ({ cloudAI: scope.model?.engine === GLM ? { engine: GLM } : null }),
     // 本人确认字段后编译。不通过时返回需要修改的字段；通过后把技能包存进这次对话，等待上架。
     compileSkill: (id, body) => {
       const s = interview(id)

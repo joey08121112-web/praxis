@@ -12,7 +12,7 @@ const ROUTES = [
   [/^\/skill\/([a-f0-9-]{36})$/, detail, '/'],
   [/^\/seller\/([^/]{1,200})$/, seller, '/'],
   [/^\/mine$/, mine, '/mine'],
-  [/^\/create\/([a-f0-9-]{36})$/, create, '/mine'],
+  [/^\/create\/([a-f0-9-]{36}|new)$/, create, '/mine'],
   [/^\/orders$/, orders, '/orders'],
   [/^\/order\/([a-f0-9-]{36})$/, order, '/orders'],
   [/^\/chain$/, chain, '/chain']

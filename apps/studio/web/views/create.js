@@ -1,5 +1,6 @@
-// 和 AI 对话生成技能：说一个想沉淀的经验，AI 逐个追问；结束后本人确认字段，编译器生成技能包（SKILL.md 与规则文件），原样上架。
-import { h, btn, svg, toast, dialog } from '../ui.js'
+// 和 AI 对话生成技能：直接进入对话。AI 一次问一个问题并接住你刚说的话；结束后 AI 在对话里复述它的理解，
+// 你在对话里补充、修改或删掉条目，确认后由编译器生成技能包（SKILL.md 与规则文件），原样上架。没有表单。
+import { h, btn, svg, toast } from '../ui.js'
 import { api } from '../api.js'
 import { onlineDemo } from '../demo.js'
 import { upload } from './skill.js'
@@ -7,34 +8,25 @@ import { upload } from './skill.js'
 const NONE = '以上都不符合，我有其他考虑'
 const GLM = 'glm-5.3-flash'
 const LAYER = { 2: '回到具体情境', 3: '换个角度', 4: '如果条件变了', 5: '给你几个方向' }
-// [字段, 名称, 提示, 是否多条, 是否选填]：与编译器接受的字段一致。
+const OPEN_QUESTION = '最近一次让你觉得「这件事我有把握」的判断，是什么事？'
+const GREETING = '你好，我们聊聊你的一段经验。我一次问一个问题，你用自己的话回答就好，聊完我把它整理成一份技能，你确认后就能上架。'
+// [字段, 名称, 是否多条, 是否必填, 缺少时 AI 的追问]：与编译器接受的字段一致。
 const FIELDS = [
-  ['scenario', '适用场景', '什么时候、对谁有用', false],
-  ['signals', '关键信号', '你最先看哪些信息', true],
-  ['logic', '决策逻辑', '怎样一步步做出判断', true],
-  ['exceptions', '例外情况', '哪些情况要换做法', true],
-  ['steps', '执行步骤', '别人照着做时的操作', true, true],
-  ['basis', '判断依据', '为什么这样判断', false, true]
+  ['scenario', '适用场景', false, true, '这套方法适合在什么情况下、给谁用？'],
+  ['signals', '关键信号', true, true, '做这个判断时，你最先看哪些信息？'],
+  ['logic', '决策逻辑', true, true, '看到这些信息之后，你是怎么一步步做出判断的？'],
+  ['exceptions', '例外情况', true, true, '什么情况下你不会这么做，或者要换个做法？'],
+  ['steps', '执行步骤', true, false],
+  ['basis', '判断依据', false, false]
 ]
+const LABEL = Object.fromEntries(FIELDS.map(([k, l]) => [k, l]))
+const LIST = new Set(FIELDS.filter(f => f[2]).map(f => f[0]))
+const lacking = fields => FIELDS.filter(([k, , list, required]) => required && (list ? !fields?.[k]?.length : !fields?.[k]))
+// 智谱默认开启，本人可以随时关掉；同一次打开页面期间记住选择。
+let cloudChoice = true
 
 export function startChat() {
-  return dialog(close => {
-    const topic = h('input', { type: 'text', maxlength: 60, 'aria-label': '想沉淀的经验', placeholder: '比如：怎么判断一个需求值不值得做' })
-    const go = btn('开始对话', async () => {
-      const title = topic.value.trim()
-      if (title.length < 2) throw Error('用一句话说说想聊的经验')
-      const iv = await api('interviews', { type: 'topic', title })
-      close(true)
-      location.hash = '#/create/' + iv.id
-    }, { kind: 'primary' })
-    topic.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go.click() })
-    setTimeout(() => topic.focus(), 30)
-    return h('div', { class: 'dlg' },
-      h('h2', {}, '和 AI 对话生成技能'),
-      h('p', { class: 'muted' }, 'AI 会一次问一个问题，帮你把做过的判断说清楚：当时看了什么信号、怎么判断、有哪些例外。聊完整理成字段，你确认后编译成技能包，定价上架。'),
-      h('label', { class: 'field' }, h('span', {}, '你想把哪方面的经验变成技能？'), topic),
-      h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), go))
-  })
+  location.hash = '#/create/new'
 }
 
 // 「我的技能」里的未完成对话。
@@ -45,8 +37,8 @@ export async function drafts() {
     h('div', { class: 'list' }, list.map(i => h('div', { class: 'item' },
       h('span', { class: 'badge' }, 'AI'),
       h('a', { class: 'grow', href: '#/create/' + i.id }, h('div', { class: 'title' }, i.title),
-        h('div', { class: 'muted' }, (i.status === 'review' ? '已整理好，待确认并编译' : '聊到 ' + i.filled + ' / ' + i.total + ' 个环节') + ' · ' + i.answered + ' 次回答')),
-      h('a', { class: 'btn quiet', href: '#/create/' + i.id }, i.status === 'review' ? '确认并上架' : '继续聊'),
+        h('div', { class: 'muted' }, (i.status === 'review' ? '已整理好，等你确认' : '聊到 ' + i.filled + ' / ' + i.total + ' 个环节') + ' · ' + i.answered + ' 次回答')),
+      h('a', { class: 'btn quiet', href: '#/create/' + i.id }, i.status === 'review' ? '去确认' : '继续聊'),
       btn('删除', async () => {
         if (!confirm('删除「' + i.title + '」这次对话？')) return
         await api('interviews/' + i.id + '/abandon', {})
@@ -54,90 +46,71 @@ export async function drafts() {
       }, { kind: 'quiet' })))))
 }
 
+const avatar = () => h('span', { class: 'av av3 sm', 'aria-hidden': 'true' }, 'AI')
+const ai = (...kids) => h('div', { class: 'msg ai' }, avatar(), h('div', { class: 'say' }, ...kids))
+const me = (text, meta) => h('div', { class: 'msg me' }, h('div', { class: 'say' + (meta ? ' meta' : '') }, text))
+
 export default async function create(id) {
-  let iv = await api('interviews/' + id)
-  document.title = '和 AI 对话 · ' + iv.topic.title
+  let iv = id === 'new' ? null : await api('interviews/' + id)
+  const cloudAI = iv ? iv.cloudAI : (await api('interviews/ai').catch(() => ({}))).cloudAI
+  document.title = '和 AI 对话 · ' + (iv?.topic.title || 'Praxis')
   const thread = h('div', { class: 'chat-thread', role: 'log', 'aria-live': 'polite' })
   const composer = h('div', { class: 'composer' })
+  const heading = h('h1', {}, iv?.topic.title || '和 AI 聊聊你的经验')
   const meter = h('span', { class: 'muted' })
-  const body = h('div', { class: 'chat-body' })
   const root = h('div', { class: 'page chat' },
     h('a', { class: 'crumb', href: '#/mine' }, '← 我的技能'),
-    h('div', { class: 'head' }, h('div', {}, h('p', { class: 'eyebrow' }, '和 AI 对话生成技能'), h('h1', {}, iv.topic.title), meter)),
-    body)
-  let busy = false, glm = false, pending
+    h('div', { class: 'head' }, h('div', {}, h('p', { class: 'eyebrow' }, '和 AI 对话生成技能'), heading, meter)),
+    h('div', { class: 'chat-body' }, thread, composer))
+  // busy：等待服务器；target：AI 刚问了某一项，下一句话直接记进这一项；extra：本地临时消息（选项、编译结果）。
+  let busy = false, pending = null, target = null, extra = []
 
-  // 智谱追问只在云端服务中经本人确认后启用，离开页面即关闭。
-  const cloud = () => onlineDemo && iv.cloudAI?.engine === GLM
-  const glmButton = btn('开启智谱追问', async () => {
-    if (glm) return stopGlm()
-    if (busy || composer.querySelector('textarea')?.value.trim()) {
-      toast('请先完成当前回答')
-      return
-    }
-    const ok = await dialog(close => h('div', { class: 'dlg' }, h('h2', {}, '本次对话启用智谱追问？'),
-      h('p', { class: 'muted' }, '每次追问时，Praxis 会将你上一条回答的前 160 字和本轮提问目标发送给智谱 GLM-5.3-Flash。请勿输入个人信息或机密内容。仅本次对话有效，可随时关闭，离开页面后自动关闭。追问失败时保留原问题。'),
-      h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), btn('本次启用', () => close(true), { kind: 'primary' }))))
-    if (!ok || !root.isConnected || busy) return
-    glm = true
-    for (const event of leaveEvents) window.addEventListener(event, stopGlm)
-    glmButton.textContent = '关闭智谱追问'
-    // btn 会锁住尚未结束的点击操作。先释放按钮，首轮追问也要能随时停止。
-    if (iv.cloudAI?.eligible) {
-      busy = true
-      renderComposer()
-      void showNextQuestion(iv)
-    }
-  }, { kind: 'quiet' })
-  const leaveEvents = ['hashchange', 'pagehide', 'praxis:refresh']
-  function stopGlm() {
-    glm = false
-    for (const event of leaveEvents) window.removeEventListener(event, stopGlm)
-    pending?.abort()
-    glmButton.textContent = '开启智谱追问'
-  }
-  async function showNextQuestion(next) {
-    const result = await followUp(next)
-    busy = false
-    if (root.isConnected) update(result)
-  }
+  // 智谱只在云端服务中可用。开启时每轮把上一条回答的前 300 字和本轮目标发给智谱，失败时保留规则回应。
+  const cloud = () => onlineDemo && cloudAI?.engine === GLM && cloudChoice
+  const stop = () => pending?.abort()
+  window.addEventListener('hashchange', stop, { once: true })
+
   async function followUp(next) {
-    if (!glm || !root.isConnected || !cloud() || !next.cloudAI?.eligible || next.status !== 'active') return next
+    if (!cloud() || !root.isConnected || !next.cloudAI?.eligible || next.status !== 'active') return next
     const request = new AbortController()
     pending = request
     try {
-      const r = await api('interviews/' + id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM }, { signal: request.signal })
-      if (request.signal.aborted || !root.isConnected) return next
-      if (!r.changed) toast('本轮保留规则问题')
-      return r.interview
+      const r = await api('interviews/' + next.id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM }, { signal: request.signal })
+      return request.signal.aborted ? next : r.interview
     } catch {
-      if (request.signal.aborted || !root.isConnected) return next
-      toast('智谱追问未完成，已保留规则问题')
-      return await api('interviews/' + id).catch(() => next)
+      return request.signal.aborted ? next : await api('interviews/' + next.id).catch(() => next)
     } finally { pending = null }
   }
 
   function update(next) {
     iv = next
-    const filled = iv.progress.filter(p => p.status === 'filled').length
-    meter.textContent = iv.status === 'review' ? '对话已结束，确认内容后编译技能包' : '已聊到 ' + filled + ' / ' + iv.progress.length + ' 个环节，随时可以结束并生成'
-    if (iv.status === 'review') {
-      stopGlm()
-      return review()
-    }
-    thread.replaceChildren(...iv.turns.filter(t => t.kind !== 'summary').map(turn))
-    const last = iv.turns.at(-1)
-    if (iv.status === 'active' && last?.kind === 'question' && last.options?.length) thread.append(options(last))
-    body.replaceChildren(thread, composer)
+    extra = []
+    heading.textContent = iv.topic.title
+    document.title = '和 AI 对话 · ' + iv.topic.title
+    render()
+  }
+
+  function render() {
+    target = null
+    const greet = !iv || iv.origin.type === 'open' ? [h('div', { class: 'msg ai note' }, avatar(), h('div', { class: 'say' }, GREETING))] : []
+    const turns = iv ? iv.turns.filter(t => t.kind !== 'summary').map(turn) : [ai(OPEN_QUESTION)]
+    thread.replaceChildren(...greet, ...turns)
+    const last = iv?.turns.at(-1)
+    if (iv?.status === 'active' && last?.kind === 'question' && last.options?.length) thread.append(options(last))
+    if (iv?.status === 'review') thread.append(...summary())
+    thread.append(...extra)
+    if (!iv) meter.textContent = ''
+    else if (iv.status === 'review') meter.textContent = iv.listedSkill ? '已上架' : iv.package ? '技能包已生成，可以上架' : '对话已整理好，等你确认'
+    else meter.textContent = '已聊到 ' + iv.progress.filter(p => p.status === 'filled').length + ' / ' + iv.progress.length + ' 个环节，随时可以结束'
     renderComposer()
     requestAnimationFrame(() => thread.lastElementChild?.scrollIntoView({ block: 'nearest' }))
   }
 
   function turn(t) {
-    if (t.role === 'ai') return h('div', { class: 'msg ai' + (t.kind === 'note' ? ' note' : '') }, h('span', { class: 'av av3 sm', 'aria-hidden': 'true' }, 'AI'),
+    if (t.role === 'ai') return h('div', { class: 'msg ai' + (t.kind === 'note' ? ' note' : '') }, avatar(),
       h('div', { class: 'say' }, t.text,
-        t.engine === GLM ? h('span', { class: 'layer' }, '智谱追问') : t.kind === 'question' && LAYER[t.layer] ? h('span', { class: 'layer' }, LAYER[t.layer]) : null))
-    return h('div', { class: 'msg me' }, h('div', { class: 'say' + (['text', 'choice'].includes(t.kind) ? '' : ' meta') }, t.text))
+        t.engine === GLM ? h('span', { class: 'layer' }, '智谱') : t.kind === 'question' && LAYER[t.layer] ? h('span', { class: 'layer' }, LAYER[t.layer]) : null))
+    return me(t.text, !['text', 'choice', 'revise'].includes(t.kind))
   }
 
   function options(q) {
@@ -155,105 +128,144 @@ export default async function create(id) {
     return h('div', { class: 'opts' }, h('p', { class: 'hint' }, q.multi ? '可以多选，也可以直接在下面用自己的话回答。' : '选一个最接近的，也可以直接在下面用自己的话回答。'), h('div', { class: 'opt-list' }, buttons), ok)
   }
 
-  async function send(input, echo) {
+  // ── 对话阶段 ──
+  async function run(echo, request) {
     if (busy) return
     busy = true
     thread.querySelector('.opts')?.remove()
-    thread.append(h('div', { class: 'msg me' }, h('div', { class: 'say' + (['text', 'choice'].includes(input.type) ? '' : ' meta') }, echo)),
-      h('div', { class: 'msg ai' }, h('span', { class: 'av av3 sm', 'aria-hidden': 'true' }, 'AI'), h('div', { class: 'say typing', 'aria-label': '正在思考' }, '…')))
+    if (echo) thread.append(me(echo.text, echo.meta))
+    thread.append(h('div', { class: 'msg ai' }, avatar(), h('div', { class: 'say typing', 'aria-label': '正在思考' }, '…')))
+    thread.lastElementChild.scrollIntoView({ block: 'nearest' })
     renderComposer()
     try {
-      const next = await api('interviews/' + id + '/answer', { ...input, turnVersion: iv.turnVersion })
-      await showNextQuestion(next)
+      const next = await request()
+      const shown = await followUp(next)
+      busy = false
+      if (root.isConnected) update(shown)
     } catch (e) {
       busy = false
       toast(e.message, 'error')
-      update(await api('interviews/' + id).catch(() => iv))
+      if (iv) update(await api('interviews/' + iv.id).catch(() => iv))
+      else render()
     }
+  }
+  function send(input, text) {
+    return run({ text, meta: !['text', 'choice'].includes(input.type) }, async () => {
+      if (iv) return api('interviews/' + iv.id + '/answer', { ...input, turnVersion: iv.turnVersion })
+      // 第一句话就是这次的真实经历：此时才创建对话，地址换成对话编号，刷新后还能回来。
+      const created = await api('interviews', { type: 'open', opening: input.text })
+      history.replaceState(null, '', '#/create/' + created.id)
+      return created
+    })
+  }
+
+  // ── 确认阶段：AI 复述它的理解，本人在对话里补充、修改或删掉 ──
+  function summary() {
+    const doc = iv.skill
+    if (!doc) return []
+    const items = FIELDS.filter(([k, , list]) => list ? doc.fields[k].length : doc.fields[k]).map(([k, label, list]) =>
+      h('div', { class: 'sum-item' }, h('b', {}, label),
+        h('ul', {}, (list ? doc.fields[k] : [doc.fields[k]]).map((text, i) => h('li', {}, text,
+          iv.listedSkill || iv.package ? null : h('button', { type: 'button', class: 'x', 'aria-label': '删掉这条：' + text, title: '删掉这条',
+            onclick: () => revise({ field: k, mode: 'remove', ...(list ? { index: i } : {}) }, null) }, '×'))))))
+    const out = [ai(h('p', {}, '谢谢你，我把刚才聊的整理了一下。看看我理解得对不对：'), h('div', { class: 'sum' }, items),
+      iv.package || iv.listedSkill ? null : h('p', { class: 'hint' }, '只记了你自己说过的话。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。'))]
+    const missing = lacking(doc.fields)
+    if (iv.listedSkill) out.push(ai('这份技能已经上架了。', h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, '查看技能'))))
+    else if (iv.package) out.push(packageCard(iv.package, doc))
+    else if (missing.length) {
+      const [k, label, , , ask] = missing[0]
+      target = { field: k, mode: 'add' }
+      out.push(ai('还差「' + label + '」。' + ask))
+    } else out.push(ai('如果这样没问题，我就把它编译成技能包；哪里不对，直接告诉我。'))
+    return out
+  }
+
+  // 没有指定项时，问本人这句话放在哪一项。
+  function pick(text) {
+    const chips = FIELDS.map(([k, label]) => h('button', { type: 'button', class: 'opt', onclick: () =>
+      revise({ field: k, mode: LIST.has(k) ? 'add' : 'replace', text }, null) }, label))
+    extra = [me(text), ai('这句话放在哪一项？', h('div', { class: 'opt-list' }, chips))]
+    render()
+  }
+  function revise(body, echo) {
+    return run(echo ? { text: echo } : null, () => api('interviews/' + iv.id + '/revise', { ...body, turnVersion: iv.turnVersion }))
+  }
+
+  async function compile() {
+    const r = await api('interviews/' + iv.id + '/package', {})
+    if (r.issues.length) {
+      const first = r.issues.find(i => LABEL[i.field])
+      extra = [ai(h('p', {}, '编译器发现还有 ' + r.issues.length + ' 处要改：'), h('ul', {}, r.issues.map(i => h('li', {}, i.message))),
+        first ? h('p', {}, '请重新说说「' + LABEL[first.field] + '」，我会用你的新说法替换原来的内容；也可以点上面的 × 删掉有问题的那条。') : null)]
+      render()
+      if (first) { target = { field: first.field, mode: 'replace' }; renderComposer() }
+      return
+    }
+    update({ ...iv, package: r.package })
+  }
+
+  function packageCard(pkg, doc) {
+    return ai(h('p', {}, '技能包编译好了。'),
+      h('div', { class: 'skill-doc' },
+        h('div', { class: 'row' }, h('span', { class: 'badge' }, 'ZIP'), h('b', { class: 'grow' }, pkg.name + '.zip'),
+          h('span', { class: 'muted' }, '编译摘要 ', h('span', { class: 'mono' }, pkg.digest.slice(0, 12)))),
+        h('p', { class: 'hint' }, '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。'),
+        h('details', {}, h('summary', {}, '查看 SKILL.md'), h('pre', { class: 'md' }, pkg.files['SKILL.md'])),
+        h('details', {}, h('summary', {}, '查看规则文件 references/criteria.json'), h('pre', { class: 'md' }, pkg.files['references/criteria.json'])),
+        h('div', { class: 'row wrap' }, btn('上架这个技能包', async () => {
+          if (await upload({ title: doc.title, summary: doc.summary, interview: iv.id, package: pkg })) location.hash = '#/mine'
+        }, { kind: 'primary', icon: 'plus' }))))
   }
 
   function renderComposer() {
-    if (iv.status === 'paused') {
+    if (iv?.status === 'paused') {
       composer.replaceChildren(h('div', { class: 'row' }, h('span', { class: 'grow muted' }, '这次对话暂停了，聊过的内容都还在。'),
-        btn('继续聊', async () => update(await api('interviews/' + id + '/resume', {})), { kind: 'primary' })))
+        btn('继续聊', async () => update(await api('interviews/' + iv.id + '/resume', {})), { kind: 'primary' })))
       return
     }
-    const ta = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': '你的回答', placeholder: '说说你的想法… Enter 发送，Shift + Enter 换行', disabled: busy })
+    const reviewing = iv?.status === 'review'
+    // 技能包生成后内容就定了；要改先「改内容」作废这个包。
+    if (reviewing && (iv.listedSkill || iv.package)) {
+      composer.replaceChildren(iv.listedSkill ? '' : h('div', { class: 'row' }, h('span', { class: 'grow' }),
+        btn('还要改内容', () => { update({ ...iv, package: undefined }) }, { kind: 'quiet' })))
+      return
+    }
+    const ta = h('textarea', { rows: 2, maxlength: 2000, 'aria-label': '你的回答', disabled: busy,
+      placeholder: reviewing ? (target ? '直接说就好… Enter 发送' : '要补充或修改什么，直接告诉我… Enter 发送') : '说说你的想法… Enter 发送，Shift + Enter 换行' })
     const go = h('button', { type: 'button', class: 'send', 'aria-label': '发送', disabled: true }, svg('send'))
     ta.addEventListener('input', () => { go.disabled = !ta.value.trim() })
-    const submit = () => { const text = ta.value.trim(); if (text) send({ type: 'text', text }, text) }
+    const submit = () => {
+      const text = ta.value.trim()
+      if (!text || busy) return
+      if (!reviewing) return send({ type: 'text', text }, text)
+      if (target) return revise({ ...target, text }, text)
+      pick(text)
+    }
     go.addEventListener('click', submit)
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() } })
-    const assist = (label, type) => btn(label, () => send({ type }, label), { kind: 'quiet', disabled: busy })
-    composer.replaceChildren(
-      h('div', { class: 'compose' }, ta, go),
-      h('div', { class: 'row wrap' }, assist('我说不清', 'stuck'), assist('换个问法', 'rephrase'), assist('跳过', 'skip'),
-        cloud() && iv.cloudAI?.available ? glmButton : null,
+    const row = h('div', { class: 'row wrap' })
+    if (reviewing) {
+      const open = iv.progress.some(p => ['skipped', 'open', 'pending'].includes(p.status))
+      row.append(
+        open ? btn('继续聊', async () => update(await api('interviews/' + iv.id + '/reopen', {})), { kind: 'quiet', disabled: busy }) : '',
         h('span', { class: 'grow' }),
-        btn('结束并生成技能', async () => update(await api('interviews/' + id + '/finish', {})), { kind: 'primary', disabled: busy, icon: 'spark' })))
+        btn('就是这样，生成技能包', compile, { kind: 'primary', icon: 'spark', disabled: busy || lacking(iv.skill?.fields).length > 0 }))
+    } else {
+      const assist = (label, type) => btn(label, () => send({ type }, label), { kind: 'quiet', disabled: busy || !iv })
+      row.append(assist('我说不清', 'stuck'), assist('换个问法', 'rephrase'), assist('跳过', 'skip'), h('span', { class: 'grow' }),
+        btn('结束并整理', async () => update(await api('interviews/' + iv.id + '/finish', {})), { kind: 'primary', disabled: busy || !iv, icon: 'spark' }))
+    }
+    const consent = onlineDemo && cloudAI?.engine === GLM && !reviewing
+      ? h('label', { class: 'consent' },
+        h('input', { type: 'checkbox', checked: cloudChoice, onchange: e => { cloudChoice = e.currentTarget.checked; if (!cloudChoice) stop() } }),
+        h('span', {}, '用智谱 AI 让对话更自然。开启时，每轮把你上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5.3-Flash，请勿输入个人信息或机密内容；关掉后按规则提问。'))
+      : null
+    composer.replaceChildren(h('div', { class: 'compose' }, ta, go), row, consent || '')
     if (!busy) setTimeout(() => ta.focus(), 30)
   }
 
-  // 确认页：对话整理出的字段由本人逐项核对、补全，再交给编译器生成技能包。
-  async function review() {
-    const doc = await api('interviews/' + id + '/skill')
-    window.scrollTo(0, 0)
-    const open = iv.progress.some(p => ['skipped', 'open', 'pending'].includes(p.status))
-    const inputs = {}
-    const form = h('div', { class: 'fields-form' }, FIELDS.map(([key, label, hint, list, optional]) => {
-      const value = doc.fields[key]
-      const ta = h('textarea', { rows: list ? 3 : 2, maxlength: list ? 16 * 2000 : 2000, 'aria-label': label,
-        placeholder: hint + (list ? '，每行一条' : ''), value: list ? value.join('\n') : value })
-      inputs[key] = ta
-      const blank = list ? !value.length : !value
-      const tag = optional ? h('small', { class: 'muted' }, ' 选填') : blank ? h('small', { class: 'need-tag' }, ' 还没聊到，请补上') : null
-      const box = h('label', { class: 'field' + (blank && !optional ? ' need' : '') }, h('span', {}, label, tag), ta, h('p', { class: 'error', hidden: true }))
-      if (blank && !optional) ta.addEventListener('input', () => {
-        const still = !ta.value.trim()
-        box.classList.toggle('need', still)
-        tag.hidden = !still
-      })
-      return box
-    }))
-    const result = h('div')
-    const read = () => Object.fromEntries(FIELDS.map(([key, , , list]) => [key, list ? inputs[key].value.split('\n') : inputs[key].value]))
-    const showPackage = pkg => result.replaceChildren(h('div', { class: 'card pad skill-doc' },
-      h('div', { class: 'row' }, h('span', { class: 'badge' }, 'ZIP'), h('b', { class: 'grow' }, pkg.name + '.zip'),
-        h('span', { class: 'muted' }, '编译摘要 ', h('span', { class: 'mono' }, pkg.digest.slice(0, 12)))),
-      h('p', { class: 'hint' }, '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。'),
-      h('pre', { class: 'md' }, pkg.files['SKILL.md']),
-      h('details', {}, h('summary', {}, '查看规则文件 references/criteria.json'), h('pre', { class: 'md' }, pkg.files['references/criteria.json'])),
-      iv.listedSkill ? h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, '已上架，查看技能')
-        : h('div', { class: 'row wrap' }, btn('上架这个技能包', async () => {
-          if (await upload({ title: doc.title, summary: doc.summary, interview: id, package: pkg })) location.hash = '#/mine'
-        }, { kind: 'primary', icon: 'plus' }), h('span', { class: 'hint' }, '改了上面的字段，需要重新编译'))))
-    const compileBtn = btn('确认字段并编译技能包', async () => {
-      form.querySelectorAll('.error').forEach(e => { e.hidden = true; e.textContent = '' })
-      const r = await api('interviews/' + id + '/package', { fields: read() })
-      if (r.issues.length) {
-        for (const issue of r.issues) {
-          const box = inputs[issue.field]?.parentElement.querySelector('.error')
-          if (box) { box.textContent = issue.message; box.hidden = false } else toast(issue.message, 'error')
-        }
-        result.replaceChildren()
-        inputs[r.issues.find(i => inputs[i.field])?.field]?.focus()
-        toast('还有 ' + r.issues.length + ' 处需要修改', 'error')
-        return
-      }
-      iv.package = r.package
-      showPackage(r.package)
-      result.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, { kind: 'primary', icon: 'spark', disabled: !!iv.listedSkill })
-    body.replaceChildren(h('div', { class: 'card pad skill-doc' },
-      h('div', {}, h('h2', {}, '确认这份技能的内容'),
-        h('p', { class: 'muted' }, '下面是从你的回答里整理出的内容，可以直接修改。确认后由编译器生成技能包：只收你确认过的字段，会拦下敏感信息、网址和对 AI 的指令，案例原文不会进包。')),
-      form,
-      h('div', { class: 'row wrap' }, compileBtn,
-        open && !iv.listedSkill ? btn('继续聊，补充内容', async () => update(await api('interviews/' + id + '/reopen', {})), { kind: '' }) : null)),
-      result)
-    if (iv.package) showPackage(iv.package)
-  }
-
-  update(iv)
+  if (iv) update(iv)
+  else render()
   return root
 }

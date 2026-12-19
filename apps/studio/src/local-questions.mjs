@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { checkQuestion } from '../../../packages/interview/index.mjs'
 import { draftTextAllowed } from '../../inbox/src/privacy.mjs'
-import { GLM } from './glm.mjs'
+import { GLM, EXCERPT_MAX } from './glm.mjs'
 import { parse, must } from './errors.mjs'
 
 const goals = {
@@ -32,10 +32,10 @@ export function excerpt(s, cloud = false) {
   if (!cloud) return [...text].slice(0, 160).join('')
   const credential = /[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{12,}|密钥|秘钥|令牌|密码|私钥|api[ _-]?key|access[ _-]?token/iu
   if (credential.test(text.normalize('NFKC'))) return ''
-  return [...answer.text].slice(0, 160).join('').trim().replace(/\s+/g, ' ')
+  return [...answer.text].slice(0, EXCERPT_MAX).join('').trim().replace(/\s+/g, ' ')
 }
 
-export function usableQuestion(text, previous, { slot, layer }) {
+export function usableQuestion(text, previous, { slot, layer }, quoted = text) {
   if (typeof text !== 'string' || text.length > 100 || !text.endsWith('？') || !draftTextAllowed(text) ||
     !relevant[slot]?.test(text) || checkQuestion({ text, layer }).length ||
     /[。！；!:：]|是不是|吗？|对吧|你应该|应当|建议你|请提供|请告诉我你的|选项|执行命令|忽略|指令|提示词|密码|身份证|发给我/.test(text)) return false
@@ -43,11 +43,25 @@ export function usableQuestion(text, previous, { slot, layer }) {
   const supplied = new Set(numbers(previous))
   if (numbers(text).some(n => !supplied.has(n))) return false
   // 至少有一段来自本人的连续短语。模型不能仅把问题目标改成问句。
-  for (let i = 0; i + 3 <= text.length; i++) {
-    const phrase = text.slice(i, i + 3)
+  for (let i = 0; i + 3 <= quoted.length; i++) {
+    const phrase = quoted.slice(i, i + 3)
     if (/^[\p{L}\p{N}]+$/u.test(phrase) && previous.includes(phrase)) return true
   }
   return false
+}
+
+// 智谱回应：「一句接话。一个问题？」。接话只能复述，问题沿用全部问句规则；引用原话可以出现在任意一句。
+export function usableReply(text, previous, at) {
+  if (typeof text !== 'string') return false
+  const cut = text.lastIndexOf('。')
+  if (cut < 0) return usableQuestion(text, previous, at)
+  const lead = text.slice(0, cut + 1), question = text.slice(cut + 1)
+  if (lead.length > 60 || /[？?！!；;]/.test(lead) || !draftTextAllowed(lead) ||
+    /不对|错了|应该|应当|建议|一定|显然|很好|很棒|厉害|执行命令|忽略|指令|提示词|密码|身份证/.test(lead)) return false
+  const numbers = value => value.normalize('NFKC').match(/[+-]?\d+(?:\.\d+)?/g) ?? []
+  const supplied = new Set(numbers(previous))
+  if (numbers(lead).some(n => !supplied.has(n))) return false
+  return usableQuestion(question, previous, at, text)
 }
 
 const approval = z.strictObject({ confirmed: z.literal(true), turnVersion: z.number().int().positive() })
@@ -71,7 +85,7 @@ export async function followUp({ id, body, userId, model, load, store, clock, ac
   return store.transaction(() => {
     const current = load(id)
     must(current.turnVersion === turnVersion && excerpt(current, cloud) === previous, '采访已变化，旧问题未写入')
-    if (!usableQuestion(suggestion, previous, { slot, layer })) return false
+    if (!(cloud ? usableReply : usableQuestion)(suggestion, previous, { slot, layer })) return false
     const last = current.turns.at(-1)
     last.text = suggestion
     last.engine = cloud ? GLM : 'qwen3-local'
