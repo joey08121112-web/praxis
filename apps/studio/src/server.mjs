@@ -1,0 +1,338 @@
+// Praxis Studio：新的 Praxis 主应用（首页、发现、采访、我的能力、市场、收益、设置）。
+// 本机多账号。管理密钥只用于进程健康验证和停止，业务接口以登录会话授权。
+import { createServer } from 'node:http'
+import { readFileSync, readdirSync, writeFileSync, lstatSync } from 'node:fs'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { resolve, join } from 'node:path'
+import { z } from 'zod'
+import { Refused } from './service.mjs'
+import { interviewInput as input } from './interview-inputs.mjs'
+import { parse } from './errors.mjs'
+import { agentCard, handleRpc } from './exchange/a2a.mjs'
+import { hash, search } from './exchange/catalog.mjs'
+import { createRunner } from './exchange/runner.mjs'
+import { handleBuyerMcp } from './exchange/mcp.mjs'
+import { openGateway } from './exchange/db.mjs'
+import { workspaces } from './sessions.mjs'
+import { openLocalModel } from '../local-ai/model.mjs'
+import { AccountError, openAccounts, privateDir } from '../../inbox/src/accounts.mjs'
+
+const root = fileURLToPath(new URL('../../../', import.meta.url))
+// 旧页面只传价格或空对象。新版页面同时传入自己看到的版本，避免旧标签页更改另一次发布。
+const listingInput = z.strictObject({ passport: hash.optional() })
+const priceInput = listingInput.extend({ price: z.int().min(1).max(1000) })
+const deleteInput = z.strictObject({ confirmed: z.literal(true), revision: z.int().positive().optional() })
+
+export function config(env = process.env) {
+  const port = Number(env.PRAXIS_STUDIO_PORT || 18760)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('端口无效')
+  return {
+    port,
+    privateSkills: env.PRAXIS_PRIVATE_SKILLS !== '0',
+    localInterview: env.PRAXIS_LOCAL_INTERVIEW === '1',
+    data: resolve(env.PRAXIS_STUDIO_DATA || join(root, '.run/studio')),
+    inboxData: resolve(env.PRAXIS_DATA || join(root, '.run/inbox')),
+    inboxUrl: env.PRAXIS_INBOX_URL || 'http://127.0.0.1:18762',
+    fieldUrl: env.PRAXIS_FIELD_URL || 'http://127.0.0.1:18761'
+  }
+}
+
+function controlKey(dir) {
+  const path = join(dir, 'control.key')
+  try { writeFileSync(path, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 }) }
+  catch (error) { if (error.code !== 'EEXIST') throw error }
+  const st = lstatSync(path)
+  if (!st.isFile() || st.nlink !== 1 || (st.mode & 0o077) || st.uid !== process.getuid()) throw Error('进程凭证须由当前用户独占')
+  const key = readFileSync(path, 'utf8')
+  if (!/^[a-f0-9]{64}$/.test(key)) throw Error('本机凭证格式无效')
+  return key
+}
+
+const MIME = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }
+function loadWeb() {
+  const base = fileURLToPath(new URL('../web/', import.meta.url))
+  const files = new Map()
+  const walk = (dir, prefix) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (lstatSync(full).isDirectory()) walk(full, prefix + name + '/')
+      else if (MIME[name.split('.').pop()]) files.set('/' + prefix + name, [readFileSync(full), MIME[name.split('.').pop()]])
+    }
+  }
+  walk(base, '')
+  // Only the browser-safe interview engine, never expose a filesystem route.
+  for (const name of ['index', 'strategy', 'schema', 'packs', 'engine']) {
+    const mod = name + '.mjs'
+    files.set('/interview/' + mod, [readFileSync(join(root, 'packages/interview', mod)), MIME.js])
+  }
+  files.set('/interview/privacy.mjs', [readFileSync(join(root, 'apps/inbox/src/privacy.mjs')), MIME.js])
+  files.set('/', files.get('/index.html'))
+  return files
+}
+
+function routesFor({ actor, svc, links, personal, device }, accounts, spaces, runner, live) {
+  async function dispatch(order) {
+    if (!order.shared || order.status !== 'escrow') return order
+    // 托管已经提交。交接故障时保留唯一订单，允许按原编号继续或退款。
+    try { await runner.handoff(actor.user.id, order.id) }
+    catch { return { ...svc.order(order.id), handoffPending: true } }
+    return svc.order(order.id)
+  }
+  // 路由表：[方法, 路径正则, 处理函数(参数, 请求体)]
+  return [
+    ['GET', /^\/api\/agent$/, () => ({ ...actor.user.agent, memorySpaceId: actor.user.memorySpaceId })],
+    ['POST', /^\/api\/agent$/, (_, b) => accounts.rename(actor, b)],
+    ['GET', /^\/api\/memories$/, () => svc.memories()],
+    ['GET', /^\/api\/memories\/([\w-]{36})$/, ([id]) => svc.memory(id)],
+    ['POST', /^\/api\/memories$/, (_, b) => svc.addMemory(b)],
+    ['POST', /^\/api\/memories\/([\w-]{36})\/delete$/, ([id], b) => svc.deleteMemory(id, b)],
+    ['GET', /^\/api\/mcp\/grants$/, () => accounts.grants(actor)],
+    ['POST', /^\/api\/mcp\/grants$/, (_, b) => accounts.withStudio(actor, () => accounts.createGrant(actor, b))],
+    ['POST', /^\/api\/mcp\/grants\/([\w-]{36})\/revoke$/, ([id], b) => {
+      if (Object.keys(b).length) throw new Refused('请仅指定授权编号', 400)
+      return accounts.revoke(actor, id)
+    }],
+    ['GET', /^\/api\/home$/, () => svc.home()],
+    ['GET', /^\/api\/personal\/codex$/, () => device.status()],
+    ['POST', /^\/api\/personal\/codex$/, (_, b) => device.pair(b)],
+    ['POST', /^\/api\/personal\/discover$/, (_, b) => personal.discover(b)],
+    ['POST', /^\/api\/personal\/decline$/, (_, b) => personal.decline(b)],
+    ['POST', /^\/api\/personal\/review$/, (_, b) => personal.review(b)],
+    ['POST', /^\/api\/personal\/save$/, (_, b) => personal.save(b)],
+    ['GET', /^\/api\/meta$/, () => svc.meta],
+    ['GET', /^\/api\/discoveries$/, () => svc.discoveries({ all: true })],
+    ['POST', /^\/api\/discoveries\/([\w-]+)$/, ([id], b) => svc.actDiscovery(id, b.action)],
+    ['GET', /^\/api\/agent-drafts$/, () => svc.agentDrafts()],
+    ['POST', /^\/api\/scan$/, (_, b) => svc.scan(b.text)],
+    ['GET', /^\/api\/interviews$/, () => svc.interviews()],
+    ['POST', /^\/api\/interviews$/, (_, b) => svc.startFrom(input.start(b))],
+    ['GET', /^\/api\/interviews\/([\w-]{36})$/, ([id]) => svc.interview(id)],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/answer$/, ([id], b) => svc.answer(id, input.answer(b))],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/question$/, ([id], b) => svc.localQuestion(id, b, live())],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/edit$/, ([id], body) => {
+      const b = input.edit(body)
+      return svc.edit(id, b.turn, b.text, b.turnVersion)
+    }],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/pause$/, ([id]) => svc.pause(id)],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/resume$/, ([id]) => svc.resume(id)],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/finish$/, ([id]) => svc.finish(id)],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/reopen$/, ([id]) => svc.reopen(id)],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/save$/, ([id], b) => svc.save(id, input.save(b))],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/abandon$/, ([id]) => svc.abandon(id)],
+    ['GET', /^\/api\/capabilities$/, () => svc.capabilities()],
+    ['GET', /^\/api\/capabilities\/([\w-]{36})$/, ([id]) => svc.capability(id)],
+    ['GET', /^\/api\/capabilities\/([\w-]{36})\/skill$/, ([id]) => svc.skills.detail(id)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/preview$/, ([id], b) => svc.skills.preview(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/generate$/, ([id], b) => svc.skills.generate(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/trial$/, ([id], b) => svc.skills.run(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/download$/, ([id], b) => svc.skills.download(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/revoke$/, ([id], b) => svc.skills.revoke(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/sale-preview$/, ([id], b) => svc.sale.preview(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/skill\/publish$/, ([id], b) => svc.sale.publish(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/edit$/, ([id], body) => {
+      const b = input.update(body)
+      return svc.editField(id, b.field, b.value, b.contentRevision)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/case$/, ([id], body) => {
+      const b = input.addCase(body)
+      return svc.addCase(id, b.text, b.result, b.contentRevision)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/confirm$/, ([id], b) => svc.confirm(id, input.confirm(b).contentRevision)],
+    ['GET', /^\/api\/capabilities\/([\w-]{36})\/scenario$/, ([id]) => svc.nextScenario(id)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/scenario$/, ([id], b) => svc.nextScenario(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/calibrate$/, ([id], b) => svc.calibrate(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/resolve$/, ([id], body) => {
+      const b = input.resolve(body)
+      return svc.resolve(id, b.index, b.asException, b.validationId)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/scope$/, ([id], body) => {
+      const b = input.scope(body)
+      return svc.setScope(id, b.scope, b.contentRevision, b.grantEpoch)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/submit$/, ([id], b) => svc.submit(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/revoke$/, ([id], b) => svc.revokeRelease(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/archive$/, ([id], b) => svc.archive(id, b)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/delete$/, ([id], b) => {
+      const data = parse(deleteInput, b, '请核对版本并确认删除')
+      return svc.removeCapability(id, data.confirmed, data.revision)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/price$/, ([id], b) => {
+      const data = parse(priceInput, b, '请核对发布凭证和价格')
+      return svc.setPrice(id, data.price, data.passport)
+    }],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/unlist$/, ([id], b) => svc.unlist(id, parse(listingInput, b).passport)],
+    ['POST', /^\/api\/capabilities\/([\w-]{36})\/demo-order$/, ([id]) => svc.demoOrder(id)],
+    ['GET', /^\/api\/market$/, () => svc.market()],
+    ['POST', /^\/api\/market\/(cap-[\w-]{36})\/quote$/, ([id], b) => svc.shared.quote(id, b)],
+    ['GET', /^\/api\/quotes\/([\w-]{36})$/, ([id]) => svc.shared.quoteView(id)],
+    ['GET', /^\/api\/orders\/([\w-]{36})\/receipt$/, ([id]) => svc.shared.receipt(id)],
+    ['GET', /^\/api\/orders\/([\w-]{36})\/verify$/, ([id]) => svc.shared.verify(id)],
+    ['GET', /^\/api\/trade\/grants$/, () => accounts.market.list(actor)],
+    ['POST', /^\/api\/trade\/grants$/, (_, b) => accounts.market.create(actor, b, svc.canServe)],
+    ['POST', /^\/api\/trade\/grants\/([\w-]{36})\/revoke$/, ([id], b) => {
+      if (Object.keys(b).length) throw new Refused('请仅指定授权编号', 400)
+      return accounts.market.revoke(actor, id)
+    }],
+    ['POST', /^\/api\/market\/([\w-]{1,48})\/buy$/, ([id], b) => {
+      const order = svc.buy(id, b)
+      return order.agent ? order : dispatch(order)
+    }],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/dispatch$/, ([id], b) => {
+      if (Object.keys(b).length) throw new Refused('交接时不能更改原订单', 400)
+      const o = svc.order(id)
+      if (!o.shared || o.side !== 'buy') throw new Refused('只能交接本人的跨账号购买订单', 403)
+      return dispatch(o)
+    }],
+    ['GET', /^\/api\/orders$/, () => svc.orders()],
+    ['GET', /^\/api\/orders\/([\w-]{36})$/, ([id]) => svc.order(id)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/accept$/, ([id], b) => svc.accept(id, b)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/refund$/, ([id], b) => svc.refund(id, b)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/return-expired$/, ([id], b) => svc.shared.returnExpired(id, b)],
+    ['GET', /^\/api\/orders\/([\w-]{36})\/draft$/, ([id]) => svc.draftDelivery(id)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/deliver$/, ([id], b) => svc.deliver(id, b)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/demo-accept$/, ([id]) => svc.demoAccept(id)],
+    ['GET', /^\/api\/wallet$/, () => svc.wallet()],
+    ['GET', /^\/api\/earnings$/, () => svc.earnings()],
+    ['GET', /^\/api\/integrations$/, () => svc.integrations()],
+    ['GET', /^\/api\/settings$/, () => svc.settings()],
+    ['POST', /^\/api\/settings$/, (_, b) => {
+      const prefs = svc.updateSettings(b)
+      if (b.memory || b.interview) spaces.invalidate(actor.user.id)
+      return prefs
+    }],
+    ['GET', /^\/api\/export$/, () => svc.exportAll()],
+    ['POST', /^\/api\/wipe$/, (_, b) => {
+      const result = svc.wipe(b.confirmed)
+      accounts.market.revokeAll(actor.user.id)
+      accounts.setEnabled(actor, false)
+      spaces.invalidate(actor.user.id, { drop: true })
+      return result
+    }],
+    // 一次性短票据，审核会话随父登录注销。
+    ['POST', /^\/api\/links\/inbox$/, async () => { const url = await links.inboxLink(); if (!url) throw new Refused('草稿箱尚未初始化', 503); return { url } }],
+    ['POST', /^\/api\/links\/field$/, () => ({ url: links.fieldLink() })]
+  ]
+}
+
+export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel } = {}) {
+  process.umask(0o077)
+  const key = controlKey(privateDir(cfg.data))
+  const accounts = openAccounts(cfg.inboxData)
+  const gateway = openGateway(cfg.data)
+  const model = cfg.privateSkills === false ? null : questionModel ?? (cfg.localInterview ? openLocalModel() : null)
+  const spaces = workspaces(cfg, accounts, { clock, patternSource, model })
+  let web = loadWeb()
+  const origin = 'http://127.0.0.1:' + cfg.port
+  const now = clock ?? (() => new Date().toISOString())
+  const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false)
+  const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
+    const { method, headers } = req
+    const url = req.url.split('?')[0]
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)) }
+    try {
+      if (headers.host !== '127.0.0.1:' + cfg.port || (headers.origin && headers.origin !== origin)) return send(403, { error: '来源不允许' })
+      if (process.env.PRAXIS_STUDIO_LIVE === '1' && method === 'GET' && !url.startsWith('/api/')) web = loadWeb()
+      if (method === 'GET' && web.has(url)) {
+        const [blob, type] = web.get(url)
+        res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
+        return res.end(blob)
+      }
+      if (method === 'GET' && /^\/health\/[a-f0-9]{32}$/.test(url)) return send(200, { proof: createHmac('sha256', key).update(url).digest('hex') })
+      if (method === 'POST' && url === '/api/stop') {
+        if (!authorized(headers, key)) return send(401, { error: '需要本机凭证' })
+        send(200, {}); server.close(() => process.exit(0)); return
+      }
+      if (method === 'GET' && req.url === '/.well-known/agent-card.json') return send(200, agentCard(origin))
+      const integration = ['/a2a/v1', '/agent/search', '/mcp/buyer'].includes(url)
+      if (integration && method !== 'POST') {
+        res.setHeader('Allow', 'POST')
+        return send(405, { error: '仅支持 POST' })
+      }
+      if (!integration && !url.startsWith('/api/')) return send(404, { error: '未找到' })
+      if (req.url !== url) return send(400, { error: '业务接口不接受查询参数' })
+      let body = {}
+      if (method === 'POST') {
+        if (headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(415, { error: '需要 JSON' })
+        const chunks = []; let size = 0
+        for await (const chunk of req) { size += chunk.length; if (size > 65536) return send(413, { error: '请求超过 64 KB' }); chunks.push(chunk) }
+        try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return send(400, { error: '无效 JSON' }) }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: '无效参数' })
+      }
+      if (integration) {
+        const token = /^Bearer ((?:trade|job)_[a-f0-9]{64})$/.exec(headers.authorization)?.[1]
+        const client = () => accounts.market.resolve(token) || runner.resolve(token)
+        const caller = client()
+        if (!caller) {
+          res.setHeader('WWW-Authenticate', 'Bearer')
+          return send(401, { error: '交易授权无效或已过期' })
+        }
+        if (url === '/a2a/v1') {
+          const result = await handleRpc(gateway, caller, body, headers['a2a-version'], now, runner.runSeller, cfg.privateSkills !== false)
+          if (!client()) return send(401, { error: '交易授权已撤销' })
+          return send(200, result)
+        }
+        if (caller.permission !== 'buyer_agent' || caller.task) return send(403, { error: '需要买方 Agent 授权' })
+        if (url === '/agent/search') return send(200, search(gateway, caller.id, body))
+        return await handleBuyerMcp(req, res, body, origin, token)
+      }
+      const auth = /^\/api\/auth\/(login|register)$/.exec(url)
+      if (method === 'POST' && auth) {
+        const result = await accounts.authenticate(auth[1], body)
+        if (auth[1] === 'register' && onRegister) onRegister(accounts, accounts.session(result.token))
+        return send(200, result)
+      }
+      const token = /^Bearer (studio_[a-f0-9]{64})$/.exec(headers.authorization)?.[1]
+      const actor = accounts.session(token)
+      if (!actor) return send(401, { error: '请先登录 Praxis' })
+      if (['userId', 'owner', 'ownerId', 'account', 'accountId', 'agentId', 'memorySpaceId', 'spaceId'].some(k => Object.hasOwn(body, k))) {
+        return send(400, { error: '身份由登录会话确定' })
+      }
+      if (method === 'GET' && url === '/api/auth/me') return send(200, { user: actor.user, expires: actor.expires })
+      if (method === 'POST' && url === '/api/auth/logout') {
+        accounts.logout(token)
+        spaces.invalidate(actor.user.id, { hash: actor.hash, drop: true })
+        return send(200, { signedOut: true })
+      }
+      if (method === 'POST' && url === '/api/auth/password') {
+        const result = await accounts.changePassword(actor, body)
+        spaces.invalidate(actor.user.id, { drop: true })
+        return send(200, result)
+      }
+      const result = await spaces.use(actor, ctx => {
+        const live = () => {
+          const controller = new AbortController()
+          res.once('close', () => controller.abort())
+          const signal = AbortSignal.any([controller.signal, ctx.cancellation.signal])
+          return { signal, active: () => !ctx.closed && !res.destroyed && !!accounts.session(token) }
+        }
+        const route = routesFor(ctx, accounts, spaces, runner, live).find(([m, re]) => m === method && re.test(url))
+        if (!route) throw new Refused('未找到', 404)
+        return route[2](route[1].exec(url).slice(1), body)
+      })
+      if (!accounts.session(token)) return send(401, { error: '请重新登录' })
+      return send(200, result)
+    } catch (e) {
+      if (res.headersSent) return res.end()
+      if (e instanceof Refused || e instanceof AccountError) return send(e.code, { error: e.message })
+      if (!quiet) console.error('Studio 请求处理失败', e.name)
+      send(500, { error: '本机服务出错，请稍后重试' })
+    }
+  })
+  server.listen(cfg.port, '127.0.0.1', () => { if (!quiet) console.error('Praxis 已启动 ' + origin) })
+  server.on('close', () => { runner.close(); spaces.close(); gateway.close(); accounts.close() })
+  return { server, origin, localInterview: !!model }
+}
+
+function authorized(headers, key) {
+  const token = Buffer.from(headers.authorization || '')
+  const expected = Buffer.from('Bearer ' + key)
+  return token.length === expected.length && timingSafeEqual(token, expected)
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) start()

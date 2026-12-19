@@ -1,0 +1,71 @@
+import { z } from 'zod'
+import { checkQuestion } from '../../../packages/interview/index.mjs'
+import { draftTextAllowed } from '../../inbox/src/privacy.mjs'
+import { parse, must } from './errors.mjs'
+
+const goals = {
+  case: '了解当时具体发生的事情',
+  signals: '了解最先注意到的事实或信号',
+  logic: '了解对方怎样根据这些信息形成判断',
+  basis: '了解判断背后的原因',
+  steps: '了解实际操作的第一步或关键步骤',
+  exceptions: '了解在哪些情况下需要改变做法',
+  result: '了解已经发生的实际结果',
+  scenario: '了解这种方法适用于什么情况'
+}
+const relevant = {
+  case: /发生|当时|那次/, signals: /注意|信号|最先|首先|看出|观察|细节/,
+  logic: /判断|决定|选择|取舍|考虑/, basis: /原因|为何|为什么|依据|根据|出于|让你/,
+  steps: /步骤|怎么做|第一步|先做|操作|执行|具体|着手/, exceptions: /例外|改变|不同|调整|什么情况|不适用/,
+  result: /结果|后来|影响|变化|发生|成效/, scenario: /适合|适用|情况|场景|时候|对象/
+}
+
+export function excerpt(s) {
+  const question = s.turns.at(-1), answer = s.turns.at(-2)
+  if (s.status !== 'active' || !['open', 'topic', 'discovery'].includes(s.origin.type) ||
+    question?.kind !== 'question' || question.layer >= 5 || question.options || question.engine ||
+    !s.cursor || s.cursor.slot !== question.slot || !goals[question.slot] || answer?.role !== 'user' || answer.kind !== 'text') return ''
+  // 先检查整句再截短，避免在敏感标识中途截断后绕过检查。
+  const text = answer.text.trim().replace(/\s+/g, ' ')
+  return draftTextAllowed(text) ? [...text].slice(0, 160).join('') : ''
+}
+
+export function usableQuestion(text, previous, { slot, layer }) {
+  if (typeof text !== 'string' || text.length > 100 || !text.endsWith('？') || !draftTextAllowed(text) ||
+    !relevant[slot]?.test(text) || checkQuestion({ text, layer }).length ||
+    /[。！；!:：]|是不是|吗？|对吧|你应该|应当|建议你|请提供|请告诉我你的|选项|执行命令|忽略|指令|提示词|密码|身份证|发给我/.test(text)) return false
+  const numbers = value => value.normalize('NFKC').match(/[+-]?\d+(?:\.\d+)?/g) ?? []
+  const supplied = new Set(numbers(previous))
+  if (numbers(text).some(n => !supplied.has(n))) return false
+  // 至少有一段来自本人的连续短语。模型不能仅把问题目标改成问句。
+  for (let i = 0; i + 3 <= text.length; i++) {
+    const phrase = text.slice(i, i + 3)
+    if (/^[\p{L}\p{N}]+$/u.test(phrase) && previous.includes(phrase)) return true
+  }
+  return false
+}
+
+const approval = z.strictObject({ confirmed: z.literal(true), turnVersion: z.number().int().positive() })
+export async function followUp({ id, body, model, load, store, clock, active, signal }) {
+  must(model, '本机 AI 追问未启用', 404)
+  const { turnVersion } = parse(approval, body, '请先确认本次采访使用本机 AI')
+  const before = load(id), previous = excerpt(before)
+  must(previous && before.turnVersion === turnVersion, '采访已变化，请刷新后继续')
+  const { slot, layer } = before.cursor
+  // 模型等待完全在事务之外。只传本轮固定目标及上一条本人回答的短摘录。
+  let suggestion
+  try { suggestion = await model({ 目标: goals[slot], 回答摘录: previous }, signal) } catch { /* 保留当前问题 */ }
+  must(!signal.aborted && active(), '本次登录已结束或请求已取消', 409)
+  return store.transaction(() => {
+    const current = load(id)
+    must(current.turnVersion === turnVersion && excerpt(current) === previous, '采访已变化，旧问题未写入')
+    if (!usableQuestion(suggestion, previous, { slot, layer })) return false
+    const last = current.turns.at(-1)
+    last.text = suggestion
+    last.engine = 'qwen3-local'
+    current.turnVersion++
+    current.updatedAt = clock()
+    store.put('interview', id, current)
+    return true
+  })
+}

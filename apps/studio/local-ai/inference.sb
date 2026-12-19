@@ -1,0 +1,10 @@
+(version 1)
+; MLX uses Metal and system libraries. Deny network and file writes outside the private scratch directory.
+(allow default)
+(deny network*)
+(deny process-fork)
+(deny file-write*)
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/folders") (subpath "/private/tmp"))
+(allow file-read* (subpath (param "VENV")) (subpath (param "WEIGHTS")) (literal (param "PROGRAM")))
+(allow file-read-metadata)
+(allow file-read* file-write* (subpath (param "TMP")) (literal "/dev/null"))

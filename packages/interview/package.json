@@ -1,0 +1,9 @@
+{
+  "name": "praxis-interview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Praxis 共享采访策略、个人能力结构与质量标准（平台内采访与 Personal Agent Skill 共用）",
+  "exports": "./index.mjs",
+  "scripts": { "test": "node --test test/*.test.mjs" }
+}

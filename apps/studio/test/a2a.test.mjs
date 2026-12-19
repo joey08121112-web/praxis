@@ -1,0 +1,177 @@
+import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import assert from 'node:assert/strict'
+import { AgentCard } from '@a2a-js/sdk'
+import { draftInput } from '../../inbox/src/drafts.mjs'
+import { a2a } from '../src/exchange/client.mjs'
+import { openBuyer } from './protocol-client.mjs'
+import { environment, publishExample, grant, rules, purchase, buyPath, requestQuote } from './exchange-fixture.mjs'
+
+const params = x => ({ action: 'request_quote', itemId: x.itemId, passport: x.passport, maxPrice: x.price })
+const taskRef = task => ({ taskId: task.id, contextId: task.contextId })
+const lookup = (q, o, requestId = randomUUID()) => ({ taskId: q.taskId, contextId: q.contextId, orderId: o.id, requestId })
+const apiType = { 'Content-Type': 'application/json', 'A2A-Version': '1.0' }
+
+test('独立买方 stdio MCP 和卖方进程以 A2A 完成一单；只有本人能确认和放款', async t => {
+  const { origin, seller, buyer, third } = await environment(t)
+  const x = await publishExample(seller, rules)
+  const card = await (await fetch(origin + '/.well-known/agent-card.json')).json()
+  const decoded = AgentCard.fromJSON(card)
+  assert.equal(decoded.supportedInterfaces[0].protocolVersion, '1.0')
+  assert.equal(decoded.supportedInterfaces[0].url, origin + '/a2a/v1')
+  assert(!JSON.stringify(card).includes(x.itemId))
+  const g = await buyer('trade/grants', grant('Codex'))
+  const client = await openBuyer(t, origin, g.token)
+  const hits = await client('search_market', { query: '报表', maxPrice: x.price })
+  assert.equal(hits.total, 1)
+  assert.equal((await client('search_market', { maxPrice: x.price - 1 })).total, 0)
+  const [hit] = hits.items
+  assert.equal(hit.id, x.itemId)
+  assert(!JSON.stringify(hit).includes(rules.rules[0].answer))
+  const request = { itemId: hit.id, passport: hit.passport.hash, maxPrice: hit.price, requestId: randomUUID() }
+  const q = await client('request_quote', request)
+  assert.equal(q.state, 'TASK_STATE_INPUT_REQUIRED')
+  assert.equal(q.confirmUrl, origin + '/#/quote/' + q.taskId)
+  assert.equal((await client('request_quote', request)).taskId, q.taskId)
+  await client('request_quote', { ...request, maxPrice: 65 }, true)
+  await client('dispatch_task', lookup(q, { id: randomUUID() }), true)
+  assert.equal((await buyer('orders')).length, 0)
+  const r = await buyer('quotes/' + q.taskId)
+  await buyer(buyPath(x), purchase(r), 409)
+  await third(buyPath(x), purchase(r, { shareWithAgent: true }), 404)
+  const order = await buyer(buyPath(x), purchase(r, { shareWithAgent: true }))
+  assert.equal(order.status, 'escrow')
+  assert.equal((await client('get_task', { taskId: q.taskId })).orderId, order.id)
+  const args = lookup(q, order)
+  await client('dispatch_task', { ...args, contextId: randomUUID() }, true)
+  const report = await client('dispatch_task', args)
+  assert.equal(report.state, 'TASK_STATE_COMPLETED')
+  assert.equal(report.orderState, 'delivered')
+  assert.equal(report.integrityChecked, true)
+  assert.equal(report.report, rules.rules[1].answer)
+  assert(!JSON.stringify(report).includes(rules.rules[0].answer))
+  assert.deepEqual(await client('dispatch_task', args), report)
+  assert.equal((await seller('wallet')).earned, 0)
+  assert.equal((await buyer('wallet')).held, x.price)
+  const path = 'orders/' + order.id
+  const delivered = await buyer(path)
+  assert.equal(delivered.delivery.via, 'rules')
+  assert.equal(delivered.delivery.hash, report.reportHash)
+  assert.equal((await seller(path)).events.length, 3)
+  const unauthorized = await fetch(origin + '/api/' + path + '/accept', { method: 'POST', headers: { ...apiType, Authorization: 'Bearer ' + g.token },
+    body: JSON.stringify({ reportHash: report.reportHash, confirmed: true }) })
+  assert.equal(unauthorized.status, 401)
+  await buyer(path + '/accept', { confirmed: true, reportHash: report.reportHash })
+  assert.equal((await seller('wallet')).earned, x.price)
+  const result = await client('get_task', { taskId: q.taskId })
+  assert.equal(result.orderState, 'completed')
+  const otherGrant = await buyer('trade/grants', grant('Claude'))
+  const other = await openBuyer(t, origin, otherGrant.token, 'http')
+  await other('get_task', { taskId: q.taskId }, true)
+  await buyer('trade/grants/' + g.id + '/revoke', {})
+  await client('get_task', { taskId: q.taskId }, true)
+  assert.equal((await other('search_market', { query: '报表' })).total, 1)
+})
+
+test('Streamable HTTP 询价与独立卖方 SDK。跨版本、跨账号、伪造输入、重复交付和撤销', async t => {
+  const { origin, seller, buyer, third } = await environment(t)
+  const item = await publishExample(seller, { mode: 'external', confirmed: true })
+  const bg = await buyer('trade/grants', grant('Claude'))
+  const agent = await openBuyer(t, origin, bg.token, 'http')
+  const sg = await seller('trade/grants', grant('提供者', item.passport))
+  await third('trade/grants', grant('提供者', item.passport), 403)
+  const sellerClient = await a2a(origin, sg.token)
+  const buyerClient = await a2a(origin, bg.token)
+  const { action, ...data } = params(item)
+  const q = await agent('request_quote', { ...data, requestId: randomUUID() })
+  const order = await buyer(buyPath(item), purchase(q.quote, { shareWithAgent: true }))
+  const o = lookup(q, order)
+  const pending = 'orders/' + order.id
+  assert.equal((await seller(pending)).problem, undefined)
+  await seller(pending + '/receipt', undefined, 403)
+  await seller(pending + '/draft', undefined, 409)
+  await seller(pending + '/deliver', { text: '此时不应该能够抢先交付结果' }, 409)
+  assert.equal((await sellerClient.list()).totalSize, 0)
+  await assert.rejects(sellerClient.get(o.taskId))
+  const sent = await agent('dispatch_task', o)
+  assert.equal(sent.state, 'TASK_STATE_WORKING')
+  await assert.rejects(buyerClient.cancel(o.taskId))
+  const tasks = await sellerClient.list({ status: 'TASK_STATE_WORKING', pageSize: 10 })
+  assert.equal(tasks.totalSize, 1)
+  const queued = tasks.tasks[0]
+  assert.equal(queued.status.message, undefined)
+  assert(!JSON.stringify(queued).includes(order.problem))
+  const otherKey = await seller('trade/grants', grant('另一个执行端', item.passport))
+  const otherClient = await a2a(origin, otherKey.token)
+  await assert.rejects(buyerClient.claim(queued))
+  const task = await sellerClient.claim(queued)
+  assert.deepEqual(await sellerClient.claim(queued), task)
+  await assert.rejects(otherClient.claim(queued))
+  await assert.rejects(otherClient.get(queued.id))
+  assert.equal((await otherClient.list()).totalSize, 0)
+  const input = task.status.message.parts[0].data
+  assert.equal(input.problem, order.problem)
+  assert.equal(input.orderId, order.id)
+  const text = '让客户在已有系统里完成两次准备工作，记录每次操作耗时。'
+  const report = { action: 'deliver', orderId: input.orderId, inputHash: input.inputHash, text }
+  await assert.rejects(buyerClient.send(report, taskRef(task)))
+  await assert.rejects(sellerClient.send({ ...report, inputHash: 'f'.repeat(64) }, taskRef(task)))
+  const sentBySeller = await sellerClient.send(report, taskRef(task))
+  assert.equal(sentBySeller.status.state, 'TASK_STATE_COMPLETED')
+  await assert.rejects(sellerClient.send(report, taskRef(task)))
+  const result = await agent('get_task', { taskId: task.id })
+  assert.equal(result.report, text)
+  await buyer('orders/' + order.id + '/refund', { reason: '缺少必要的验证条件' })
+  await assert.rejects(sellerClient.get(task.id))
+  const afterRefund = await buyerClient.get(task.id)
+  assert.equal(afterRefund.metadata.orderState, 'refunded')
+  assert.equal(afterRefund.status.state, 'TASK_STATE_COMPLETED')
+  assert.equal(afterRefund.artifacts, undefined)
+  assert.equal((await seller('wallet')).earned, 0)
+  const second = await buyerClient.send(params(item))
+  await buyerClient.cancel(second.id)
+  const quote = second.status.message.parts[0].data.quote
+  await buyer(buyPath(item), purchase(quote, { shareWithAgent: true }), 409)
+  const last = await buyerClient.send(params(item))
+  await buyer('trade/grants/' + bg.id + '/revoke', {})
+  await buyer(buyPath(item), purchase(last.status.message.parts[0].data.quote, { shareWithAgent: true }), 409)
+  await assert.rejects(buyerClient.list())
+})
+
+test('个人与草稿令牌不可接入交易网关，交易授权不读记忆；A2A 协议差错与改密吊销', async t => {
+  const { origin, buyer } = await environment(t)
+  const invoke = (token, body, version = '1.0') => fetch(origin + '/a2a/v1', { method: 'POST', body: JSON.stringify(body),
+    headers: { ...apiType, 'A2A-Version': version, Authorization: 'Bearer ' + token } })
+  const draft = await buyer('mcp/grants', { ...grant('草稿'), permission: 'draft_only' })
+  const list = { jsonrpc: '2.0', id: 4, method: 'ListTasks', params: {} }
+  assert.equal((await invoke(draft.token, list)).status, 401)
+  assert.equal((await invoke(buyer.token, list)).status, 401)
+  const g = await buyer('trade/grants', grant('买手'))
+  const input = { requestId:randomUUID(),permission:'draft_only',kind:'general',source:'合成',title:'本地草稿',
+    situation:'何时需要增加功能',steps:['先验证是否有真实需求'],limits:'仅限试验' }
+  assert(draftInput.safeParse(input).success)
+  assert(!draftInput.safeParse({...input,permission:'buyer_agent'}).success)
+  assert(!draftInput.safeParse({...input,permission:'seller_tasks'}).success)
+  assert(!draftInput.safeParse({...input,title:g.token}).success)
+  assert(!draftInput.safeParse({...input,situation:'job_'+'0'.repeat(64)}).success)
+  assert.equal((await fetch(origin + '/api/memories', { headers: { Authorization: 'Bearer ' + g.token } })).status, 401)
+  assert.equal((await (await invoke(g.token, list, '0.3')).json()).error.code, -32009)
+  assert.equal((await (await invoke(g.token, { ...list, method: 'Pay' })).json()).error.code, -32601)
+  assert.equal((await (await invoke(g.token, { ...list, method: 'SendMessage', params: { message: { data: 'bad' } } })).json()).error.code, -32602)
+  await buyer('auth/password', { password: buyer.credentials.password, next: randomUUID() })
+  assert.equal((await invoke(g.token, list)).status, 401)
+})
+
+test('本机卖方 Agent 对无匹配或冲突的问题停下，作者可按订单原版本人工接手', async t => {
+  const { buyer, seller } = await environment(t)
+  const item = await publishExample(seller, rules)
+  for (const problem of ['合同规定的报表怎么处理？', '一般的新功能应该如何排期？', '尚未确认客户需要报表，怎么办？']) {
+    const q = await requestQuote(buyer, item)
+    const o = await buyer(buyPath(item), purchase(q, { problem }))
+    assert.equal(o.assistance, 'manual')
+    assert.equal(o.status, 'escrow')
+    assert.equal(o.delivery, undefined)
+    await seller('orders/' + o.id + '/deliver', { text: '请先明确范围，结合工期和需求频率制定一个小步验证方案。' })
+    await buyer('orders/' + o.id + '/refund', { reason: '用户决定取消' })
+  }
+})
