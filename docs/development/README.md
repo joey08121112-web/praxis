@@ -117,7 +117,7 @@ node --test tests/e2e/personal-agent.test.mjs
 | `npm run test:a2a-clients` | macOS 本机需 Codex CLI 和 Claude Code。临时配置只允许指定回环端口，模拟模型响应，实测两种客户端的四个 MCP 工具 |
 | `npm run test:a2a-clients -- --skill` | 在两个客户端分别询价、取回已确认的输入摘要、调用封存版本并核对回执，模拟本人签收或退款 |
 | `npm run me:verify` | Node.js 无网络重放样例。追加 `-- 凭证文件路径` 可复核导出的私密订单 |
-| `npm run me:package` | 构建与固定 Wasm 指纹比对、Rust 合约测试、cosmwasm-check、官方虚拟机重放、生成 Schema 和白名单 ZIP |
+| `npm run me:package` | 构建与固定 Wasm 指纹比对、Rust 合约测试、cosmwasm-check、官方虚拟机重放、生成 Schema 和白名单 ZIP。macOS 上执行新构建的 Schema 和重放工具前会做本机 ad-hoc 重签名 |
 | `npm run demo:a2a -- --check-me` | 打包后可单独重跑。在新订单上绑定合成 ME 地址，将未签名的 protobuf 解码后送入 cosmwasm-vm，对照放款和退款。打包步骤已包含此检查 |
 
 打包需 Rustup、1.80.0 工具链和 wasm32 目标、cosmwasm-check 1.5.11、zip 与 unzip。具体版本与复现命令见[合约手册](../../packages/exchange/README.md)。发布文件写到 `target/releases/`。改动合约代码后应重新核对二进制、部署参数、UI 单位、回执编码和升级方案。发现现有共享交易库与 Wasm 指纹不一致时必须先处理旧单，不能通过删除校验或重置账本绕过。

@@ -114,7 +114,7 @@ npm run sandbox   # 一次性体验环境：临时目录 + 随机端口，退出
 | `POST /api/market/:id/buy` | 共享交易提交 `problem`、`confirmed: true`、`quoteId` 和 `passport`。Agent 报价另需 `shareWithAgent: true` |
 | `POST /api/orders/:id/dispatch` | 仅买家交接已托管订单或重试，无需重复扣款 |
 | `GET /api/orders/:id/{verify,receipt}` | 本地 Wasm 重放，返回核对结果或完整私密凭证 |
-| `POST /api/orders/:id/return-expired` | 作者确认到期退款，款项只能退还原买家 |
+| `POST /api/orders/:id/settle-expired` | 任一方触发逾期结算：交付前逾期退回原买家，交付后验收期满结算给作者（1.1 及更早的订单仍退回买家） |
 | `GET/POST /api/trade/grants`、`POST /api/trade/grants/:id/revoke` | 列出、签发或撤销本人的独立交易客户端授权 |
 | `GET /api/orders[/:id]`、`GET /api/orders/:id/draft` | 订单；卖家交付草稿（由本人能力内容生成） |
 | `POST /api/orders/:id/{accept,refund,deliver,demo-accept}` | 买家签收 / 退款；卖家交付；替演示买家签收 |
