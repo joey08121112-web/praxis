@@ -6,7 +6,8 @@ import { sample, example, product, productCase } from './sample.mjs'
 const client = new Client({ name: 'praxis-synthetic-demo', version: '0.1.0' })
 const transport = new StdioClientTransport({
   command: process.execPath, args: [fileURLToPath(new URL('../src/server.mjs', import.meta.url))],
-  env: { PRAXIS_CHANNEL: 'demo', ...(process.env.PRAXIS_DATA ? { PRAXIS_DATA: process.env.PRAXIS_DATA } : {}) }
+  env: Object.fromEntries(['PRAXIS_DATA', 'PRAXIS_MCP_TOKEN', 'PRAXIS_MCP_TOKEN_FILE']
+    .filter(k => process.env[k]).map(k => [k, process.env[k]]))
 })
 async function call(name, args) {
   const result = await client.callTool({ name: 'praxis_' + name, arguments: args })

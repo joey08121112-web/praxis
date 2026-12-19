@@ -1,8 +1,10 @@
 'use strict'
 const $ = id => document.getElementById(id)
-const key = location.hash.slice(1) || sessionStorage.getItem('reviewKey')
+const ticket = location.hash.slice(1)
+let key = ticket || sessionStorage.getItem('reviewSession')
 if (location.hash) history.replaceState(null, '', '/')
-if (key) sessionStorage.setItem('reviewKey', key)
+sessionStorage.removeItem('reviewKey')
+if (ticket) sessionStorage.removeItem('reviewSession')
 
 let current
 function message(text) {
@@ -14,7 +16,15 @@ async function api(action, body = {}) {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify(body), redirect: 'error'
   })
-  if (res.status === 401) throw Error('请双击项目目录中的「打开草稿箱.command」，使用本机作者身份进入。')
+  if (res.status === 401) {
+    sessionStorage.removeItem('reviewSession')
+    current = key = null
+    PraxisHandoff.cancel()
+    $('workspace').hidden = true
+    $('queue').replaceChildren()
+    $('detail').replaceChildren()
+    throw Error('请登录 Praxis 并从「我的经验」重新打开草稿箱。')
+  }
   const value = await res.json()
   if (!res.ok) throw Error(value.error || '请求失败，请刷新后重试。')
   return value
@@ -100,4 +110,13 @@ async function load() {
   show(drafts.find(d => d.draftId === current?.draftId) || drafts[0], feedback)
 }
 $('reload').onclick = run(load)
-run(load)()
+run(async () => {
+  if (ticket) {
+    const session = await api('session')
+    key = session.token
+    sessionStorage.setItem('reviewSession', key)
+  }
+  await load()
+})()
+window.addEventListener('pageshow', e => { if (e.persisted) run(load)() })
+window.addEventListener('focus', () => { if (key && current) run(async () => { await api('list') })() })

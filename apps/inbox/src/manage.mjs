@@ -3,7 +3,7 @@ import { randomBytes, createHmac } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { origin, localKey } from './paths.mjs'
-const key = localKey('author')
+const key = localKey('control')
 async function online() {
   const path = '/health/' + randomBytes(16).toString('hex')
   let response
@@ -32,6 +32,6 @@ if (command === 'stop') {
     for (let i = 0; i < 50 && !running; i++) { await sleep(120); running = await online() }
   }
   if (!running) throw Error('启动失败，运行 npm start 查看错误。')
-  if (command === 'open') execFileSync('/usr/bin/open', [origin + '/#' + key])
+  if (command === 'open') execFileSync('/usr/bin/open', ['http://127.0.0.1:18760/#/intel/experience'])
   console.log('本地草稿箱正在运行 ' + origin)
 }

@@ -1,15 +1,15 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { draftTextAllowed } from './privacy.mjs'
 
 export class Refused extends Error {}
 const requireTrue = (condition, message) => { if (!condition) throw new Refused(message) }
 
-// Reject some obvious identifiers before writing. This is not reliable anonymization.
-const sensitive = /[\p{Cc}\p{Cf}\uFFFD<>@]|(?:https?:|www\.|[a-z]:\\|\/Users\/|\/home\/|-----BEGIN|sk[-_]|Bearer\s+|(?:密码|私钥|身份证|电话|姓名|密钥|password|api[_-]?key)\s*[:=：])|(?:\d[\s-]*){10}/iu
 const short = (max) => z.string().trim().min(1).max(max)
-  .refine(value => !sensitive.test(value.normalize('NFKC')), '请移除疑似隐私、密钥、网址或控制字符')
-const permission = z.literal('draft_only').describe('仅在作者允许将脱敏摘要保存在本地草稿箱时传入')
+  .refine(draftTextAllowed, '请移除疑似隐私、密钥、网址或控制字符')
+// 交易权限单独在 market-access.mjs 校验。禁止用买卖双方的授权或令牌提交私有草稿。
+const permission = z.literal('draft_only').describe('仅限作者确认的脱敏草稿。买卖授权不能写入草稿箱，草稿确认不授权 Skill 出售或执行')
 export const ref = z.strictObject({ draftId: z.uuid() })
 export const draftInput = z.strictObject({
   requestId: z.uuid().describe('重试时沿用同一个 UUID'),
@@ -60,7 +60,7 @@ export function exportText(draft) {
 
 export function openInbox(path) {
   const db = new DatabaseSync(path)
-  db.exec('PRAGMA busy_timeout = 4000; PRAGMA foreign_keys = ON;')
+  db.exec('PRAGMA busy_timeout = 4000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;')
   db.exec('CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, channel TEXT NOT NULL, request TEXT NOT NULL, body TEXT NOT NULL, created TEXT NOT NULL, note TEXT, UNIQUE(channel, request));' +
     'CREATE TABLE IF NOT EXISTS examples (draft TEXT NOT NULL REFERENCES drafts(id) ON DELETE CASCADE, request TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(draft, request));')
   // One writer at a time across stdio processes and the local reviewer.

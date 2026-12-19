@@ -19,7 +19,7 @@ test('浏览器 · 需作者确认、下载内容与预览一致、反馈可查�
   page.setDefaultTimeout(5000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  await page.goto(base + '/#' + key('author'))
+  await page.goto(base + '/#' + key('ticket'))
   await page.locator('#title').waitFor()
   assert.equal(page.url(), base + '/')
   assert.equal(await page.locator('#title').textContent(), sample.title)

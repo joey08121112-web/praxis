@@ -2,10 +2,28 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { existsSync, chmodSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { sample, example } from '../examples/sample.mjs'
 import { setup } from './harness.mjs'
 import { validate, exportText } from '../src/drafts.mjs'
+
+test('stdio 私有授权文件可用，缺少授权、旧通道名、权限过宽、链接或凭证冲突均拒绝', async t => {
+  const { dir, key, connect } = await setup(t)
+  const file = join(dir, 'synthetic-token')
+  const credentials = { PRAXIS_MCP_TOKEN_FILE: file }
+  writeFileSync(file, key('agent') + '\n', { mode: 0o600 })
+  const { data } = await connect('test-file', credentials)
+  const ref = await data('create_draft', sample)
+  const http = await connect('http')
+  assert.equal((await http.data('preview_skill', { draftId: ref.draftId })).title, sample.title)
+  await assert.rejects(connect('test-file', { PRAXIS_CHANNEL: 'legacy' }))
+  await assert.rejects(connect('test-file', { ...credentials, PRAXIS_MCP_TOKEN: key('agent') }))
+  symlinkSync(file, file + '-link')
+  await assert.rejects(connect('test-file', { PRAXIS_MCP_TOKEN_FILE: file + '-link' }))
+  chmodSync(file, 0o640)
+  await assert.rejects(connect('test-file', credentials))
+})
 
 test('stdio · 五项工具、重复请求、跨通道隔离与持久化', async t => {
   const { connect, post } = await setup(t)
