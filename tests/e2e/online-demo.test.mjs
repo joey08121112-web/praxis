@@ -67,7 +67,7 @@ async function openDemo(t, questionModel) {
   return { page, button, check, errors }
 }
 
-test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能、和 AI 对话生成技能并上架，每页都有演示说明且不请求本机接口', { timeout: 45000 }, async t => {
+test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能、和 AI 对话确认字段、编译技能包并上架，每页都有演示说明且不请求本机接口', { timeout: 45000 }, async t => {
   const { page, button, check, errors } = await openDemo(t)
   await button('上架技能').first().click()
   const dlg = page.locator('dialog')
@@ -88,7 +88,7 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   await page.getByRole('heading', { name: '我在卖' }).waitFor()
   await check('我的技能')
 
-  // 和 AI 对话生成技能：未配置智谱时按规则提问，结束后整理成 SKILL.md，预填上架
+  // 和 AI 对话生成技能：未配置智谱时按规则提问，结束后逐项确认字段，经编译器生成技能包再上架
   await button('和 AI 对话生成技能').first().click()
   await dlg.getByLabel('想沉淀的经验').fill('怎么安排一周的家务')
   await button('开始对话').click()
@@ -99,11 +99,24 @@ test('Chrome 在线体验版：窄屏注册、上架文字技能、我的技能�
   await page.getByLabel('你的回答').press('Enter')
   await page.locator('.msg.ai').nth(1).waitFor()
   await button('结束并生成技能').click()
-  await page.locator('pre.md').waitFor()
-  assert.match(await page.locator('pre.md').innerText(), /^---\nname: [\s\S]*每天十分钟/)
-  await check('技能文档')
-  await button('上架这份技能').click()
-  assert.match(await dlg.getByLabel('技能内容').inputValue(), /每天十分钟/)
+  await page.getByLabel('适用场景', { exact: true }).waitFor()
+  assert.ok(await page.locator('.need-tag').count() > 0, '没聊到的必填字段要标出来')
+  await check('确认字段')
+  await page.getByLabel('适用场景', { exact: true }).fill('双职工家庭安排一周家务')
+  await page.getByLabel('关键信号', { exact: true }).fill('周末是否被大扫除占满\n平时每天能挤出多少时间')
+  await page.getByLabel('决策逻辑', { exact: true }).fill('把家务拆成每天十分钟的小任务，周日不再大扫除')
+  await page.getByLabel('例外情况', { exact: true }).fill('家里有人生病时先停掉非必要家务')
+  await button('确认字段并编译技能包').click()
+  const skillPre = page.locator('.skill-doc > pre.md')
+  await skillPre.waitFor()
+  const skillMd = await skillPre.innerText()
+  assert.match(skillMd, /^---\nname: praxis-guide-[a-f0-9]{12}/)
+  assert.match(skillMd, /# 作者的判断方法/)
+  assert.match(await page.locator('.skill-doc details pre').textContent(), /每天十分钟/, '规则文件保留本人确认的原话')
+  await check('技能包')
+  await button('上架这个技能包').click()
+  assert.match(await dlg.locator('.file').innerText(), /praxis-guide-[a-f0-9]{12}\.zip/)
+  assert.equal(await dlg.getByLabel('技能内容').count(), 0, '技能包上架不能再改内容')
   await dlg.getByLabel('分类').selectOption('生活')
   await button('上架').click()
   await page.getByRole('heading', { name: '我在卖' }).waitFor()

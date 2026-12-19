@@ -68,13 +68,19 @@ async function smoke() {
       check(result.changed && result.interview.turns.at(-1).engine === engine, '本轮沿用规则问题，尚未证实智谱追问可用')
       console.log('已确认采用 GLM-5.3-Flash 的追问')
     }
-    // 主流程：和 AI 对话 → SKILL.md → 上架 → 另一个账号托管购买 → 核验合约 → 确认收货 → 下架
+    // 主流程：和 AI 对话 → 确认字段 → 编译技能包 → 上架 → 另一个账号托管购买 → 核验合约 → 确认收货 → 下架
     const chat = await call('interviews', { type: 'topic', title: '冒烟测试：需求是否值得做' })
     for (const text of answers.slice(0, 3)) await call('interviews/' + chat.id + '/answer', { type: 'text', text })
     check((await call('interviews/' + chat.id + '/finish', {})).status === 'review', 'AI 对话未能结束')
     const doc = await call('interviews/' + chat.id + '/skill')
-    check(doc.markdown.startsWith('---\nname: ') && doc.markdown.includes(answers[0]), 'SKILL.md 未保留本人原话')
-    const skill = await call('skills', { title: '冒烟测试 · ' + doc.title.slice(0, 40), summary: doc.summary, price: 1, category: '其他', text: doc.markdown, interview: chat.id })
+    const f = doc.fields
+    const fields = { ...f, scenario: f.scenario || '小团队评估新需求', signals: f.signals.length ? f.signals : ['是否有真实用户反复提出'],
+      logic: f.logic.length ? f.logic : [answers[0]], exceptions: f.exceptions.length ? f.exceptions : ['合规要求必须先做'] }
+    const built = await call('interviews/' + chat.id + '/package', { fields })
+    check(!built.issues.length && /^praxis-guide-[a-f0-9]{12}$/.test(built.package.name) && built.package.compiler === 'praxis-market/1', '编译器未生成技能包')
+    check(built.package.files['SKILL.md'].includes('作者的判断方法') && !('zip' in built.package), '技能包内容不符合预期')
+    const skill = await call('skills', { title: '冒烟测试 · ' + doc.title.slice(0, 40), summary: doc.summary, price: 1, category: '其他', interview: chat.id })
+    check(skill.file.name === built.package.name + '.zip' && skill.build?.digest === built.package.digest, '上架版本未承诺编译摘要')
     const seller = token
     try {
       token = (await call('auth/register', { username: 'smoke-' + randomUUID().slice(0, 16), password: randomUUID() })).token
@@ -114,7 +120,7 @@ async function smoke() {
 
 try {
   await smoke()
-  console.log('通过：注册、退出、登录、草稿箱、AI 对话生成 SKILL.md 并上架、托管购买、合约核验、确认收货、下架、ME 测试网记录、采访确认、示例商品购买、签收和模拟余额核对')
+  console.log('通过：注册、退出、登录、草稿箱、AI 对话确认字段、编译技能包并上架、托管购买、合约核验、确认收货、下架、ME 测试网记录、采访确认、示例商品购买、签收和模拟余额核对')
 } catch (error) {
   // 网络错误和响应正文可能含敏感信息。仅打印脚本自身的检查结果。
   console.error('体验环境检查失败', error instanceof SmokeError ? error.message : '请核对服务状态及命令 node scripts/smoke-render.mjs <base-url>')
