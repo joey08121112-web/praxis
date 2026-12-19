@@ -1,4 +1,4 @@
-// 和 AI 对话生成技能：话题开始对话 → 回答 → 结束 → 本人确认字段 → 编译器生成技能包 → 服务端原样上架，编译摘要承诺进版本。
+// 和 AI 对话生成技能：直接开聊或按话题开始 → 回答 → 结束 → 在对话里确认、补充、修改 → 编译器生成技能包 → 服务端原样上架，编译摘要承诺进版本。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { verifyLocalReceipt } from '../../../packages/exchange/messages.mjs'
@@ -89,4 +89,54 @@ test('继续聊会让旧技能包失效，需要重新确认并编译', async t 
   const again = await a('interviews/' + iv.id + '/package', { fields })
   assert.equal(again.package.digest, pkg.digest, '同样的字段编译出同样的包')
   assert.ok((await a('skills', { title: '家务分摊', summary: '把家务拆成每天十分钟。', price: 50, interview: iv.id })).build)
+})
+
+test('直接开聊：第一句话就是经历；AI 接住回答并说明记在哪一项；结束后在对话里补充、删掉、改写，再按对话内容编译', async t => {
+  const { seller: a, buyer: b } = await environment(t)
+  assert.deepEqual(await a('interviews/ai'), { cloudAI: null }, '本机沙盒没有云端模型')
+  const iv = await a('interviews', { type: 'open', opening: story })
+  assert.match(iv.turns.at(-1).text, /^你提到「.+」，我记在「真实案例」里。.+？$/)
+  let next = await a('interviews/' + iv.id + '/answer', { type: 'text', text: signal, turnVersion: iv.turnVersion })
+  assert.match(next.turns.at(-1).text, /我记在「关键信号」里。/)
+  assert.equal(next.skill, undefined, '对话中不出总结')
+  next = await a('interviews/' + iv.id + '/finish', {})
+  assert.deepEqual(next.skill.missing.sort(), ['exceptions', 'logic', 'scenario'].sort())
+  const revise = (body, status) => a('interviews/' + iv.id + '/revise', body, status)
+
+  // 参数与权限
+  await revise({ field: 'scenario', mode: 'add' }, 400)
+  await revise({ field: 'name', mode: 'add', text: '随便' }, 400)
+  await b('interviews/' + iv.id + '/revise', { field: 'scenario', mode: 'replace', text: '别人的' }, 404)
+  await revise({ field: 'logic', mode: 'remove', index: 0 }, 409)
+  await revise({ field: 'scenario', mode: 'replace', text: '有人提新功能需求、还没排期的时候', turnVersion: next.turnVersion - 1 }, 409)
+
+  next = await revise({ field: 'scenario', mode: 'replace', text: '有人提新功能需求、还没排期的时候' })
+  next = await revise({ field: 'logic', mode: 'add', text: '超过三个人每周都用就值得做；否则先用表格顶一周' })
+  assert.deepEqual(next.skill.fields.logic, ['超过三个人每周都用就值得做', '否则先用表格顶一周'], '按分号拆成条目，原话不改写')
+  next = await revise({ field: 'exceptions', mode: 'add', text: '安全故障直接修' })
+  next = await revise({ field: 'exceptions', mode: 'add', text: '老板说了算' })
+  next = await revise({ field: 'exceptions', mode: 'remove', index: 1 })
+  assert.deepEqual(next.skill.fields.exceptions, ['安全故障直接修'])
+  assert.deepEqual(next.skill.missing, [])
+  const said = next.turns.filter(t => t.kind === 'revise').map(t => t.text)
+  assert.deepEqual(said.at(-1), '删掉：老板说了算', '修改也记在对话里')
+  assert.equal(next.turns.at(-1).text, '好，这条从「例外情况」里删掉了。')
+
+  // 不带字段时，按对话里确认的内容编译；之后再改，旧包失效
+  const built = await a('interviews/' + iv.id + '/package', {})
+  assert.deepEqual(built.issues, [])
+  assert.deepEqual(JSON.parse(built.package.files['references/criteria.json']).exceptions, ['安全故障直接修'])
+  await revise({ field: 'basis', mode: 'replace', text: '做出来没人用，工时就白花了' })
+  assert.equal((await a('interviews/' + iv.id)).package, undefined)
+  const again = await a('interviews/' + iv.id + '/package', {})
+  assert.notEqual(again.package.digest, built.package.digest)
+
+  // 继续聊之后，对话里的修改仍然有效
+  await a('interviews/' + iv.id + '/reopen', {})
+  const back = await a('interviews/' + iv.id + '/finish', {})
+  assert.deepEqual(back.skill.fields.exceptions, ['安全故障直接修'])
+  await a('interviews/' + iv.id + '/package', {})
+  const skill = await a('skills', { title: back.skill.title, summary: back.skill.summary, price: 60, category: '产品', interview: iv.id })
+  assert.ok(skill.build)
+  await revise({ field: 'basis', mode: 'replace', text: '上架后不能再改' }, 409)
 })

@@ -7,7 +7,7 @@ import { archive } from '../../packages/skill-production/archive.mjs'
 import { scenarioKey, checkCapability } from '../../packages/interview/schema.mjs'
 import { versioned, revise } from '../../apps/studio/src/revisions.mjs'
 import { suggestedFacts } from '../../apps/studio/web/views/skill-facts.js'
-import { excerpt, usableQuestion } from '../../apps/studio/src/local-questions.mjs'
+import { excerpt, usableQuestion, usableReply } from '../../apps/studio/src/local-questions.mjs'
 
 const fields = ['scenario', 'signals', 'logic', 'exceptions', 'steps', 'basis']
 const source = {
@@ -153,6 +153,22 @@ test('本机采访 · 问题中的数字须完整对应回答，不能用截取�
     turns: [{ role: 'user', kind: 'text', text }, { role: 'ai', kind: 'question', slot: 'signals', layer: 1 }] })
   assert.equal(quote('字'.repeat(159) + '🌳省略'), '字'.repeat(159) + '🌳')
   assert.equal(quote('字'.repeat(160) + 'https://example.invalid'), '')
+})
+
+test('智谱回应 · 先接话再提问；接话只能复述，不评价、不加数字，问题沿用全部问句规则', () => {
+  const last = '我当时审核了100元的退货申请，先看了开箱照片。'
+  const at = { slot: 'signals', layer: 1 }
+  assert.ok(usableReply('你先看了开箱照片。除了照片，你最先注意到的还有什么？', last, at))
+  assert.ok(usableReply('审核这笔退货申请时，你最先注意什么？', last, at), '只有问题也可以')
+  for (const text of [
+    '你先看了开箱照片，这样做很好。还有什么让你注意？', // 评价
+    '你审核了200元的申请。你最先注意什么？', // 接话里出现回答没有的数字
+    '你先看了开箱照片吗？你最先注意什么？', // 接话里提问
+    '你先看了开箱照片。是不是金额最重要？', // 诱导性问题
+    '你先看了开箱照片。你接下来做了什么？', // 问题与本轮目标无关
+    '你先看了开箱照片，' + '还'.repeat(60) + '。你最先注意什么？', // 接话过长
+    '好的。请提供身份证号码？'
+  ]) assert.ok(!usableReply(text, last, at), text)
 })
 
 test('校准 · 同一事件、多次改写、手填和其他修订不累计，旧记录留档，不补造证据', () => {

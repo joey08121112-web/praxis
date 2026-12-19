@@ -116,11 +116,11 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   const ask = openGlm({ ZHIPU_API_KEY: marker }, { request: async (url, options) => {
     seen.push({ url, options })
     return Response.json({ choices: [{ finish_reason: 'stop', message: { role: 'assistant',
-      content: '审核这笔退货申请时，最先引起你注意的是什么？', reasoning_content: reasoning } }] })
+      content: '你提到审核一笔退货申请。审核这笔退货申请时，最先引起你注意的是什么？', reasoning_content: reasoning } }] })
   } })
   const { call, account } = await instance(t, ask)
   const alice = await account(), bob = await account()
-  const opening = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。' + '甲'.repeat(160) + '未发送的结尾'
+  const opening = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。' + '甲'.repeat(300) + '未发送的结尾'
   const iv = await alice('interviews', { type: 'open', opening })
   const path = 'interviews/' + iv.id + '/question'
   const body = { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM }
@@ -145,6 +145,7 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   const answer = await alice(path, body)
   assert.ok(answer.changed)
   assert.equal(answer.interview.turns.at(-1).engine, GLM)
+  assert.equal(answer.interview.turns.at(-1).text, '你提到审核一笔退货申请。审核这笔退货申请时，最先引起你注意的是什么？', '智谱写出整句回应：先接话，再提问')
   assert.deepEqual(answer.interview.slots, iv.slots)
   await alice(path, body, 409)
   assert.equal(seen.length, 1)
@@ -155,7 +156,7 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   const payload = JSON.parse(options.body)
   assert.equal(payload.model, 'glm-5.3-flash')
   assert.equal(payload.messages.length, 2)
-  assert.deepEqual(JSON.parse(payload.messages[1].content), { 目标: '了解最先注意到的事实或信号', 回答摘录: opening.slice(0, 160) })
+  assert.deepEqual(JSON.parse(payload.messages[1].content), { 目标: '了解最先注意到的事实或信号', 回答摘录: opening.slice(0, 300) })
   assert.equal(payload.thinking.type, 'enabled')
   assert.equal(payload.reasoning_effort, 'low')
   assert.equal(payload.max_tokens, 1024)

@@ -103,32 +103,51 @@ test('Chrome 网站：手机端上架文字和 AI 技能包，桌面端购买、
   await page.getByRole('heading', { name: '我在卖' }).waitFor()
   await check('我的技能')
 
-  // 和 AI 对话生成技能：未配置智谱时按规则提问，结束后逐项确认字段，经编译器生成技能包再上架
+  // 和 AI 对话生成技能：不弹窗，直接进入对话；AI 接住回答；结束后在对话里总结、补齐、确认，再编译技能包上架。没有表单。
   await button('和 AI 对话生成技能').first().click()
-  await check('开始对话窗口')
-  await dlg.getByLabel('想沉淀的经验').fill('怎么安排一周的家务')
-  await button('开始对话').click()
-  await page.locator('.msg.ai').first().waitFor()
+  await page.waitForURL(/#\/create\/new$/)
+  assert.equal(await dlg.count(), 0, '不再弹出开始对话的窗口')
+  await page.getByText('最近一次让你觉得「这件事我有把握」的判断，是什么事？').waitFor()
   await check('AI 对话')
-  assert.equal(await button('开启智谱追问').count(), 0, '未配置智谱时不显示')
-  await page.getByLabel('你的回答').fill('上周末我把家务拆成每天十分钟的小任务，周日不再大扫除。')
-  await page.getByLabel('你的回答').press('Enter')
-  await page.locator('.msg.ai').nth(1).waitFor()
-  await button('结束并生成技能').click()
-  await page.getByLabel('适用场景', { exact: true }).waitFor()
-  assert.ok(await page.locator('.need-tag').count() > 0, '没聊到的必填字段要标出来')
-  await check('确认字段')
-  await page.getByLabel('适用场景', { exact: true }).fill('双职工家庭安排一周家务')
-  await page.getByLabel('关键信号', { exact: true }).fill('周末是否被大扫除占满\n平时每天能挤出多少时间')
-  await page.getByLabel('决策逻辑', { exact: true }).fill('把家务拆成每天十分钟的小任务，周日不再大扫除')
-  await page.getByLabel('例外情况', { exact: true }).fill('家里有人生病时先停掉非必要家务')
-  await button('确认字段并编译技能包').click()
-  const skillPre = page.locator('.skill-doc > pre.md')
-  await skillPre.waitFor()
-  const skillMd = await skillPre.innerText()
+  assert.equal(await page.locator('.consent').count(), 0, '未配置智谱时不显示智谱选项')
+  const reply = async text => {
+    const count = await page.locator('.msg.ai').count()
+    await page.getByLabel('你的回答').fill(text)
+    await page.getByLabel('你的回答').press('Enter')
+    await page.locator('.msg.ai').nth(count).waitFor()
+    await page.locator('.typing').waitFor({ state: 'detached' })
+  }
+  await reply('上周末我把家务拆成每天十分钟的小任务，周日不再大扫除。')
+  await page.waitForURL(/#\/create\/[a-f0-9-]{36}$/)
+  assert.match(await page.locator('.msg.ai').last().innerText(), /你提到「.+」，我记在「真实案例」里。/)
+  await reply('我最先看周末是不是被大扫除占满了')
+  assert.match(await page.locator('.msg.ai').last().innerText(), /我记在「关键信号」里。/)
+  await button('结束并整理').click()
+  await page.getByText('看看我理解得对不对').waitFor()
+  assert.equal(await page.locator('textarea[aria-label="适用场景"], .fields-form').count(), 0, '没有字段表单')
+  await check('对话里的总结')
+  assert.ok(await button('就是这样，生成技能包').isDisabled(), '缺必填项时不能编译')
+  // AI 依次追问缺少的必填项，回答直接记进去
+  for (const [label, text] of [['适用场景', '双职工家庭安排一周家务'], ['决策逻辑', '把家务拆成每天十分钟的小任务，周日不再大扫除'], ['例外情况', '家里有人生病时先停掉非必要家务']]) {
+    await page.getByText('还差「' + label + '」').waitFor()
+    await reply(text)
+  }
+  await page.getByText('如果这样没问题').waitFor()
+  // 没有指定项时，AI 问这句话放在哪一项
+  await reply('平时每天能挤出多少时间')
+  await page.getByText('这句话放在哪一项？').waitFor()
+  await page.locator('.say .opt', { hasText: '关键信号' }).click()
+  await page.locator('.sum-item', { hasText: '关键信号' }).getByText('平时每天能挤出多少时间').waitFor()
+  await page.getByRole('button', { name: '删掉这条：平时每天能挤出多少时间' }).click()
+  await page.getByText('好，这条从「关键信号」里删掉了。').waitFor()
+  assert.equal(await page.locator('.sum-item').getByText('平时每天能挤出多少时间').count(), 0)
+  await button('就是这样，生成技能包').click()
+  await page.getByText('技能包编译好了。').waitFor()
+  await page.getByText('查看 SKILL.md').click()
+  const skillMd = await page.locator('.skill-doc details pre').first().innerText()
   assert.match(skillMd, /^---\nname: praxis-guide-[a-f0-9]{12}/)
   assert.match(skillMd, /# 作者的判断方法/)
-  assert.match(await page.locator('.skill-doc details pre').textContent(), /每天十分钟/, '规则文件保留本人确认的原话')
+  assert.match(await page.locator('.skill-doc details pre').nth(1).textContent(), /每天十分钟/, '规则文件保留本人确认的原话')
   await check('技能包')
   await button('上架这个技能包').click()
   await check('技能包上架窗口')
@@ -200,61 +219,52 @@ test('Chrome 有预置技能时保留示例标识，购买后可识别卖家和�
   assert.deepEqual(errors, [])
 })
 
-test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开对话撤销授权', { timeout: 45000 }, async t => {
-  // 模拟一个尚未返回的追问，直接观察浏览器取消是否传到了服务器。没有任何外部调用。
+test('Chrome 智谱对话：对话里默认勾选并说明发送内容，智谱写出整句回应；等待时取消勾选会停止请求，离开对话也会停止', { timeout: 45000 }, async t => {
+  // 模拟模型：第一次立即给出回应，之后一直等到浏览器取消。没有任何外部调用。
   const calls = []
   const model = Object.assign(async (excerpt, signal) => {
     calls.push({ excerpt, signal })
+    if (calls.length === 1) return '你提到小额商品退货。审核这笔退货申请时，最先引起你注意的是什么？'
     await once(signal, 'abort', { signal: AbortSignal.timeout(8000) })
-    return '审核这笔退货申请时，最先引起你注意的是什么？'
+    return null
   }, { engine: 'glm-5.3-flash' })
   const { page, button, check, errors } = await openDemo(t, { questionModel: model })
   await page.getByRole('link', { name: '我的技能' }).click()
   await button('和 AI 对话生成技能').first().click()
-  await page.getByLabel('想沉淀的经验').fill('如何审核申请')
-  await button('开始对话').click()
+  const consent = page.getByRole('checkbox', { name: /用智谱 AI 让对话更自然/ })
+  await consent.waitFor()
+  assert.equal(await consent.isChecked(), true, '默认勾选')
+  assert.match(await page.locator('.consent').innerText(), /上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5\.3-Flash/)
+  await check('智谱对话')
   const input = page.getByLabel('你的回答')
-  const answer = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。'
-  await input.fill(answer)
-  await input.press('Enter')
-  await page.locator('.msg.ai .say:not(.typing)').nth(1).waitFor()
-  const draft = '这是还没有发出的下一条回答。'
-  await input.fill(draft)
-  await button('开启智谱追问').click()
-  assert.equal(await page.locator('dialog').count(), 0)
-  assert.equal(await input.inputValue(), draft)
-  assert.equal(calls.length, 0)
-  await input.fill('')
-
-  async function enable() {
-    const index = calls.length
-    await button('开启智谱追问').click()
-    await check('智谱追问授权')
-    assert.match(await page.locator('dialog').innerText(), /上一条回答的前 160 字.*提问目标.*智谱 GLM-5\.3-Flash.*仅本次对话有效/)
-    assert.equal(calls.length, index, '确认前不请求模型')
-    await button('本次启用').click()
-    await t.waitFor(() => assert.equal(calls.length, index + 1))
-    assert.equal(calls[index].excerpt.回答摘录, answer)
-    assert.equal(await input.isEditable(), false, '等待期间禁止输入，以免返回结果清空新草稿')
-    return calls[index].signal
+  const send = async text => {
+    await page.locator('.composer textarea:enabled').waitFor()
+    await input.fill(text)
+    await input.press('Enter')
   }
-  const first = await enable()
-  await button('关闭智谱追问').click()
-  await t.waitFor(() => assert.ok(first.aborted))
-  await page.locator('.composer textarea:enabled').waitFor()
 
-  const second = await enable()
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
-  await t.waitFor(() => assert.ok(second.aborted))
-  await button('开启智谱追问').waitFor()
-  await page.locator('.composer textarea:enabled').waitFor()
+  const answer = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。'
+  await send(answer)
+  await page.getByText('你提到小额商品退货。审核这笔退货申请时，最先引起你注意的是什么？').waitFor()
+  assert.equal(calls[0].excerpt.回答摘录, answer)
+  assert.equal(await page.locator('.msg.ai .layer', { hasText: '智谱' }).count(), 1)
 
-  const third = await enable()
+  // 等待时取消勾选：请求被取消，保留规则回应
+  await send('我最先看的是订单金额和有没有开箱照片')
+  await t.waitFor(() => assert.equal(calls.length, 2))
+  assert.equal(await input.isEditable(), false, '等待期间禁止输入')
+  await consent.uncheck()
+  await t.waitFor(() => assert.ok(calls[1].signal.aborted))
+  await page.getByText('我记在「关键信号」里。').waitFor()
+  await send('金额小于两百并且照片清楚就走快速通道，否则交给主管复核')
+  await page.getByText('我记在「决策逻辑」里。').waitFor()
+  assert.equal(calls.length, 2, '取消勾选后不再请求')
+
+  // 重新勾选后离开对话：请求被取消
+  await consent.check()
+  await send('因为小额退货占了大部分，主管只需要看少数大额的')
+  await t.waitFor(() => assert.equal(calls.length, 3))
   await page.getByRole('link', { name: '← 我的技能' }).click()
-  await t.waitFor(() => assert.ok(third.aborted))
-  await page.getByRole('link', { name: '继续聊' }).click()
-  await button('开启智谱追问').waitFor()
-  assert.equal(calls.length, 3)
-  assert.equal(await page.locator('.msg.ai .layer', { hasText: '智谱追问' }).count(), 0)
+  await t.waitFor(() => assert.ok(calls[2].signal.aborted))
   assert.deepEqual(errors.filter(e => !/^请求失败 .*\/question$/.test(e)), [])
 })
