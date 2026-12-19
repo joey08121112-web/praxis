@@ -64,6 +64,12 @@ fn returns() -> M {
         id: id(),
     }
 }
+fn payout() -> M {
+    M::Release {
+        buyer: BUYER.into(),
+        id: id(),
+    }
+}
 fn revoke() -> M {
     M::Revoke {
         version: "2".repeat(64),
@@ -236,6 +242,7 @@ fn one_purchase_one_claim_one_exact_payout() {
     w.reject(BUYER, refund(), &[]);
     w.expire();
     w.reject(OTHER, returns(), &[]);
+    w.reject(OTHER, payout(), &[]);
 }
 
 #[test]
@@ -251,6 +258,7 @@ fn only_buyer_can_cancel_open_escrow_and_no_replay() {
         }
         w.reject(OTHER, refund(), &[]);
         w.reject(SELLER, returns(), &[]);
+        w.reject(OTHER, payout(), &[]);
         w.ok(BUYER, refund(), &[]);
         assert_eq!(w.balances(), [INITIAL, INITIAL, INITIAL, 0]);
         assert_eq!((w.order().phase, w.order().remaining), (Phase::Refunded, 0));
@@ -297,35 +305,73 @@ fn retirement_preserves_existing_sales_revocation_disables_and_returns_to_buyer(
         w.reject(SELLER, claim(), &[]);
         w.reject(SELLER, deliver(), &[]);
         w.reject(BUYER, accept(), &[]);
+        w.expire();
+        w.reject(OTHER, payout(), &[]);
         w.ok(OTHER, returns(), &[]);
         assert_eq!(w.balances(), [INITIAL, INITIAL, INITIAL, 0]);
     }
 }
 
 #[test]
-fn deadline_unlocks_only_for_original_buyer() {
-    for stage in 0..3 {
+fn undelivered_deadline_unlocks_only_for_original_buyer() {
+    for stage in 0..2 {
         let mut w = World::new();
         w.deposit();
         if stage >= 1 {
             w.ok(SELLER, claim(), &[]);
         }
-        if stage == 2 {
-            w.app.update_block(|b| b.time = b.time.plus_seconds(300));
-            w.ok(SELLER, deliver(), &[]);
-            assert_eq!(
-                w.order().deadline,
-                w.app.block_info().time.plus_seconds(PHASE_SECONDS)
-            );
-        }
         w.expire();
         w.reject(SELLER, claim(), &[]);
         w.reject(SELLER, deliver(), &[]);
         w.reject(BUYER, accept(), &[]);
+        w.reject(OTHER, payout(), &[]);
         w.ok(OTHER, returns(), &[]);
         w.reject(OTHER, returns(), &[]);
         assert_eq!(w.balances(), [INITIAL, INITIAL, INITIAL, 0]);
     }
+}
+
+#[test]
+fn buyer_can_reject_only_within_acceptance_window() {
+    let mut w = World::new();
+    w.deposit();
+    w.ok(SELLER, claim(), &[]);
+    w.app.update_block(|b| b.time = b.time.plus_seconds(300));
+    w.ok(SELLER, deliver(), &[]);
+    assert_eq!(
+        w.order().deadline,
+        w.app.block_info().time.plus_seconds(PHASE_SECONDS)
+    );
+    w.app
+        .update_block(|b| b.time = b.time.plus_seconds(PHASE_SECONDS - 1));
+    w.reject(OTHER, payout(), &[]);
+    w.reject(OTHER, returns(), &[]);
+    w.ok(BUYER, refund(), &[]);
+    assert_eq!(w.balances(), [INITIAL, INITIAL, INITIAL, 0]);
+    w.reject(OTHER, payout(), &[]);
+}
+
+#[test]
+fn silence_after_delivery_releases_escrow_to_author() {
+    let mut w = World::new();
+    w.deposit();
+    w.ok(SELLER, claim(), &[]);
+    w.ok(SELLER, deliver(), &[]);
+    w.reject(OTHER, payout(), &[]);
+    w.expire();
+    w.reject(BUYER, refund(), &[]);
+    w.reject(OTHER, returns(), &[]);
+    w.reject(BUYER, accept(), &[]);
+    w.reject(OTHER, payout(), &price());
+    w.ok(OTHER, payout(), &[]);
+    assert_eq!(
+        (w.order().phase, w.order().remaining),
+        (Phase::Completed, 0)
+    );
+    assert_eq!(w.balances(), [INITIAL - PRICE, INITIAL + PRICE, INITIAL, 0]);
+    w.reject(OTHER, payout(), &[]);
+    w.reject(BUYER, refund(), &[]);
+    w.reject(OTHER, returns(), &[]);
 }
 
 #[test]

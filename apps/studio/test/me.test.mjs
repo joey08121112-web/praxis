@@ -42,7 +42,7 @@ function fixture(plan) {
     latest:{block:{header:{chain_id:CHAIN_ID, height:'100'}}}, status:{result:{node_info:{network:CHAIN_ID},sync_info:{catching_up:false}}},
     info:{address:contract, contract_info:{code_id:codeId, admin:''}}, code:{code_info:{code_id:codeId,data_hash:WASM_SHA256}},
     config:{data:{ ...(plan.verifier ? { verifier: plan.verifier } : {}),
-      chain_id:CHAIN_ID, denom:'umec', version:'1.1.0', quote_seconds:300, phase_seconds:86400, author_bps:10000, calls_per_purchase:1 }},
+      chain_id:CHAIN_ID, denom:'umec', version:'1.2.0', quote_seconds:300, phase_seconds:86400, author_bps:10000, calls_per_purchase:1 }},
     offer:{data:plan.offer}, order:{data:{...state,deadline:'1850000000000000000'}}, txs
   }}
 }

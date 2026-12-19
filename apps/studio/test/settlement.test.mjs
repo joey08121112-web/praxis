@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { statSync, renameSync } from 'node:fs'
-import { localContract, WASM_SHA256, V1_SHA256, CHAIN_ID, ContractRejected } from '../../../packages/exchange/local-vm.mjs'
+import { localContract, WASM_SHA256, V1_SHA256, V1_1_SHA256, CHAIN_ID, ContractRejected } from '../../../packages/exchange/local-vm.mjs'
 import { atomic } from '../src/exchange/db.mjs'
 import { initContract, settle, orderProof, verifierFor } from '../src/exchange/settlement.mjs'
 import { replayPlan, verifyPlan } from '../../../packages/exchange/replay.mjs'
@@ -118,28 +118,50 @@ test('紧急撤销仅影响对应版本。未交付和已交付两单原路退�
   assert.equal((await buyer('wallet')).balance, 1000)
 })
 
-test('一日交付和验收窗口分别计时。逾期只能退到买家，第三方无权操作', async t => {
+test('一日交付和验收窗口分别计时。未交付逾期退回买家，交付后买家未拒收则结算给作者', async t => {
   let time = Date.now()
   const { buyer, seller, third } = await environment(t, { clock: () => new Date(time).toISOString() })
   const item = await publishExample(seller)
   const a = await order(buyer, item), b = await order(buyer, item)
   const command = { confirmed: true }
-  await seller(a + '/return-expired', command, 409)
+  await seller(a + '/settle-expired', command, 409)
   time += 3_600_000
   const msg = { text: '建议先对三名典型客户进行一轮访谈。' }
   await seller(b + '/deliver', msg)
   const receipt = await buyer(b + '/receipt')
   time += PHASE_MS - 3_600_000
   await seller(a + '/deliver', msg, 409)
-  await third(a + '/return-expired', command, 404)
-  await seller(a + '/return-expired', command)
-  await seller(b + '/return-expired', command, 409)
+  await third(a + '/settle-expired', command, 404)
+  await buyer(a + '/settle-expired', command)
+  await seller(a + '/settle-expired', command, 409)
+  await seller(b + '/settle-expired', command, 409)
   time += 3_600_000
   await buyer(b + '/accept', paid(receipt), 409)
-  await seller(b + '/return-expired', command)
-  await seller(b + '/return-expired', command, 409)
-  assert(verifyLocalReceipt(await buyer(a + '/receipt')))
-  assert(verifyLocalReceipt(await seller(b + '/receipt')))
+  await buyer(b + '/refund', { reason: '验收期后才想拒收' }, 409)
+  await third(b + '/settle-expired', command, 404)
+  const released = await buyer(b + '/settle-expired', command)
+  assert.equal(released.status, 'completed')
+  await seller(b + '/settle-expired', command, 409)
+  const ra = await buyer(a + '/receipt'), rb = await seller(b + '/receipt')
+  assert(verifyLocalReceipt(ra) && verifyLocalReceipt(rb))
+  assert.equal(ra.contract.calls.at(-1).transfers[0].to_address, ra.order.buyerDid)
+  assert(rb.contract.calls.at(-1).msg.release)
+  assert.equal(rb.contract.state.phase, 'completed')
+  assert.equal(rb.contract.calls.at(-1).transfers[0].to_address, rb.order.item.author)
+  const earned = (await seller('wallet')).earned
+  assert(earned > 0)
+  assert.equal((await buyer('wallet')).balance, 1000 - earned)
+})
+
+test('交付后的验收期限内，买家仍可拒收并全额退款', async t => {
+  let time = Date.now()
+  const { buyer, seller } = await environment(t, { clock: () => new Date(time).toISOString() })
+  const item = await publishExample(seller)
+  const a = await order(buyer, item)
+  await seller(a + '/deliver', { text: '建议先对三名典型客户进行一轮访谈。' })
+  time += PHASE_MS - 1000
+  await buyer(a + '/settle-expired', { confirmed: true }, 409)
+  await buyer(a + '/refund', { reason: '建议不适用于本次情况' })
   assert.equal((await buyer('wallet')).balance, 1000)
   assert.equal((await seller('wallet')).earned, 0)
 })
@@ -239,7 +261,7 @@ test('本地 1.0 升级 · 用原 Wasm 建立旧单，新服务保留状态，�
   atomic(db, () => initContract(db))
   const key = verifierFor(db)
   assert.equal(Buffer.from(key, 'base64').length, 32)
-  assert.equal(initContract(db).query({ config: {} }).version, '1.1.0')
+  assert.equal(initContract(db).query({ config: {} }).version, '1.2.0')
   const o = { ...receipt.order, terms: receipt.terms }
   o.escrow.wasmSha256 = V1_SHA256
   receipt.contract = orderProof(db, o)
@@ -253,4 +275,38 @@ test('本地 1.0 升级 · 用原 Wasm 建立旧单，新服务保留状态，�
   assert.ok(verifyLocalReceipt(receipt))
   assert.equal(verifyPlan(replayPlan([receipt]))[0].phase, 'refunded')
   assert.equal(verifierFor(db), key)
+})
+
+test('本地 1.1 升级 · 保留验签公钥，1.1 下的旧单仍按原规则逾期退回买家', async t => {
+  const { buyer, seller } = await environment(t)
+  const item = await publishExample(seller)
+  const path = await order(buyer, item)
+  const receipt = await buyer(path + '/receipt')
+  const storage = new Map()
+  const old = localContract(storage, V1_1_SHA256)
+  const key = Buffer.alloc(32, 7).toString('base64')
+  old.instantiate('did:praxis:studio', receipt.order.createdAt, key)
+  assert.equal(old.query({ config: {} }).version, '1.1.0')
+  for (const call of receipt.contract.calls) old.execute(call)
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  db.exec("ATTACH DATABASE ':memory:' AS venue; CREATE TABLE venue.wasm (key TEXT PRIMARY KEY, value BLOB NOT NULL) WITHOUT ROWID")
+  const put = db.prepare('INSERT INTO venue.wasm(key, value) VALUES (?,?)')
+  put.run('code', Buffer.from(V1_1_SHA256))
+  for (const [k, value] of storage) put.run(k, value)
+  atomic(db, () => initContract(db))
+  assert.equal(initContract(db).query({ config: {} }).version, '1.2.0')
+  assert.equal(verifierFor(db), key)
+  const o = { ...receipt.order, terms: receipt.terms }
+  o.escrow.wasmSha256 = V1_1_SHA256
+  receipt.contract = orderProof(db, o)
+  assert.ok(verifyLocalReceipt(receipt))
+  o.status = 'refunded'
+  o.updatedAt = new Date(Date.parse(o.updatedAt) + 1000).toISOString()
+  atomic(db, () => settle(db, o, 'refund', o.updatedAt))
+  Object.assign(receipt.order, { status: o.status, updatedAt: o.updatedAt })
+  receipt.contract = orderProof(db, o)
+  assert.equal(receipt.contract.wasmSha256, V1_1_SHA256)
+  assert.ok(verifyLocalReceipt(receipt))
+  assert.equal(verifyPlan(replayPlan([receipt]))[0].phase, 'refunded')
 })
