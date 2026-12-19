@@ -1,6 +1,6 @@
 # 架构总览
 
-[Render 体验版](../decisions/render-demo.md)单独开放受限的网页入口，复用回环地址上的 Studio 与 Inbox。普通采访可经本人确认调用[智谱追问](../decisions/render-demo.md#可选的智谱采访追问)。只有服务端持有密钥，模型只建议问题，不参与授权、交易或结算。下图说明完整本地版。
+[Render 体验版](../decisions/render-demo.md)单独开放受限的网页入口，复用回环地址上的 Studio 与 Inbox。启动时，Studio 把 12 份示例技能写入临时交易库。示例和用户上传的技能共用购买、下载和退款流程。服务端根据卖家内部编号标记示例，普通账号不能自行设置该标记。普通采访可经本人确认调用[智谱追问](../decisions/render-demo.md#可选的智谱采访追问)。只有服务端持有密钥，模型只建议问题，不参与授权、交易或结算。下图说明完整本地版。
 
 从个人经验生成私有 Skill 的前两阶段已经接入 Studio。见[实现决策](../decisions/private-skills.md)和[架构方案与离线实验](skill-production.md)。独立评测和持续改进仍在方案阶段。
 
