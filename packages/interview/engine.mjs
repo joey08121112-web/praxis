@@ -8,6 +8,12 @@ import { clip } from './schema.mjs'
 export const OPEN_QUESTION = '最近一次让你觉得「这件事我有把握」的判断，是什么事？'
 const MAX_USER_TURNS = 40
 const ACKS = ['明白了。', '记下了。', '好的。', '嗯，我听明白了。']
+// 回应刚才的回答：复述原话，并说明记在哪个环节，让对话像交谈而不是填表。只复述、不评价、不补充。
+function reflect(slot, text) {
+  const echo = echoOf(text || ''), label = slotOf(slot)?.label
+  if (!label) return ''
+  return echo ? '你提到「' + echo + '」，我记在「' + label + '」里。' : '好，我记在「' + label + '」里。'
+}
 
 // 默认 adapter：模板 + 复述用户原话。不调用任何模型，不发送任何数据。
 export const scriptedAdapter = {
@@ -50,13 +56,13 @@ function nextSlot(state) {
   return SLOTS.find(s => !state.slots[s.key] || state.slots[s.key].status === 'partial')?.key
 }
 
-function ask(state, prefix, now, adapter, forced) {
+function ask(state, prefix, now, adapter, forced, echoed = false) {
   const slot = forced?.slot || nextSlot(state)
   if (!slot) return toReview(state, now)
   const layer = forced?.layer || slotOf(slot).layers[0]
   const pack = packOf(state.topic.pack)
   const last = [...state.turns].reverse().find(t => t.role === 'user' && t.kind === 'text')
-  const echo = forced ? '' : echoOf(last?.text || '')
+  const echo = forced || echoed ? '' : echoOf(last?.text || '')
   let q = safeQuestion(adapter, { slot, layer, pack, topic: state.topic, echo, state })
   if (forced?.text) q = { text: forced.text }
   const text = (prefix || '') + q.text
@@ -127,27 +133,23 @@ export function respond(prev, input, { now = new Date().toISOString(), adapter =
     if (!own.length && !other) {
       return ask(state, '好的，那就用你自己的话说。', now, adapter, { slot, layer: 1, tries: 9, freeform: true, text: '你自己的考虑是什么？' })
     }
-    return ask(state, ack, now, adapter)
+    return ask(state, reflect(slot, '') || ack, now, adapter)
   }
   const text = String(input.text || '').trim()
   if (!text) throw Error('回答不能为空')
   if ([...text].length > 2000) throw Error('回答太长了，请分几次说')
   const quality = assess(text)
   state.turns.push({ role: 'user', kind: 'text', slot, text, quality, at: now })
-  if (state.cursor.freeform) {
+  if (state.cursor.freeform || quality === 'rich' || (quality === 'brief' && state.slots[slot]?.status === 'partial')) {
     record(state, slot, text, 'self', 'filled')
-    return ask(state, ack, now, adapter)
-  }
-  if (quality === 'rich' || (quality === 'brief' && state.slots[slot]?.status === 'partial')) {
-    record(state, slot, text, 'self', 'filled')
-    return ask(state, ack, now, adapter)
+    return ask(state, reflect(slot, text) || ack, now, adapter, undefined, true)
   }
   if (quality === 'brief') {
     record(state, slot, text, 'self', 'partial')
     const layers = slotOf(slot).layers
     if (layers.indexOf(layer) + 1 >= layers.length || state.cursor.tries >= 1) {
       state.slots[slot].status = 'filled'
-      return ask(state, ack, now, adapter)
+      return ask(state, reflect(slot, text) || ack, now, adapter, undefined, true)
     }
     // 回答偏短：保留原话，再追问一层具体情境。
     return escalate(state, now, adapter, 'brief')
