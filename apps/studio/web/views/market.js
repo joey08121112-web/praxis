@@ -1,6 +1,7 @@
 // 技能市场：首页（卖家的技能）、卖家主页、技能详情。
 import { h, btn, svg, toast, money, MEC, size, kind, avatar } from '../ui.js'
 import { api } from '../api.js'
+import { onlineDemo } from '../demo.js'
 import { upload, download } from './skill.js'
 import { statusChip } from './orders.js'
 import { startChat } from './create.js'
@@ -62,7 +63,7 @@ export async function home() {
       h('div', { class: 'hero-text' },
         h('p', { class: 'eyebrow' }, 'Praxis 技能市场'),
         h('h1', {}, '买别人用实践换来的经验'),
-        h('p', { class: 'lead' }, '每一份技能都来自一位真实卖家：一份 PDF、一篇 Markdown，或一套亲手验证过的方法。付款进入链上托管合约，确认收货后才结算给卖家。'),
+        h('p', { class: 'lead' }, '挑一份实用的 PDF、Markdown 或操作指南。购买后即可下载，24 小时内可确认收货或退款。交易使用测试额度模拟托管，订单不上链。'),
         h('label', { class: 'search big' }, svg('search'), q),
         h('div', { class: 'hero-stats' },
           h('span', {}, h('b', {}, items.length), '份在售技能'),
@@ -127,8 +128,12 @@ export async function detail(id) {
   const action = canBuy
     ? btn('立即购买', async () => {
       const o = await api('skills/' + x.id + '/buy', { confirmed: true, price: x.price })
-      toast('付款已进入合约托管，文件已交付')
-      await download(x.id)
+      try {
+        await download(x.id)
+        toast('付款已进入合约托管，文件已交付')
+      } catch {
+        toast('订单已创建，自动下载失败。请在订单里点「下载文件」重试。', 'error')
+      }
       location.hash = '#/order/' + o.id
     }, { kind: 'primary', disabled: short })
     : x.mine || x.owned ? btn('下载文件', () => download(x.id), { kind: x.order?.status === 'delivered' ? '' : 'primary', icon: 'down' }) : null
@@ -145,7 +150,8 @@ export async function detail(id) {
         h('div', { class: 'block' }, h('h2', {}, '这份技能讲什么'), h('p', { class: 'body' }, x.summary)),
         h('div', { class: 'block' }, h('h2', {}, '你将获得'),
           h('div', { class: 'file' }, h('span', { class: 'file-icon' }, kind(x.file.name)),
-            h('div', { class: 'grow' }, h('div', { class: 'title' }, x.file.name), h('div', { class: 'muted' }, size(x.file.size) + ' · 永久可下载'))))),
+            h('div', { class: 'grow' }, h('div', { class: 'title' }, x.file.name), h('div', { class: 'muted' }, size(x.file.size),
+              onlineDemo ? ' · 请及时下载，服务重启后文件会清空' : null))))),
       h('aside', { class: 'rail' },
         h('div', { class: 'card buy' },
           h('div', { class: 'price big' }, money(x.price), h('small', {}, MEC)),
@@ -153,9 +159,9 @@ export async function detail(id) {
             h('span', { class: 'grow' }, o.status === 'delivered' ? '待你确认收货' : '合约已结算'), h('span', { class: 'link' }, '订单与凭证 →')) : null,
           o?.status === 'delivered' ? h('a', { class: 'btn primary', href: '#/order/' + o.id }, '去确认收货') : null,
           action ?? h('p', { class: 'muted' }, '这份技能已下架'),
-          x.mine ? h('p', { class: 'hint' }, '这是你上架的技能。') : x.owned ? h('p', { class: 'hint' }, '你已购买，可随时再次下载。') :
+          x.mine ? h('p', { class: 'hint' }, '这是你上架的技能。') : x.owned ? h('p', { class: 'hint' }, '你已购买，可在订单里下载。') :
             short ? h('p', { class: 'error' }, '余额不足（可用 ' + money(balance) + '）') : h('p', { class: 'hint' }, '可用余额 ' + money(balance) + ' ' + MEC),
-          h('ul', { class: 'points' }, h('li', {}, '付款进入合约托管，文件立即交付'), h('li', {}, '24 小时内确认收货或全额退款'), h('li', {}, '期满未处理，合约结算给卖家'), h('li', {}, '测试额度结算，不涉及真实资金'))),
+          h('ul', { class: 'points' }, h('li', {}, '购买后立即交付，退款后无法再次下载'), h('li', {}, '24 小时内确认收货或全额退款'), h('li', {}, '期满未处理，合约结算给卖家'), h('li', {}, '测试额度模拟托管，不涉及真实资金'))),
         s ? h('a', { class: 'card seller', href: sellerHref(x.author) }, avatar(x.author, 'lg'),
           h('div', { class: 'grow' }, h('div', { class: 'title' }, x.author), h('div', { class: 'meta' }, s.skills + ' 份技能 · 已售 ' + s.sales),
             h('div', { class: 'link' }, '查看卖家主页 →'))) : null)),

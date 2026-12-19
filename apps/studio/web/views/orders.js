@@ -1,8 +1,10 @@
 // 订单（合约托管）、订单详情（时间线、验收、退款、核验合约、导出回执）与链上记录。
 import { h, btn, svg, toast, money, MEC, kind, dialog } from '../ui.js'
 import { api } from '../api.js'
+import { onlineDemo } from '../demo.js'
 import { download } from './skill.js'
 
+const executionHost = onlineDemo ? '演示服务器' : '本机'
 export const STATUS = { escrow: '托管中', delivered: '待验收', completed: '已完成', refunded: '已退款' }
 export const statusChip = s => h('span', { class: 'chip ' + s }, STATUS[s] || s)
 const when = iso => new Date(iso).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -87,9 +89,9 @@ export async function order(id) {
             e.amount ? h('b', { class: e.amount > 0 ? 'plus' : 'minus' }, (e.amount > 0 ? '+' : '') + money(e.amount)) : null))))),
       h('aside', { class: 'rail' },
         h('div', { class: 'card buy' },
-          h('h3', {}, '链上托管凭证'),
+          h('h3', {}, '模拟托管凭证'),
           h('dl', { class: 'kv' },
-            h('dt', {}, '网络'), h('dd', {}, o.escrow.chain + '（本机执行，未广播）'),
+            h('dt', {}, '执行环境'), h('dd', {}, executionHost + '模拟执行，未广播到 ' + o.escrow.chain),
             h('dt', {}, '合约阶段'), h('dd', {}, o.escrow.phase),
             h('dt', {}, '版本凭证'), h('dd', { class: 'mono' }, short(o.item.passport)),
             h('dt', {}, '文件指纹'), h('dd', { class: 'mono' }, short(o.item.file.sha256)),
@@ -119,16 +121,16 @@ export async function chain() {
   const same = c.local.wasmSha256 === c.contract.checksum
   return h('div', { class: 'page' },
     h('div', { class: 'head' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Meta Earth Network'), h('h1', {}, '链上托管合约'),
-      h('p', { class: 'muted' }, 'Praxis 按次交易合约 v' + c.contract.version + ' 已部署到 ' + c.name + ' ' + c.network + '。应用里的每笔订单都在本机执行同一份合约代码。'))),
+      h('p', { class: 'muted' }, 'Praxis 按次交易合约 v' + c.contract.version + ' 已部署到 ' + c.name + ' ' + c.network + '。应用内订单由' + executionHost + '执行同一份合约代码，不会广播到测试网。'))),
     h('div', { class: 'stats' },
       h('div', {}, h('b', {}, c.contract.codeId), h('span', {}, 'Code ID')),
       h('div', {}, h('b', {}, c.transactions.length), h('span', {}, '已上链交易')),
-      h('div', {}, h('b', {}, same ? '一致' : '不一致'), h('span', {}, '本机 Wasm 与链上代码'))),
+      h('div', {}, h('b', {}, same ? '一致' : '不一致'), h('span', {}, '应用 Wasm 与链上代码'))),
     h('section', {}, h('h2', {}, '部署信息'),
       h('div', { class: 'card pad' }, h('dl', { class: 'kv wide' },
         h('dt', {}, '网络'), h('dd', {}, c.network + ' · ' + c.unit),
         h('dt', {}, '链上代码校验值'), h('dd', { class: 'mono' }, c.contract.checksum),
-        h('dt', {}, '本机执行的 Wasm'), h('dd', { class: 'mono' }, c.local.wasmSha256),
+        h('dt', {}, '应用执行的 Wasm'), h('dd', { class: 'mono' }, c.local.wasmSha256),
         h('dt', {}, '普通订单合约'), h('dd', { class: 'mono' }, c.contract.plain),
         h('dt', {}, 'Skill 订单合约'), h('dd', { class: 'mono' }, c.contract.skill),
         h('dt', {}, '管理员'), h('dd', {}, '无（不可升级）')))),
@@ -136,5 +138,5 @@ export async function chain() {
       h('div', { class: 'list' }, c.transactions.map(t => h('div', { class: 'item' },
         h('div', { class: 'grow' }, h('div', { class: 'title' }, t.step), h('div', { class: 'muted mono' }, short(t.hash) + ' · 高度 ' + t.height + ' · ' + t.signer + '签名')),
         h('a', { class: 'btn quiet', href: t.url, target: '_blank', rel: 'noopener noreferrer' }, '查看'))))),
-    h('p', { class: 'hint' }, '应用内订单使用本机测试额度，未广播到链上；上表交易由项目负责人用 med 命令行签名。合约核验托管、版本、单次许可、交付摘要、放款和退款，不评判文件质量。'))
+    h('p', { class: 'hint' }, '上表为项目负责人用 med 命令行签名的测试网交易。应用内订单仅使用测试额度。合约核验托管、版本、单次许可、交付摘要、放款和退款，不评判文件质量。'))
 }

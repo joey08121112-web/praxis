@@ -23,11 +23,17 @@ export function upload(prefill) {
     const price = h('input', { type: 'number', min: '0.01', max: '10', step: '0.01', value: '1.00', required: true })
     const text = h('textarea', { 'aria-label': '技能内容', rows: 8, maxlength: 200000, placeholder: '直接写下你的经验，支持 Markdown', value: prefill?.text })
     const input = h('input', { type: 'file', class: 'sr', 'aria-label': '技能文件' })
-    const picked = h('span', { class: 'muted' }, '支持 PDF、Markdown、TXT、Word 等任意文件，最大 5 MB')
+    const fileHint = '支持 PDF、Markdown、TXT、Word 等任意文件，最大 5 MB'
+    const picked = h('span', { class: 'muted' }, fileHint)
     let file = null, mode = 'file'
     const pick = f => {
+      // 换文件时先撤销之前的选择，避免校验失败后仍然上架旧文件。
+      file = null
+      input.value = ''
+      picked.textContent = fileHint
       if (!f) return
-      if (f.size > FILE_MAX) { toast('文件需要小于 5 MB', 'error'); return }
+      if (!f.size || f.size > FILE_MAX) { toast('请选择非空且不超过 5 MB 的文件', 'error'); return }
+      if (f.name.length > 120) { toast('请将文件名缩短到 120 个字符以内', 'error'); return }
       file = f
       picked.replaceChildren(h('b', {}, f.name), ' · ' + size(f.size))
       if (!title.value) title.value = f.name.replace(/\.[^.]+$/, '').slice(0, 60)
