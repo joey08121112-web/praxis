@@ -18,7 +18,7 @@ import { must, parse, Refused } from './errors.mjs'
 import { catalog, hash, publicFields, publicationFor, publish, publishInput, removeReleases, withdraw } from './exchange/catalog.mjs'
 import { exchangeOrders } from './exchange/orders.mjs'
 import { fileSkills, CATEGORIES } from './file-skills.mjs'
-import { skillDoc } from './skill-doc.mjs'
+import { skillDraft, buildPackage } from './ai-skill.mjs'
 export { Refused }
 
 function editedOrigin(cap, field, next) {
@@ -162,8 +162,12 @@ export function createService(store, links, clock = () => new Date().toISOString
   }
 
   // ───────── 采访 ─────────
+  // 技能包只回传清单和摘要，ZIP 留在服务端，上架时原样使用。
+  const packageView = p => ({ name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at })
   function view(state) {
-    const out = { ...state, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
+    const { package: pkg, ...rest } = state
+    const out = { ...rest, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
+    if (pkg && pkg.turnVersion === state.turnVersion) out.package = packageView(pkg)
     if (scope.model && ['open', 'topic', 'discovery'].includes(state.origin.type)) {
       const cloud = scope.model.engine === GLM
       const ai = { available: true, eligible: !!excerpt(state, cloud) }
@@ -734,13 +738,19 @@ export function createService(store, links, clock = () => new Date().toISOString
       market: () => { files.sweep(); return { items: files.list(), balance: trade.wallet().available, categories: CATEGORIES } },
       one: id => { files.sweep(); return { item: files.one(id), balance: trade.wallet().available } },
       mine: () => { files.sweep(); return { ...files.mine(), wallet: trade.wallet() } },
-      // 从 AI 对话整理的技能上架后，记下技能编号，草稿列表不再提示上架。
+      // 从 AI 对话上架时，服务端原样使用编译好的技能包，不接受浏览器另传的文件或正文。
+      // 编译摘要随文件指纹一起承诺进版本号；上架后对话记下技能编号，草稿列表不再提示上架。
       upload: body => {
         const { interview: from, ...rest } = body ?? {}
-        const source = from === undefined ? null : z.uuid().safeParse(from).success ? store.get('interview', from) : null
-        must(from === undefined || source?.status === 'review', '这次对话不存在或尚未整理好', 400)
-        const listed = files.upload(rest)
-        if (source) store.put('interview', source.id, { ...source, listedSkill: listed.id, updatedAt: clock() })
+        if (from === undefined) return files.upload(rest)
+        const source = z.uuid().safeParse(from).success ? store.get('interview', from) : null
+        must(source?.status === 'review' && !source.listedSkill, '这次对话不存在、尚未整理好或已经上架', 400)
+        const pkg = source.package
+        must(pkg && pkg.turnVersion === source.turnVersion, '请先确认字段并编译技能包', 409)
+        must(rest.file === undefined && rest.text === undefined, '从 AI 对话上架时只能使用编译好的技能包', 400)
+        const listed = files.upload({ ...rest, file: { name: pkg.name + '.zip', data: pkg.zip } },
+          { build: { name: pkg.name, digest: pkg.digest, compiler: pkg.compiler } })
+        store.put('interview', source.id, { ...source, listedSkill: listed.id, updatedAt: clock() })
         return listed
       },
       unlist: files.unlist, download: files.download,
@@ -751,10 +761,23 @@ export function createService(store, links, clock = () => new Date().toISOString
     },
     skills, sale, localQuestion,
     home, discoveries, actDiscovery, agentDrafts, scan, memories: () => store.list('memory'), memory, addMemory, deleteMemory,
-    skillDoc: id => {
+    skillDraft: id => {
       const s = interview(id)
       must(s.status === 'review', '请先结束这次对话', 409)
-      return skillDoc(s, clock())
+      return skillDraft(s, clock())
+    },
+    // 本人确认字段后编译。不通过时返回需要修改的字段；通过后把技能包存进这次对话，等待上架。
+    compileSkill: (id, body) => {
+      const s = interview(id)
+      must(s.status === 'review' && !s.capabilityId, '请先结束这次对话', 409)
+      must(!s.listedSkill, '这次对话已经上架', 409)
+      const result = buildPackage(s, body, clock())
+      if (result.issues) return { issues: result.issues }
+      const { build, zip } = result
+      const pkg = { name: build.name, digest: build.digest, compiler: build.compiler, files: build.files,
+        zip: zip.toString('base64'), size: zip.length, turnVersion: s.turnVersion, at: clock() }
+      store.put('interview', id, { ...s, package: pkg, updatedAt: pkg.at })
+      return { issues: [], package: packageView(pkg) }
     },
     startFrom, interview: id => view(interview(id)), interviews, answer, edit, pause: doPause, resume: doResume, finish, reopen, save, abandon,
     capabilities, capability, editField, addCase, confirm, nextScenario, calibrate, resolve, setScope, submit, setPrice, unlist, removeCapability,

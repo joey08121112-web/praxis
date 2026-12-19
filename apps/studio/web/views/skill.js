@@ -12,7 +12,7 @@ const readBase64 = file => new Promise((resolve, reject) => {
   r.readAsDataURL(file)
 })
 
-// prefill：AI 对话整理好的 { title, summary, text }，打开时直接进入「直接写」。
+// prefill：AI 对话编译好的 { title, summary, interview, package }。技能包由服务端原样上架，这里只填名称、简介、分类和价格。
 export function upload(prefill) {
   if (prefill instanceof Event) prefill = null
   return dialog(close => {
@@ -21,7 +21,7 @@ export function upload(prefill) {
     const category = h('select', { required: true }, CATEGORIES.map(c => h('option', { value: c }, c)))
     category.value = '其他'
     const price = h('input', { type: 'number', min: '0.01', max: '10', step: '0.01', value: '1.00', required: true })
-    const text = h('textarea', { 'aria-label': '技能内容', rows: 8, maxlength: 200000, placeholder: '直接写下你的经验，支持 Markdown', value: prefill?.text })
+    const text = h('textarea', { 'aria-label': '技能内容', rows: 8, maxlength: 200000, placeholder: '直接写下你的经验，支持 Markdown' })
     const input = h('input', { type: 'file', class: 'sr', 'aria-label': '技能文件' })
     const fileHint = '支持 PDF、Markdown、TXT、Word 等任意文件，最大 5 MB'
     const picked = h('span', { class: 'muted' }, fileHint)
@@ -51,15 +51,20 @@ export function upload(prefill) {
         h('button', { type: 'button', 'aria-pressed': String(k === m), onclick: () => setMode(k) }, l)))
       body.replaceChildren(m === 'file' ? drop : text)
     }
-    setMode(prefill?.text ? 'text' : 'file')
+    if (prefill?.package) {
+      mode = 'package'
+      body.replaceChildren(h('div', { class: 'file' }, h('span', { class: 'file-icon' }, 'ZIP'),
+        h('div', { class: 'grow' }, h('div', { class: 'title' }, prefill.package.name + '.zip'),
+          h('div', { class: 'muted' }, '编译好的技能包 · 摘要 ', h('span', { class: 'mono' }, prefill.package.digest.slice(0, 12))))))
+    } else setMode('file')
     const submit = btn('上架', async () => {
       const cents = Math.round(Number(price.value) * 100)
       if (title.value.trim().length < 2) throw Error('请填写 2–60 字的名称')
       if (summary.value.trim().length < 4) throw Error('请写一句简介（至少 4 个字）')
       if (!(cents >= 1 && cents <= 1000)) throw Error('价格需要在 0.01–10.00 之间')
       const payload = { title: title.value.trim(), summary: summary.value.trim(), price: cents, category: category.value }
-      if (prefill?.interview && mode === 'text') payload.interview = prefill.interview
-      if (mode === 'file') {
+      if (mode === 'package') payload.interview = prefill.interview
+      else if (mode === 'file') {
         if (!file) throw Error('请选择一个文件')
         payload.file = { name: file.name, data: await readBase64(file) }
       } else {
@@ -77,7 +82,7 @@ export function upload(prefill) {
       h('label', { class: 'field' }, h('span', {}, '简介'), summary),
       h('div', { class: 'pair' }, h('label', { class: 'field' }, h('span', {}, '分类'), category),
         h('label', { class: 'field' }, h('span', {}, '价格（测试 MEC / 份）'), price)),
-      h('div', { class: 'field' }, h('span', {}, '内容'), tabs, body),
+      h('div', { class: 'field' }, h('span', {}, '内容'), mode === 'package' ? null : tabs, body),
       h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), submit))
   })
 }

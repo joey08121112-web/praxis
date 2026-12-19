@@ -1,4 +1,4 @@
-// 和 AI 对话生成技能：说一个想沉淀的经验，AI 逐个追问，结束后整理成 SKILL.md，核对后直接上架。
+// 和 AI 对话生成技能：说一个想沉淀的经验，AI 逐个追问；结束后本人确认字段，编译器生成技能包（SKILL.md 与规则文件），原样上架。
 import { h, btn, svg, toast, dialog } from '../ui.js'
 import { api } from '../api.js'
 import { onlineDemo } from '../demo.js'
@@ -7,6 +7,15 @@ import { upload } from './skill.js'
 const NONE = '以上都不符合，我有其他考虑'
 const GLM = 'glm-5.3-flash'
 const LAYER = { 2: '回到具体情境', 3: '换个角度', 4: '如果条件变了', 5: '给你几个方向' }
+// [字段, 名称, 提示, 是否多条, 是否选填]：与编译器接受的字段一致。
+const FIELDS = [
+  ['scenario', '适用场景', '什么时候、对谁有用', false],
+  ['signals', '关键信号', '你最先看哪些信息', true],
+  ['logic', '决策逻辑', '怎样一步步做出判断', true],
+  ['exceptions', '例外情况', '哪些情况要换做法', true],
+  ['steps', '执行步骤', '别人照着做时的操作', true, true],
+  ['basis', '判断依据', '为什么这样判断', false, true]
+]
 
 export function startChat() {
   return dialog(close => {
@@ -22,7 +31,7 @@ export function startChat() {
     setTimeout(() => topic.focus(), 30)
     return h('div', { class: 'dlg' },
       h('h2', {}, '和 AI 对话生成技能'),
-      h('p', { class: 'muted' }, 'AI 会一次问一个问题，帮你把做过的判断说清楚：当时看了什么信号、怎么判断、有哪些例外。聊完自动整理成一份技能文档，你核对后定价上架。'),
+      h('p', { class: 'muted' }, 'AI 会一次问一个问题，帮你把做过的判断说清楚：当时看了什么信号、怎么判断、有哪些例外。聊完整理成字段，你确认后编译成技能包，定价上架。'),
       onlineDemo ? h('p', { class: 'notice' }, '在线演示：只用虚构资料，回答会暂存在演示服务器上。') : null,
       h('label', { class: 'field' }, h('span', {}, '你想把哪方面的经验变成技能？'), topic),
       h('footer', {}, btn('取消', () => close(false), { kind: 'quiet' }), go))
@@ -37,8 +46,8 @@ export async function drafts() {
     h('div', { class: 'list' }, list.map(i => h('div', { class: 'item' },
       h('span', { class: 'badge' }, 'AI'),
       h('a', { class: 'grow', href: '#/create/' + i.id }, h('div', { class: 'title' }, i.title),
-        h('div', { class: 'muted' }, (i.status === 'review' ? '已整理好，可以上架' : '聊到 ' + i.filled + ' / ' + i.total + ' 个环节') + ' · ' + i.answered + ' 次回答')),
-      h('a', { class: 'btn quiet', href: '#/create/' + i.id }, i.status === 'review' ? '查看并上架' : '继续聊'),
+        h('div', { class: 'muted' }, (i.status === 'review' ? '已整理好，待确认并编译' : '聊到 ' + i.filled + ' / ' + i.total + ' 个环节') + ' · ' + i.answered + ' 次回答')),
+      h('a', { class: 'btn quiet', href: '#/create/' + i.id }, i.status === 'review' ? '确认并上架' : '继续聊'),
       btn('删除', async () => {
         if (!confirm('删除「' + i.title + '」这次对话？')) return
         await api('interviews/' + i.id + '/abandon', {})
@@ -112,7 +121,7 @@ export default async function create(id) {
   function update(next) {
     iv = next
     const filled = iv.progress.filter(p => p.status === 'filled').length
-    meter.textContent = iv.status === 'review' ? '对话已结束，技能文档已整理好' : '已聊到 ' + filled + ' / ' + iv.progress.length + ' 个环节，随时可以结束并生成'
+    meter.textContent = iv.status === 'review' ? '对话已结束，确认内容后编译技能包' : '已聊到 ' + filled + ' / ' + iv.progress.length + ' 个环节，随时可以结束并生成'
     if (iv.status === 'review') {
       stopGlm()
       return review()
@@ -186,19 +195,64 @@ export default async function create(id) {
     if (!busy) setTimeout(() => ta.focus(), 30)
   }
 
+  // 确认页：对话整理出的字段由本人逐项核对、补全，再交给编译器生成技能包。
   async function review() {
     const doc = await api('interviews/' + id + '/skill')
     window.scrollTo(0, 0)
     const open = iv.progress.some(p => ['skipped', 'open', 'pending'].includes(p.status))
+    const inputs = {}
+    const form = h('div', { class: 'fields-form' }, FIELDS.map(([key, label, hint, list, optional]) => {
+      const value = doc.fields[key]
+      const ta = h('textarea', { rows: list ? 3 : 2, maxlength: list ? 16 * 2000 : 2000, 'aria-label': label,
+        placeholder: hint + (list ? '，每行一条' : ''), value: list ? value.join('\n') : value })
+      inputs[key] = ta
+      const blank = list ? !value.length : !value
+      const tag = optional ? h('small', { class: 'muted' }, ' 选填') : blank ? h('small', { class: 'need-tag' }, ' 还没聊到，请补上') : null
+      const box = h('label', { class: 'field' + (blank && !optional ? ' need' : '') }, h('span', {}, label, tag), ta, h('p', { class: 'error', hidden: true }))
+      if (blank && !optional) ta.addEventListener('input', () => {
+        const still = !ta.value.trim()
+        box.classList.toggle('need', still)
+        tag.hidden = !still
+      })
+      return box
+    }))
+    const result = h('div')
+    const read = () => Object.fromEntries(FIELDS.map(([key, , , list]) => [key, list ? inputs[key].value.split('\n') : inputs[key].value]))
+    const showPackage = pkg => result.replaceChildren(h('div', { class: 'card pad skill-doc' },
+      h('div', { class: 'row' }, h('span', { class: 'badge' }, 'ZIP'), h('b', { class: 'grow' }, pkg.name + '.zip'),
+        h('span', { class: 'muted' }, '编译摘要 ', h('span', { class: 'mono' }, pkg.digest.slice(0, 12)))),
+      h('p', { class: 'hint' }, '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。'),
+      h('pre', { class: 'md' }, pkg.files['SKILL.md']),
+      h('details', {}, h('summary', {}, '查看规则文件 references/criteria.json'), h('pre', { class: 'md' }, pkg.files['references/criteria.json'])),
+      iv.listedSkill ? h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, '已上架，查看技能')
+        : h('div', { class: 'row wrap' }, btn('上架这个技能包', async () => {
+          if (await upload({ title: doc.title, summary: doc.summary, interview: id, package: pkg })) location.hash = '#/mine'
+        }, { kind: 'primary', icon: 'plus' }), h('span', { class: 'hint' }, '改了上面的字段，需要重新编译'))))
+    const compileBtn = btn('确认字段并编译技能包', async () => {
+      form.querySelectorAll('.error').forEach(e => { e.hidden = true; e.textContent = '' })
+      const r = await api('interviews/' + id + '/package', { fields: read() })
+      if (r.issues.length) {
+        for (const issue of r.issues) {
+          const box = inputs[issue.field]?.parentElement.querySelector('.error')
+          if (box) { box.textContent = issue.message; box.hidden = false } else toast(issue.message, 'error')
+        }
+        result.replaceChildren()
+        inputs[r.issues.find(i => inputs[i.field])?.field]?.focus()
+        toast('还有 ' + r.issues.length + ' 处需要修改', 'error')
+        return
+      }
+      iv.package = r.package
+      showPackage(r.package)
+      result.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, { kind: 'primary', icon: 'spark', disabled: !!iv.listedSkill })
     body.replaceChildren(h('div', { class: 'card pad skill-doc' },
-      h('div', { class: 'row' }, h('span', { class: 'badge' }, 'SKILL.md'), h('span', { class: 'muted grow' }, '只用你的原话整理，名称和简介由 AI 起草')),
-      doc.missing.length ? h('p', { class: 'notice' }, '还没聊到：' + doc.missing.join('、') + '。补上之后，买家更容易判断这份技能适不适合自己。') : null,
-      h('pre', { class: 'md' }, doc.markdown),
-      h('div', { class: 'row wrap' },
-        iv.listedSkill ? h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, '已上架，查看技能') : null,
-        iv.listedSkill ? null : btn('上架这份技能', async () => { if (await upload({ title: doc.title, summary: doc.summary, text: doc.markdown, interview: id })) location.hash = '#/mine' }, { kind: 'primary', icon: 'plus' }),
-        open ? btn('继续聊，补充内容', async () => update(await api('interviews/' + id + '/reopen', {})), { kind: '' }) : null,
-        h('span', { class: 'hint' }, '上架时可以继续修改名称、简介和正文'))))
+      h('div', {}, h('h2', {}, '确认这份技能的内容'),
+        h('p', { class: 'muted' }, '下面是从你的回答里整理出的内容，可以直接修改。确认后由编译器生成技能包：只收你确认过的字段，会拦下敏感信息、网址和对 AI 的指令，案例原文不会进包。')),
+      form,
+      h('div', { class: 'row wrap' }, compileBtn,
+        open && !iv.listedSkill ? btn('继续聊，补充内容', async () => update(await api('interviews/' + id + '/reopen', {})), { kind: '' }) : null)),
+      result)
+    if (iv.package) showPackage(iv.package)
   }
 
   update(iv)

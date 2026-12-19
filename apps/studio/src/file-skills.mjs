@@ -63,13 +63,13 @@ export function fileSkills(db, user, did, clock) {
   init(db)
   const uid = user.id
   const columns = `s.id, s.seller, s.author, s.category, s.title, s.summary, s.price, s.name, s.size, s.sha256,
-    s.passport, s.listed, s.removed,
+    s.passport, s.listed, s.removed, json_extract(s.terms, '$.build') AS build,
     (SELECT count(*) FROM venue.skill_orders o WHERE o.skill=s.id AND o.status!='refunded') AS sales,
     EXISTS (SELECT 1 FROM venue.skill_orders o WHERE o.skill=s.id AND o.buyer=? AND o.status IN ('delivered','completed')) AS owned`
   const view = r => ({
     id: r.id, title: r.title, summary: r.summary, category: r.category, price: r.price, author: r.author,
     file: { name: r.name, size: r.size, sha256: r.sha256 }, passport: r.passport, listedAt: r.listed, removed: !!r.removed,
-    sales: r.sales, mine: r.seller === uid, owned: !!r.owned
+    sales: r.sales, mine: r.seller === uid, owned: !!r.owned, build: r.build ? JSON.parse(r.build) : null
   })
 
   // ── 订单 ──
@@ -140,7 +140,8 @@ export function fileSkills(db, user, did, clock) {
       .map(r => asParty(load(r), 'buy'))
     return { selling, bought }
   }
-  function upload(body) {
+  // build：AI 对话编译出的技能包 { name, digest, compiler }，由服务端传入，浏览器不能指定。
+  function upload(body, { build } = {}) {
     const x = parse(uploadInput, body, '请填写 2–60 字的名称、4–500 字的简介、0.01–10.00 的价格，并上传一个文件或写下内容')
     const data = x.file ? Buffer.from(x.file.data, 'base64') : Buffer.from(x.text, 'utf8')
     must(data.length > 0 && data.length <= FILE_MAX, '文件需要小于 5 MB', 413)
@@ -148,8 +149,8 @@ export function fileSkills(db, user, did, clock) {
     const skillId = randomUUID(), at = clock(), digest = sha256(data)
     // 文件名、大小和指纹加盐承诺进版本号，链上只出现摘要。
     const terms = { id: 'fil-' + skillId, author: did, version: 1,
-      commitment: privateVersion('fil-' + skillId, 1, { name, size: data.length, sha256: digest }, nonce()),
-      title: x.title, problem: x.summary, limits: LIMITS, execution: 'file', checks: 0, matched: 0, price: x.price }
+      commitment: privateVersion('fil-' + skillId, 1, { name, size: data.length, sha256: digest, ...(build ? { build: build.digest } : {}) }, nonce()),
+      title: x.title, problem: x.summary, limits: LIMITS, execution: 'file', checks: 0, matched: 0, price: x.price, ...(build ? { build } : {}) }
     const passport = termsDigest(terms)
     atomic(db, () => {
       db.prepare(`INSERT INTO venue.skill_files(id,seller,seller_did,author,category,title,summary,price,name,size,sha256,data,terms,passport,listed)
