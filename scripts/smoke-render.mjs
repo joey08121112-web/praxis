@@ -56,6 +56,17 @@ async function smoke() {
   try {
     check((await call('auth/me')).user.id === registered.user.id, '登录身份不一致')
     check((await call('agent-drafts')).online, '草稿箱离线')
+    // 仅显式指定 --glm 时请求一次可能收费的模型追问。测试端从不需要智谱密钥。
+    if (process.argv[3] === '--glm') {
+      const demo = await call('interviews', { type: 'open', opening: '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。' })
+      const engine = 'glm-5.3-flash'
+      check(demo.cloudAI?.engine === engine && demo.cloudAI.eligible, '当前部署尚未启用智谱追问')
+      const result = await call('interviews/' + demo.id + '/question', {
+        confirmed: true, cloudConsent: engine, turnVersion: demo.turnVersion
+      })
+      check(result.changed && result.interview.turns.at(-1).engine === engine, '本轮沿用规则问题，尚未证实智谱追问可用')
+      console.log('已确认采用 GLM-5.3-Flash 的追问')
+    }
     const iv = await call('interviews', { type: 'discovery', id: 'sample-product-demand' })
     const path = 'interviews/' + iv.id
     for (const text of answers) await call(path + '/answer', { type: 'text', text })

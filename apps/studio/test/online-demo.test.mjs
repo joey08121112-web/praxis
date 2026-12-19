@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { sandbox } from '../scripts/sandbox.mjs'
+import { openGlm, GLM } from '../src/glm.mjs'
 import { demoConfig } from '../../../scripts/render-demo.mjs'
 import { publishExample, requestQuote, buyPath, purchase, rules } from './exchange-fixture.mjs'
 
@@ -19,8 +20,8 @@ test('Render 依赖平台提供的 HTTPS 域名，普通电脑只监听回环', 
   }
 })
 
-async function instance(t) {
-  const env = await sandbox({ demoOrigin: origin, quiet: true, seed: false, fixture: false })
+async function instance(t, questionModel) {
+  const env = await sandbox({ demoOrigin: origin, questionModel, quiet: true, seed: false, fixture: false })
   t.after(env.close)
   env.demo.listen(0, '127.0.0.1')
   await once(env.demo, 'listening')
@@ -89,4 +90,59 @@ test('体验版采访、校准、草稿箱、双账号发布与签收，内部 A
   assert.equal(order.delivery.text, rules.rules[1].answer)
   await buyer('orders/' + order.id + '/accept', { confirmed: true, reportHash: order.delivery.hash })
   assert.equal((await seller('earnings')).total, item.price)
+})
+
+test('线上采访只允许本人确认后发送固定目标与短摘录，网页与导出不携带配置或推理内容', async t => {
+  const marker = randomUUID(), reasoning = randomUUID()
+  const seen = []
+  const ask = openGlm({ ZHIPU_API_KEY: marker }, { request: async (url, options) => {
+    seen.push({ url, options })
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { role: 'assistant',
+      content: '审核这笔退货申请时，最先引起你注意的是什么？', reasoning_content: reasoning } }] })
+  } })
+  const { call, account } = await instance(t, ask)
+  const alice = await account(), bob = await account()
+  const opening = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。' + '甲'.repeat(160) + '未发送的结尾'
+  const iv = await alice('interviews', { type: 'open', opening })
+  const path = 'interviews/' + iv.id + '/question'
+  const body = { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM }
+  assert.deepEqual(iv.cloudAI, { available: true, eligible: true, engine: GLM })
+  assert.equal(iv.localAI, undefined)
+  await bob(path, body, 404)
+  await alice(path, { confirmed: true, turnVersion: iv.turnVersion }, 400)
+  await alice(path, { ...body, confirmed: false }, 400)
+  await alice(path, { ...body, model: GLM }, 400)
+  await alice(path, { ...body, turnVersion: iv.turnVersion + 1 }, 409)
+  assert.equal((await call('/api/' + path, body)).status, 401)
+  for (const text of [opening + ' contact@example.invalid', opening + ' 这是秘钥', opening + ' 这是我的电话：13000000000']) {
+    const item = await alice('interviews', { type: 'open', opening: text })
+    assert.equal(item.cloudAI.eligible, false)
+    await alice('interviews/' + item.id + '/question', { ...body, turnVersion: item.turnVersion }, 409)
+  }
+  const memo = await alice('memories', { text: '遇到报表需求，我会先看有没有真正使用的人。', confirmed: true })
+  const privateIv = await alice('interviews', { type: 'memory', memoryId: memo.id })
+  assert.equal(privateIv.cloudAI, undefined)
+  await alice('interviews/' + privateIv.id + '/question', { ...body, turnVersion: privateIv.turnVersion }, 409)
+  assert.equal(seen.length, 0)
+  const answer = await alice(path, body)
+  assert.ok(answer.changed)
+  assert.equal(answer.interview.turns.at(-1).engine, GLM)
+  assert.deepEqual(answer.interview.slots, iv.slots)
+  await alice(path, body, 409)
+  assert.equal(seen.length, 1)
+  const [{ url, options }] = seen
+  assert.equal(url, 'https://open.bigmodel.cn/api/paas/v4/chat/completions')
+  assert.equal(options.redirect, 'error')
+  assert.ok(options.headers.Authorization === 'Bearer ' + marker)
+  const payload = JSON.parse(options.body)
+  assert.equal(payload.model, 'glm-5.3-flash')
+  assert.equal(payload.messages.length, 2)
+  assert.deepEqual(JSON.parse(payload.messages[1].content), { 目标: '了解最先注意到的事实或信号', 回答摘录: opening.slice(0, 160) })
+  assert.equal(payload.thinking.type, 'enabled')
+  assert.equal(payload.reasoning_effort, 'low')
+  assert.equal(payload.max_tokens, 1024)
+  assert.ok(!options.body.includes(iv.id) && !options.body.includes(marker))
+  for (const response of [iv, answer, await alice('export'), await call('/'), await call('/views/interview.js')]) {
+    assert.ok(!JSON.stringify(response).includes(marker) && !JSON.stringify(response).includes(reasoning))
+  }
 })
