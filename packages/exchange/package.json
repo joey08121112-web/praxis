@@ -1,0 +1,12 @@
+{
+  "name": "praxis-exchange",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "description": "Praxis 交易凭证、本地 CosmWasm 预演和 ME 测试网离线交接",
+  "dependencies": {
+    "bech32": "2.0.0",
+    "cosmjs-types": "0.11.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "chainId": "mechain_400-1",
+  "wasmSha256": "14e99d431ddc5ccfdf8dfa4e368536f3f4d51ef4f0a41e3c04095456540b3c3d",
+  "sender": "<部署者的 ME 测试网公开地址>",
+  "codeId": "<上传回执的正整数字符串>",
+  "contract": "<无管理员的 ME 测试网合约地址>",
+  "author": "<提供者的 ME 测试网公开地址>",
+  "buyer": "<买家的 ME 测试网公开地址>",
+  "hashes": []
+}
