@@ -11,6 +11,7 @@ import { lookup, present, hash, text, withdraw } from './catalog.mjs'
 import { must, parse } from '../errors.mjs'
 import { packOrder, unseal } from './vault.mjs'
 import { atomic } from './db.mjs'
+import { WASM_SHA256 } from '../../../../packages/exchange/local-vm.mjs'
 
 export { QUOTE_MS }
 export const quoteInput = z.strictObject({ passport: hash, maxPrice: z.number().int().min(1).max(1000) })
@@ -23,6 +24,9 @@ const acceptInput = z.strictObject({ reportHash: hash, confirmed: z.literal(true
 const refundInput = z.strictObject({ reason: text(2, 300) })
 const revokeInput = z.strictObject({ passport: hash, confirmed: z.literal(true) })
 const expiryInput = z.strictObject({ confirmed: z.literal(true) })
+const expired = (o, at) => Date.parse(at) >= Date.parse(o.escrow.deadline)
+// 1.2 合约在验收期限后把托管结算给作者。1.0 / 1.1 下的订单按原规则逾期退回买家。
+export const releasesOnTimeout = o => (o.escrow.wasmSha256 ?? WASM_SHA256) === WASM_SHA256
 
 // 共用交易的写路径只在同步事务中运行。先查调用者，再解析订单，不暴露其他租户编号是否存在。
 export function quote(db, actor, id, body, at, skillEnabled = true) {
@@ -98,7 +102,7 @@ export function asParty(o, side) {
     delete view.facts
   }
   const direction = side === 'buy' ? 'buyer' : 'seller'
-  return { ...view, side, ...(side === 'buy' ? { clientName } : {}), counterparty: side === 'buy' ? o.item.author : o.buyerDid,
+  return { ...view, side, ...(view.shared ? { releasesOnTimeout: releasesOnTimeout(o) } : {}), ...(side === 'buy' ? { clientName } : {}), counterparty: side === 'buy' ? o.item.author : o.buyerDid,
     events: events.map(({ credit, ...e }) => credit?.[direction] ? { ...e, amount: credit[direction] } : e) }
 }
 export function partyOrder(db, user, id) {
@@ -226,6 +230,7 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
     return change(id, 'buy', (o, at) => {
       const previous = o.status
       must(['escrow', 'delivered'].includes(previous), '订单已关闭')
+      must(!(previous === 'delivered' && releasesOnTimeout(o) && expired(o, at)), '验收期限已过，托管额度归作者')
       o.status = 'refunded'
       settle(db, o, 'refund', at)
       o.refundReason = reason
@@ -237,12 +242,20 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
     const previous = o.status
     must(['escrow', 'delivered'].includes(previous), '订单已关闭')
     if (revoked) o.escrow.revokedAt = at
-    else must(Date.parse(at) >= Date.parse(o.escrow.deadline), '当前阶段尚未到期')
+    else must(expired(o, at) && !(previous === 'delivered' && releasesOnTimeout(o)), '当前阶段尚未到期')
     o.status = 'refunded'
     settle(db, o, 'return_funds', at)
     o.refundReason = revoked ? '提供者撤销本版本授权' : '订单超过交付或验收期限'
     record(o, o.refundReason + '，托管额度已退回买家', at, { buyer: o.price })
     saveOrder(db, o, previous)
+  }
+  // 1.2 起买家在验收期限内未拒收即视为接受。合约不会自行定时发交易，由任一方触发。
+  function releaseFunds(o, at) {
+    must(o.status === 'delivered' && releasesOnTimeout(o) && expired(o, at), '验收期限尚未结束')
+    o.status = 'completed'
+    settle(db, o, 'release', at)
+    record(o, '验收期限内买家未拒收，托管额度已结算给作者', at, { seller: o.price })
+    saveOrder(db, o, 'delivered')
   }
   // 调用方在卖方的跨库事务中更新当前上架状态。旧版撤销不影响新版本。
   function revoke(id, data) {
@@ -267,9 +280,16 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
   }
   return {
     all, buy, accept, refund, revoke,
-    returnExpired(id, data) {
+    // 逾期结算：交付前逾期退回买家，交付后逾期结算给作者。双方都可触发，结果由合约规则决定。
+    settleExpired(id, data) {
       parse(expiryInput, data)
-      return change(id, 'sell', (o, at) => returnFunds(o, at))
+      return atomic(db, () => {
+        const { side, o } = get(id)
+        const at = clock()
+        if (o.status === 'delivered' && releasesOnTimeout(o)) releaseFunds(o, at)
+        else returnFunds(o, at)
+        return asParty(o, side)
+      })
     },
     has: id => !!partyOrder(db, user, id),
     order(id) { const { o, side } = get(id); return asParty(o, side) },

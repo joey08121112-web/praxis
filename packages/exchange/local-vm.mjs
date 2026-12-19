@@ -7,7 +7,11 @@ import { verifySignature } from './attestation.mjs'
 
 export const CHAIN_ID = 'mechain_400-1'
 export const V1_SHA256 = 'f990b8f4257bd7d9f74817b20e8cb40282c7cbdf5af29835837fbd4b1072aebc'
-export const WASM_SHA256 = '14e99d431ddc5ccfdf8dfa4e368536f3f4d51ef4f0a41e3c04095456540b3c3d'
+// 1.1 在交付后逾期时退回买家，仅用于按原规则完成或重放 1.1 下的订单。
+export const V1_1_SHA256 = '14e99d431ddc5ccfdf8dfa4e368536f3f4d51ef4f0a41e3c04095456540b3c3d'
+export const WASM_SHA256 = '7fd72f025a58f99d2b53db1a1befaf296a02039fd743fde378b1b2b5b82f5d7c'
+const FILES = { [V1_SHA256]: 'praxis_exchange_v1.wasm', [V1_1_SHA256]: 'praxis_exchange_v1_1.wasm', [WASM_SHA256]: 'praxis_exchange.wasm' }
+export const KNOWN_SHA256 = Object.keys(FILES)
 export const CONTRACT = 'did:praxis:contract'
 export const ns = ms => String(BigInt(ms) * 1_000_000n)
 const localId = name => typeof name === 'string' && /^did:[a-z0-9]{2,16}:[a-z0-9-]{3,64}$/.test(name)
@@ -15,8 +19,7 @@ const fail = () => { throw Error('offline contract integrity check failed') }
 const compiled = new Map()
 function code(hash) {
   if (!compiled.has(hash)) {
-    if (hash !== V1_SHA256 && hash !== WASM_SHA256) fail()
-    const file = hash === V1_SHA256 ? 'praxis_exchange_v1.wasm' : 'praxis_exchange.wasm'
+    const file = Object.hasOwn(FILES, hash) ? FILES[hash] : fail()
     const bytes = readFileSync(new URL('./artifacts/' + file, import.meta.url))
     if (createHash('sha256').update(bytes).digest('hex') !== hash) fail()
     compiled.set(hash, new WebAssembly.Module(bytes))

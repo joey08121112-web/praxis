@@ -81,7 +81,7 @@ export async function offerSkill(id, active) {
           h('ol', {}, draft.steps.map(s => h('li', {}, s))), h('p', {}, draft.limits)),
         agree(summary, '已核对脱敏内容，同意将上述摘要送入本机私有草稿箱。'),
         agree(consent, '我确认这些结果符合我的判断，授权公开上述信息，并允许本机服务按订单自动执行这一版 Skill。'),
-        h('p', { class: 'note' }, '确认后结束个人试用，在作者空间加密保留本版。下架只停止新单，撤销本版会退回未结算订单。买家签收前可退款，签收后作者获得全部测试额度。'),
+        h('p', { class: 'note' }, '确认后结束个人试用，在作者空间加密保留本版。下架只停止新单，撤销本版会退回未结算订单。交付前买家可随时退款，交付后可在 24 小时验收期限内拒收。买家签收或期满未拒收时，作者获得全部测试额度。'),
         h('footer', {}, btn('返回修改', start, { kind: 'quiet' }), btn('授权并发布', async () => {
           if (!rows.every(r => r.box.checked)) throw Error('请逐项核对本版的试算结果')
           if (!summary.checked || !consent.checked) throw Error('请确认私有摘要和本版出售授权')

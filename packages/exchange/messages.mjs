@@ -1,7 +1,7 @@
 // 构造可审查的 CosmWasm 消息。只有这里的固定字段可进合约，禁止直接展开用户对象。
 import { isDeepStrictEqual as equal } from 'node:util'
 import { amount, skillBinding, termsDigest, verifyInput, verifyReceipt } from './commitments.mjs'
-import { CHAIN_ID, WASM_SHA256, V1_SHA256, ns, localContract } from './local-vm.mjs'
+import { CHAIN_ID, KNOWN_SHA256, V1_SHA256, ns, localContract } from './local-vm.mjs'
 
 export const QUOTE_MS = 300_000
 export const PHASE_MS = 86_400_000
@@ -38,6 +38,8 @@ export function orderCall(o, action, at, { buyer = o.buyerDid, author = o.item.a
     case 'accept': return tx(at, buyer, { accept: { id, report, ...evidence } }, [], payout(author))
     case 'refund': return tx(at, buyer, { refund: { id } }, [], payout(buyer))
     case 'return_funds': return tx(at, author, { return_funds: { buyer, id } }, [], payout(buyer))
+    // 合约允许任何人触发。本机由作者身份代发，收款方仍由合约固定为作者。
+    case 'release': return tx(at, author, { release: { buyer, id } }, [], payout(author))
     default: throw Error('invalid order action')
   }
 }
@@ -62,7 +64,7 @@ function calls(o) {
   if (o.escrow.claimedAt) txs.push(orderCall(o, 'claim', o.escrow.claimedAt))
   if (o.delivery) txs.push(orderCall(o, 'deliver', o.delivery.at))
   if (o.escrow.revokedAt) txs.push(releaseCall(o.terms, 'revoke', o.escrow.revokedAt))
-  if (o.status === 'completed') txs.push(orderCall(o, 'accept', o.updatedAt))
+  if (o.status === 'completed') txs.push(orderCall(o, o.escrow.released ? 'release' : 'accept', o.updatedAt))
   if (o.status === 'refunded') txs.push(orderCall(o, o.escrow.returned ? 'return_funds' : 'refund', o.updatedAt))
   return txs
 }
@@ -79,8 +81,7 @@ export function verifyLocalReceipt(receipt, pinnedVerifier) {
     const o = { ...order, terms }
     if (!verifyInput(receipt) || (o.delivery && !verifyReceipt(receipt))) return false
     if (pinnedVerifier && terms.skill?.verifier !== pinnedVerifier) return false
-    const legacy = o.escrow.wasmSha256 === V1_SHA256 && !terms.skill
-    if ((!legacy && o.escrow.wasmSha256 !== WASM_SHA256) || o.escrow.chain !== CHAIN_ID || o.escrow.status !== 'local' ||
+    if (!KNOWN_SHA256.includes(o.escrow.wasmSha256) || (o.escrow.wasmSha256 === V1_SHA256 && terms.skill) || o.escrow.chain !== CHAIN_ID || o.escrow.status !== 'local' ||
         o.escrow.id !== o.id || o.settlement !== 'local' || !o.simulated || !o.shared ||
         !equal(contract, proof(o, expectedOrder(o)))) return false
     const vm = localContract(undefined, o.escrow.wasmSha256)

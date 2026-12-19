@@ -69,7 +69,7 @@ export function publishDialog(c) {
         picks.length ? h('p', {}, '勾选后附加到本机草稿箱，买家不可见。') : null,
         picks.map(({ entry, box }) => h('label', { class: 'check' }, box, h('span', {}, entry.text, h('br'), entry.result)))),
       h('label', { class: 'check' }, consent, '已核对并脱敏，同意按以上条件出售，摘要提交至本机私有草稿箱。'),
-      h('p', { class: 'note' }, '单次使用 · ', simulated(), ' · 暂不上链。交付和验收各限 24 小时。签收后全额给作者，签收前买家可以退款。'),
+      h('p', { class: 'note' }, '单次使用 · ', simulated(), ' · 暂不上链。交付和验收各限 24 小时。签收或验收期满未拒收时全额给作者，交付前和验收期限内买家可以退款。'),
       h('footer', {}, btn('取消', () => close(), { kind: 'quiet' }), btn('确认发布', async () => {
         if (!consent.checked) throw Error('请先核对并勾选发布授权')
         if (mode.value !== 'manual' && !authorizes.checked) throw Error('请单独确认交付授权')
@@ -148,7 +148,7 @@ export function quoteTerms(q) {
       'Skill 第 ' + q.item.terms.skill.serial + ' 版' : execution[q.item.execution])),
     h('dt', {}, '本次报价'), h('dd', {}, money(q.price) + ' · 本机模拟托管'),
     h('dt', {}, '有效期至'), h('dd', {}, date(q.expires)),
-    h('dt', {}, '交付和验收'), h('dd', {}, '各 24 小时，签收前可退款。到期后仅可退款。'))
+    h('dt', {}, '交付和验收'), h('dd', {}, '各 24 小时。交付前逾期退回买家，验收期限内可拒收，期满未拒收结算给作者。'))
 }
 
 export function revokeRelease(id, passport, version, skill) {
@@ -169,7 +169,7 @@ export async function verifyOrder(o) {
   if (result.id !== o.id || result.status !== o.status || result.mode !== 'offline' ||
       result.state.report !== (o.delivery?.hash ?? null) || result.wasmSha256 !== o.escrow.wasmSha256) throw Error('订单有更新，请刷新后核验')
   const actions = { publish: '登记', buy: '托管', claim: '领取', deliver: '交付', accept: '签收放款',
-    revoke: '撤销', refund: '退款', return_funds: '原路退款' }
+    revoke: '撤销', refund: '退款', return_funds: '原路退款', release: '逾期结算' }
   const state = result.state
   if (o.item.skill && (!result.releaseVerified || result.skill?.build !== o.item.skill.build ||
       state.receipt !== o.delivery?.receipt || result.executionVerified !== !!o.delivery)) throw Error('Skill 回执不符')

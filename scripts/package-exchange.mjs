@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, renameSync, w
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { CHAIN_ID, WASM_SHA256, V1_SHA256 } from '../packages/exchange/local-vm.mjs'
+import { CHAIN_ID, WASM_SHA256, V1_SHA256, V1_1_SHA256 } from '../packages/exchange/local-vm.mjs'
 import { verifyPlan } from '../packages/exchange/replay.mjs'
 
 // Homebrew 的 rustc 可能排在 rustup 前面，显式固定 Cargo 调用的编译器。
@@ -14,7 +14,7 @@ for (const tool of ['rustc','rustdoc']) process.env[tool.toUpperCase()] =
   execFileSync('rustup',['which','--toolchain','1.80.0',tool],{encoding:'utf8'}).trim()
 const root = fileURLToPath(new URL('../',import.meta.url))
 const source = join(root,'packages/exchange'), crate = join(source,'contract')
-const output = join(root,'target/releases'), id = 'Praxis-ME-testnet-v1.1.0'
+const output = join(root,'target/releases'), id = 'Praxis-ME-testnet-v1.2.0'
 mkdirSync(output,{recursive:true})
 const temp = mkdtempSync(join(output,'.package-'))
 const pkg = join(temp,id)
@@ -39,6 +39,11 @@ const run = (program,args,cwd,options={}) => execFileSync(program,args,{cwd,stdi
 function cargo(args,dir=crate,opts={}) {
   run('rustup',['run','1.80.0','cargo',...args],dir,opts)
 }
+// macOS 可能沿用原地重链接前的签名缓存并直接终止新程序。执行本次构建的工具前重新做本机签名。
+function built(path) {
+  if (process.platform === 'darwin') execFileSync('codesign',['-f','-s','-',path],{stdio:'ignore'})
+  return path
+}
 try {
   const binary = 'praxis_exchange.wasm'
   const dir = join(crate,'target')
@@ -51,7 +56,7 @@ try {
   assert.deepEqual(bytes,read(join(source,'artifacts',binary)))
   run(existsSync(localChecker) ? localChecker : 'cosmwasm-check',[path],crate)
   cargo(['build','--locked','--release','--example','schema'])
-  run(join(dir,'release/examples/schema'),[],temp)
+  run(built(join(dir,'release/examples/schema')),[],temp)
   put('schema/praxis_exchange.json',read(join(temp,'schema/praxis_exchange.json')))
   for (const name of ['instantiate','execute','query','response_to_config','response_to_offer','response_to_order']) {
     const f = 'schema/raw/'+name+'.json'
@@ -63,13 +68,14 @@ try {
   assert.deepEqual(verifyPlan(JSON.parse(skillPlan)).map(x=>x.phase),['completed','refunded'])
   const replayDir = join(dir,'checker')
   cargo(['build','--locked','--release','--target-dir',replayDir],join(source,'replay'))
+  built(join(replayDir,'release/praxis-replay'))
   run(join(replayDir,'release/praxis-replay'),[],source,{input:plan,stdio:['pipe','inherit','inherit']})
   run(join(replayDir,'release/praxis-replay'),[],source,{input:skillPlan,stdio:['pipe','inherit','inherit']})
   run(process.execPath,['scripts/demo-exchange.mjs','--check-me'],root)
   run(process.execPath,['scripts/demo-skill-exchange.mjs','--check-me'],root)
   for (const file of [
     'README.md','package.json','artifacts/praxis_exchange.wasm','artifacts/SHA256SUMS',
-    'artifacts/praxis_exchange_v1.wasm','attestation.mjs','examples/plan.json','examples/skill-plan.json','examples/network.template.json',
+    'artifacts/praxis_exchange_v1.wasm','artifacts/praxis_exchange_v1_1.wasm','attestation.mjs','examples/plan.json','examples/skill-plan.json','examples/network.template.json',
     'contract/build.mjs','contract/Cargo.toml','contract/Cargo.lock','contract/src/lib.rs','contract/examples/schema.rs','contract/tests/trade.rs',
     'replay/Cargo.toml','replay/Cargo.lock','replay/src/main.rs',
     'chain-check.mjs','commitments.mjs','local-vm.mjs','me.mjs','messages.mjs','preview.mjs','replay.mjs','verify.mjs'
@@ -90,11 +96,13 @@ try {
   assert.equal(template.wasmSha256,WASM_SHA256)
   assert.equal(template.chainId,CHAIN_ID)
   assert.equal(digest(read(join(pkg,'artifacts/praxis_exchange_v1.wasm'))),V1_SHA256)
+  assert.equal(digest(read(join(pkg,'artifacts/praxis_exchange_v1_1.wasm'))),V1_1_SHA256)
   assert.equal(read(join(pkg,'artifacts/SHA256SUMS')).toString(),
-    WASM_SHA256+'  '+binary+'\n'+V1_SHA256+'  praxis_exchange_v1.wasm\n')
+    WASM_SHA256+'  '+binary+'\n'+V1_SHA256+'  praxis_exchange_v1.wasm\n'+V1_1_SHA256+'  praxis_exchange_v1_1.wasm\n')
   put('deployment.json',json({
     chainId:CHAIN_ID, contract:'praxis_exchange', version, wasm:'artifacts/'+binary, wasmSha256:WASM_SHA256,
     bytes:bytes.length, denom:'umec', atomicUnitsPerMec:'100000000', instantiate:{}, funds:[], admin:null,
+    acceptance:{ refund:'before delivery, or within the acceptance window after delivery', windowSeconds:86400, afterWindow:'release to author' },
     skillExecution:{ enabledByDefault:false, instantiateField:'verifier', format:'Ed25519 public key, 32 bytes base64', immutable:true },
     codeId:null, address:null, broadcast:false, status:'offline-tested', rust:'1.80.0', cosmwasm:'1.5.11'
   }))

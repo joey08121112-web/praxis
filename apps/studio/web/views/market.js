@@ -88,7 +88,7 @@ export async function buy() {
     h('div', {}, h('b', {}, money(d.balance)), h('span', {}, '可用余额 '), simulated('演示额度')),
     h('div', {}, h('b', {}, d.items.filter(x => x.buyable).length), h('span', {}, '可以购买的能力')),
     h('div', {}, h('b', {}, '托管'), h('span', {}, '付款方式')),
-    h('div', {}, h('b', {}, '可退款'), h('span', {}, '验收前'))))
+    h('div', {}, h('b', {}, '可退款'), h('span', {}, '验收期限内'))))
   page.append(section('购买是怎样进行的', null, h('div', { class: 'list' }, FLOW.map(([t, n], i) => h('div', { class: 'item' },
     h('span', { class: 'icon' }, String(i + 1)), h('div', { class: 'grow' }, h('div', { class: 'title' }, t), h('div', { class: 'sub' }, n)))))))
   page.append(section('可以购买的能力', h('a', { href: '#/orders/bought' }, '我购买的'), h('div', { class: 'list' }, d.items.filter(x => x.buyable).map(x => h('div', { class: 'item' },
@@ -123,7 +123,7 @@ export async function item(id) {
     h('div', { class: 'panel' }, h('h4', {}, '价格'), h('p', { class: 'price balance' }, money(x.price)), h('p', { class: 'note' }, '按次 · ' + x.invocation.join(' · ')), h('br'), ...action),
     passportPanel(x.passport, { extra: [['校准', x.matched + ' / ' + x.checks + ' 一致'], ['托管', '先托管，验收后结算']] }),
     h('div', { class: 'panel' }, h('h4', {}, '交易如何保护你'), h('ul', { class: 'note' },
-      h('li', {}, '付款先进入托管，作者在你签收前拿不到钱'), h('li', {}, '作者未交付、或你复验不满意，可以拒收退款'), h('li', {}, '已经签收结算的订单不能再退款'))))
+      h('li', {}, '付款先进入托管，你签收或验收期满前作者拿不到钱'), h('li', {}, '作者未交付，或你在验收期限内复验不满意，可以拒收退款'), h('li', {}, '签收或验收期满结算后不能再退款'))))
   page.append(h('div', { class: 'detail' }, doc, rail))
   return page
 }

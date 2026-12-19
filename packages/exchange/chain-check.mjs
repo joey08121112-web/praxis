@@ -56,7 +56,7 @@ export function compareEvidence(receipt, target, hashes, evidence) {
     code.code_info.code_id === codeId && [WASM_SHA256, WASM_SHA256.toUpperCase(), b64(Buffer.from(WASM_SHA256, 'hex'))]
       .includes(code.code_info.data_hash), '合约、管理员和代码校验和')
   check(equal(config.data, { ...(plan.verifier ? {verifier:plan.verifier} : {}),
-    chain_id: CHAIN_ID, denom: 'umec', version: '1.1.0', quote_seconds:300,
+    chain_id: CHAIN_ID, denom: 'umec', version: '1.2.0', quote_seconds:300,
     phase_seconds:86400, author_bps:10000, calls_per_purchase:1 }), '合约规则')
   const { listed, revoked, ...registered } = offer.data
   const { listed: _, revoked: expectedRevoked, ...wanted } = plan.offer
@@ -76,7 +76,7 @@ export function compareEvidence(receipt, target, hashes, evidence) {
       Object.assign(fields, { terms:state.terms, amount:state.price, denom:'umec' })
       if (action !== 'publish') Object.assign(fields, { id: state.id, buyer: state.buyer, task: state.task })
       if (action !== 'publish' && state.skill) Object.assign(fields, state.skill)
-      if (action === 'deliver' || action === 'accept') fields.report = state.report
+      if (action === 'deliver' || action === 'accept' || action === 'release') fields.report = state.report
     }
     check(event(events, 'wasm', fields), '合约事件')
     if (action === 'buy' || step.transfers.length) {

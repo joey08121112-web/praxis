@@ -1,6 +1,6 @@
 // 订单写入和本地合约状态共同提交。失败时一并回滚，不访问网络或钱包。
 import { isDeepStrictEqual as equal } from 'node:util'
-import { CHAIN_ID, V1_SHA256, WASM_SHA256, localContract, ContractRejected } from '../../../../packages/exchange/local-vm.mjs'
+import { CHAIN_ID, V1_SHA256, V1_1_SHA256, WASM_SHA256, KNOWN_SHA256, localContract, ContractRejected } from '../../../../packages/exchange/local-vm.mjs'
 import { initializeVerifier } from './attestor.mjs'
 import { expectedOffer, expectedOrder, releaseCall, orderCall, versionQuery, orderQuery, proof } from '../../../../packages/exchange/messages.mjs'
 import { must, Refused } from '../errors.mjs'
@@ -20,25 +20,27 @@ export function initContract(db) {
   const previous = saved && Buffer.from(saved.value).toString()
   if (previous !== WASM_SHA256) {
     // 仅本机兼容升级。v1.0 的 offers 和 orders 键及内容保持原样，新增固定验签公钥。
-    must(db.isTransaction && (!saved || previous === V1_SHA256), '本地合约版本不符，请核对存储和升级方案')
+    // v1.1 的存储布局与 1.2 相同，保留原验签公钥。已有订单继续按下单时记录的版本执行。
+    must(db.isTransaction && (!saved || previous === V1_SHA256 || previous === V1_1_SHA256), '本地合约版本不符，请核对存储和升级方案')
     if (!saved) must(!db.prepare('SELECT 1 FROM venue.wasm LIMIT 1').get(), '缺少本地合约部署记录')
-    else must(!vm.query({ config: {} }).verifier, '升级前的合约配置异常')
-    vm.instantiate('did:praxis:studio', new Date().toISOString(), initializeVerifier(db))
+    else if (previous === V1_SHA256) must(!vm.query({ config: {} }).verifier, '升级前的合约配置异常')
+    else must(vm.query({ config: {} }).verifier, '升级前的合约配置异常')
+    if (previous !== V1_1_SHA256) vm.instantiate('did:praxis:studio', new Date().toISOString(), initializeVerifier(db))
     write.run('code', Buffer.from(WASM_SHA256))
   }
   const cfg = vm.query({ config: {} })
-  must(cfg.verifier && cfg.version === '1.1.0' && cfg.chain_id === CHAIN_ID && cfg.denom === 'umec' && cfg.author_bps === 10_000 &&
+  must(cfg.verifier && cfg.version === '1.2.0' && cfg.chain_id === CHAIN_ID && cfg.denom === 'umec' && cfg.author_bps === 10_000 &&
     cfg.calls_per_purchase === 1 && cfg.phase_seconds === 86400 && cfg.quote_seconds === 300, '本地合约配置不符')
   // 首次建表的事务可能回滚。只有表已持久化，才在连接上缓存预编译语句。
-  vm.legacy = () => localContract(storage, V1_SHA256)
+  vm.legacy = hash => localContract(storage, hash)
   if (!db.isTransaction || previous === WASM_SHA256) machines.set(db, vm)
   return vm
 }
 
 function machine(db, hash = WASM_SHA256) {
   const vm = initContract(db)
-  must([WASM_SHA256, V1_SHA256].includes(hash), '未知的合约版本')
-  return hash === V1_SHA256 ? vm.legacy() : vm
+  must(KNOWN_SHA256.includes(hash), '未知的合约版本')
+  return hash === WASM_SHA256 ? vm : vm.legacy(hash)
 }
 export const verifierFor = db => initContract(db).query({ config: {} }).verifier
 
@@ -65,8 +67,9 @@ export function registerVersion(db, terms, action, at) {
 export function settle(db, o, action, at) {
   if (action === 'claim') o.escrow.claimedAt = at
   if (action === 'return_funds') o.escrow.returned = true
+  if (action === 'release') o.escrow.released = true
   const wasmSha256 = o.escrow.wasmSha256 ?? WASM_SHA256
-  must(!o.terms.skill || wasmSha256 === WASM_SHA256, 'Skill 需要新版合约')
+  must(!o.terms.skill || wasmSha256 !== V1_SHA256, 'Skill 需要新版合约')
   const state = run(db, orderCall(o, action, at), orderQuery(o), expectedOrder(o), wasmSha256)
   Object.assign(o.escrow, {
     phase: state.phase, remaining: state.remaining, wasmSha256,

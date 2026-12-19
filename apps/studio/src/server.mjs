@@ -188,7 +188,7 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
     ['GET', /^\/api\/orders\/([\w-]{36})$/, ([id]) => svc.order(id)],
     ['POST', /^\/api\/orders\/([\w-]{36})\/accept$/, ([id], b) => svc.accept(id, b)],
     ['POST', /^\/api\/orders\/([\w-]{36})\/refund$/, ([id], b) => svc.refund(id, b)],
-    ['POST', /^\/api\/orders\/([\w-]{36})\/return-expired$/, ([id], b) => svc.shared.returnExpired(id, b)],
+    ['POST', /^\/api\/orders\/([\w-]{36})\/settle-expired$/, ([id], b) => svc.shared.settleExpired(id, b)],
     ['GET', /^\/api\/orders\/([\w-]{36})\/draft$/, ([id]) => svc.draftDelivery(id)],
     ['POST', /^\/api\/orders\/([\w-]{36})\/deliver$/, ([id], b) => svc.deliver(id, b)],
     ['POST', /^\/api\/orders\/([\w-]{36})\/demo-accept$/, ([id]) => svc.demoAccept(id)],

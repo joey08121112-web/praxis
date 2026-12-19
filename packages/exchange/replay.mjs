@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util'
-import { localContract, CHAIN_ID, WASM_SHA256, V1_SHA256, ns } from './local-vm.mjs'
+import { localContract, CHAIN_ID, KNOWN_SHA256, V1_SHA256, ns } from './local-vm.mjs'
 import { verifyLocalReceipt, orderQuery } from './messages.mjs'
 
 // 只导出验证状态迁移所需的哈希、假名、时间、交易和预期转账。真实订单仍应私下保存。
@@ -16,10 +16,10 @@ export function replayPlan(receipts) {
 }
 
 export function verifyPlan(input, pinnedVerifier) {
-  if (input.chainId !== CHAIN_ID || ![WASM_SHA256, V1_SHA256].includes(input.wasmSha256) || input.mode !== 'offline' ||
+  if (input.chainId !== CHAIN_ID || !KNOWN_SHA256.includes(input.wasmSha256) || input.mode !== 'offline' ||
       !Array.isArray(input.orders) || !input.orders.length || input.orders.length > 32) throw Error('重放目标不符')
   return input.orders.map(({ calls, state, query, verifier }) => {
-    if (!!state.skill !== !!verifier || (verifier && input.wasmSha256 !== WASM_SHA256) ||
+    if (!!state.skill !== !!verifier || (verifier && input.wasmSha256 === V1_SHA256) ||
         (pinnedVerifier && pinnedVerifier !== verifier)) throw Error('执行服务身份不符')
     const vm = localContract(undefined, input.wasmSha256)
     vm.instantiate('did:praxis:studio', '2026-01-01T00:00:00.000Z', verifier)

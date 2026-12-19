@@ -108,7 +108,8 @@ export async function detail(id) {
   if (o.shared && (o.status === 'escrow' || o.status === 'delivered')) {
     page.append(h('div', { class: 'row-actions' },
       h('span', { class: 'note' }, (o.status === 'escrow' ? '交付' : '验收') + '截止至 ' +
-        new Date(o.escrow.deadline).toLocaleString('zh-CN') + '，逾期后仅能退回买方。'),
+        new Date(o.escrow.deadline).toLocaleString('zh-CN') + (o.status === 'delivered' && o.releasesOnTimeout
+          ? '，逾期未拒收将结算给作者。' : '，逾期后仅能退回买方。')),
       !buyer ? revokeRelease(o.item.capId, o.item.passport, o.item.version, o.item.skill) : null))
   }
 
@@ -119,20 +120,29 @@ export async function detail(id) {
   return page
 }
 
+async function settleExpired(o, title, body, ok) {
+  if (!await confirmBox(title, body, { ok })) return
+  await api('orders/' + o.id + '/settle-expired', { confirmed: true })
+  reload()
+}
+
 function actions(o) {
   if (o.shared && ['escrow','delivered'].includes(o.status) && Date.parse(o.escrow.deadline) <= Date.now()) {
+    if (o.status === 'delivered' && o.releasesOnTimeout) {
+      return h('div', { class: 'callout warm' }, h('div', {}, h('b', {}, '验收期限已过'),
+        h('p', {}, '买家未在期限内拒收，按合约规则视为接受，托管额度结算给作者。')),
+        btn('结算给作者', () => settleExpired(o, '结算本单托管额度？', money(o.price) + ' 将从托管结算给作者，之后不能退款。', '确认结算')))
+    }
     return h('div', { class: 'callout warm' }, h('div', {}, h('b', {}, '本单已超时'), h('p', {}, '托管额度只能原路退回买家。')),
-      o.side === 'buy' ? btn('办理退款', () => refund(o)) : btn('退回买家', async () => {
-        if (!await confirmBox('退回本单托管额度？', '本单已逾期，买家将收到全额退款。', { ok: '确认退款' })) return
-        await api('orders/' + o.id + '/return-expired', { confirmed: true })
-        reload()
-      }))
+      o.side === 'buy' ? btn('办理退款', () => refund(o))
+        : btn('退回买家', () => settleExpired(o, '退回本单托管额度？', '本单已逾期，买家将收到全额退款。', '确认退款')))
   }
   if (o.shared && o.side === 'sell' && !o.dispatched && o.status === 'escrow') {
     return h('div', { class: 'callout warm' }, h('p', {}, '买家已托管，等待买方 Agent 交接任务。'))
   }
   if (o.side === 'buy' && o.status === 'delivered') {
-    return h('div', { class: 'callout' }, h('div', {}, h('b', {}, '复验交付内容'), h('p', {}, '对照这项能力写明的信号和不适用情况检查建议。满意就签收，托管款结算给作者。不满意可以拒收退款。')),
+    return h('div', { class: 'callout' }, h('div', {}, h('b', {}, '复验交付内容'), h('p', {}, '对照这项能力写明的信号和不适用情况检查建议。满意就签收，托管款结算给作者。不满意可在 ' +
+        new Date(o.escrow.deadline).toLocaleString('zh-CN') + ' 前拒收退款' + (o.releasesOnTimeout ? '，逾期未处理视为签收。' : '。'))),
       h('div', { class: 'row-actions' },
         btn('签收', async () => {
           if (!await confirmBox('签收这笔订单？', '签收后，' + money(o.price) + ' 会从托管结算给作者，之后不能再退款。', { ok: '签收并结算' })) return
