@@ -1,4 +1,7 @@
 // 小型 UI 工具：所有文本都以文本节点插入（不拼接 HTML），避免注入。
+import { t } from './i18n.js'
+export { MEC } from './i18n.js'
+
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag)
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -16,6 +19,7 @@ export function h(tag, attrs = {}, ...kids) {
 }
 
 const PATHS = {
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM2 12h20M12 2C6.5 7 6.5 17 12 22C17.5 17 17.5 7 12 2Z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
   plus: 'M12 5v14M5 12h14',
   down: 'M12 4v12M6 11l6 6 6-6M5 20h14',
@@ -47,11 +51,10 @@ export function btn(label, onClick, { kind = '', icon, type = 'button', disabled
 
 // 金额以「测试 MEC 分」存储（1 = 0.01 测试 MEC）。
 export const money = cents => (cents / 100).toFixed(2)
-export const MEC = '测试 MEC'
 export const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB'
 export const kind = name => {
   const ext = (name.split('.').pop() || '').toLowerCase()
-  return { pdf: 'PDF', md: 'MD', markdown: 'MD', txt: 'TXT', doc: 'DOC', docx: 'DOC', zip: 'ZIP', json: 'JSON' }[ext] || '文件'
+  return { pdf: 'PDF', md: 'MD', markdown: 'MD', txt: 'TXT', doc: 'DOC', docx: 'DOC', zip: 'ZIP', json: 'JSON' }[ext] || t('File', '文件')
 }
 
 // 卖家头像：取名字首字，按名字固定配色（不含用户控制的样式）。

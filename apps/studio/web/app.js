@@ -1,5 +1,6 @@
 // 技能市场（首页、技能详情、卖家主页）、订单（合约托管）、我的技能（含和 AI 对话生成技能）、链上记录。
-import { h, btn, toast } from './ui.js'
+import { locale, switchLanguage, t } from './i18n.js'
+import { h, btn, svg, toast } from './ui.js'
 import { api, hasKey, AuthError, signIn, signOut, watchSession } from './api.js'
 import { home, seller, detail } from './views/market.js'
 import mine from './views/mine.js'
@@ -21,14 +22,45 @@ const main = document.getElementById('main')
 const top = document.getElementById('top')
 let user
 
+document.documentElement.lang = locale
+document.title = t('Praxis Skill Marketplace', 'Praxis 技能市场')
+main.querySelector('.loading').textContent = t('Loading…', '正在打开…')
+
+function languageButton(refresh) {
+  const button = h('button', { type: 'button', class: 'language' })
+  const label = () => {
+    button.title = t('Switch to Chinese', '切换到英文')
+    button.replaceChildren(svg('globe'), h('span', { lang: t('zh-CN', 'en') }, t('中文', 'English')))
+  }
+  label()
+  button.addEventListener('click', () => {
+    switchLanguage()
+    document.documentElement.lang = locale
+    label()
+    refresh()
+  })
+  return button
+}
+
 function chrome(path) {
   const link = (href, label) => h('a', { href: '#' + href, 'aria-current': path === href ? 'page' : null }, label)
+  const language = languageButton(() => {
+    const page = main.firstElementChild
+    if (main.dataset.path === (location.hash.slice(1) || '/') && page?.onLanguageChange) {
+      chrome(path)
+      page.onLanguageChange()
+    } else render()
+    top.querySelector('.language')?.focus({ preventScroll: true })
+  })
   top.hidden = false
   top.replaceChildren(
-    h('a', { class: 'brand', href: '#/' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Praxis')),
-    h('nav', { class: 'tabs', 'aria-label': '主导航' }, link('/', '技能市场'), link('/orders', '订单'), link('/mine', '我的技能')),
-    h('a', { class: 'chain-pill', href: '#/chain', 'aria-current': path === '/chain' ? 'page' : null, title: '托管合约已部署到 Meta Earth 测试网' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'long' }, 'ME 测试网合约'), h('span', { class: 'short' }, '链上')),
-    h('div', { class: 'who' }, h('span', { class: 'muted' }, user.username), btn('退出', () => signOut(), { kind: 'quiet' })))
+    h('a', { class: 'brand', href: '#/', 'aria-label': 'Praxis' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Praxis')),
+    h('nav', { class: 'tabs', 'aria-label': t('Main navigation', '主导航') },
+      link('/', t('Marketplace', '技能市场')), link('/orders', t('Orders', '订单')), link('/mine', t('My skills', '我的技能'))),
+    h('a', { class: 'chain-pill', href: '#/chain', 'aria-current': path === '/chain' ? 'page' : null,
+      title: t('Escrow contract deployed on the Meta Earth testnet', '托管合约已部署到 Meta Earth 测试网') },
+      h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'long' }, t('ME Testnet', 'ME 测试网合约')), h('span', { class: 'short' }, t('Testnet', '链上'))),
+    h('div', { class: 'who' }, language, h('span', { class: 'muted' }, user.username), btn(t('Sign out', '退出'), () => signOut(), { kind: 'quiet' })))
 }
 
 let seq = 0
@@ -50,34 +82,49 @@ export async function render() {
   } catch (e) {
     if (n !== seq) return
     if (e instanceof AuthError) return gate()
-    main.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('p', {}, e.message), btn('重试', render))))
+    main.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'empty' }, h('p', {}, e.message), btn(t('Try again', '重试'), render))))
   }
 }
 
 function gate(register = false, previous = '') {
   top.hidden = true
-  const title = register ? '创建账号' : '登录 Praxis'
-  const name = h('input', { type: 'text', 'aria-label': '账号名', autocomplete: 'username', value: previous, maxlength: 32, required: true, spellcheck: 'false', autocapitalize: 'none', placeholder: '账号名' })
-  const secret = h('input', { type: 'password', 'aria-label': '密码', autocomplete: register ? 'new-password' : 'current-password', minlength: 12, maxlength: 128, required: true, placeholder: register ? '密码，至少 12 位' : '密码' })
-  const check = h('input', { type: 'password', 'aria-label': '确认密码', autocomplete: 'new-password', required: true, placeholder: '再次输入密码' })
+  const heading = h('h1')
+  const intro = h('p', { class: 'muted' })
+  const hint = h('p', { class: 'hint' })
+  const name = h('input', { type: 'text', autocomplete: 'username', value: previous, maxlength: 32, required: true, spellcheck: 'false', autocapitalize: 'none' })
+  const secret = h('input', { type: 'password', autocomplete: register ? 'new-password' : 'current-password', minlength: 12, maxlength: 128, required: true })
+  const check = h('input', { type: 'password', autocomplete: 'new-password', required: true })
   const message = h('p', { class: 'error', role: 'alert' })
-  const submit = btn(register ? '创建并登录' : '登录', null, { type: 'submit', kind: 'primary' })
-  const swap = btn(register ? '已有账号，去登录' : '注册新账号', () => gate(!register, name.value), { kind: 'quiet' })
+  const submit = btn('', null, { type: 'submit', kind: 'primary' })
+  const swap = btn('', () => gate(!register, name.value), { kind: 'quiet' })
+  // Relabel the form in place. Never copy password values to a new form or storage.
+  function labels() {
+    document.title = heading.textContent = register ? t('Create account', '创建账号') : t('Sign in to Praxis', '登录 Praxis')
+    intro.textContent = t('Buy and sell practical skills.', '买卖经过实践检验的个人技能。')
+    name.placeholder = t('Username', '账号名')
+    name.setAttribute('aria-label', name.placeholder)
+    hint.textContent = t('Use 3–32 letters, numbers or Chinese characters. You can add - or _ after the first character.', '3–32 位，可用汉字、字母、数字、- 和 _，不能以 - 或 _ 开头')
+    secret.placeholder = register ? t('Password (at least 12 characters)', '密码，至少 12 位') : t('Password', '密码')
+    secret.setAttribute('aria-label', t('Password', '密码'))
+    check.placeholder = t('Confirm password', '再次输入密码')
+    check.setAttribute('aria-label', t('Confirm password', '确认密码'))
+    submit.textContent = register ? t('Create account and sign in', '创建并登录') : t('Sign in', '登录')
+    swap.textContent = register ? t('Already have an account? Sign in', '已有账号，去登录') : t('Create an account', '注册新账号')
+    message.textContent = ''
+  }
+  labels()
   const form = h('form', { class: 'card login' },
-    h('h1', {}, title),
-    h('p', { class: 'muted' }, '买卖经过实践检验的个人技能。'),
-    name, register ? h('p', { class: 'hint' }, '3–32 位，可用汉字、字母、数字、- 和 _') : null,
-    secret, register ? check : null, message, submit, swap)
+    h('div', { class: 'login-head' }, heading, languageButton(labels)),
+    intro, name, register ? hint : null, secret, register ? check : null, message, submit, swap)
   form.addEventListener('submit', async e => {
     e.preventDefault()
     if (submit.disabled) return
-    if (register && check.value !== secret.value) { message.textContent = '两次密码不一致'; check.focus(); return }
+    if (register && check.value !== secret.value) { message.textContent = t('Passwords don’t match.', '两次密码不一致'); check.focus(); return }
     submit.disabled = swap.disabled = true
     message.textContent = ''
     try { await signIn(register ? 'register' : 'login', name.value, secret.value) }
     catch (err) { message.textContent = err.message; submit.disabled = swap.disabled = false }
   })
-  document.title = title
   main.replaceChildren(h('div', { class: 'gate' }, form))
   name.focus()
 }
@@ -92,7 +139,7 @@ else {
     watchSession(session.expires)
     await render()
   } catch (error) {
-    if (!(error instanceof AuthError)) main.replaceChildren(h('div', { class: 'empty' }, h('p', {}, error.message), btn('重试', () => location.reload())))
+    if (!(error instanceof AuthError)) main.replaceChildren(h('div', { class: 'empty' }, h('p', {}, error.message), btn(t('Try again', '重试'), () => location.reload())))
   }
 }
-window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof AuthError)) toast(e.reason?.message || '出现了一个问题', 'error') })
+window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof AuthError)) toast(e.reason?.message || t('Something went wrong.', '出现了一个问题'), 'error') })

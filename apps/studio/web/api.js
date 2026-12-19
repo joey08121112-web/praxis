@@ -1,3 +1,5 @@
+import { t } from './i18n.js'
+import { apiError } from './errors.js'
 import { onlineDemo } from './demo.js'
 
 // 每个标签页只持有本次登录的随机会话。永远不从 URL 接收账号、通用密钥或登录令牌。
@@ -20,7 +22,7 @@ function leave() {
 
 export async function api(path, body, { signal } = {}) {
   const entry = path === 'auth/register' || path === 'auth/login'
-  if (!entry && !key) throw new AuthError('请先登录')
+  if (!entry && !key) throw new AuthError(t('Please sign in.', '请先登录'))
   let res
   try {
     res = await fetch('/api/' + path, {
@@ -28,10 +30,14 @@ export async function api(path, body, { signal } = {}) {
       headers: { ...(!entry ? { Authorization: 'Bearer ' + key } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body)
     })
-  } catch { throw Error(onlineDemo ? '暂时无法连接服务器，请稍后重试。' : '连接中断，请确认 Praxis 仍在运行（npm run dev）') }
-  if (res.status === 401 && !entry) { leave(); throw new AuthError('请重新登录') }
+  } catch {
+    throw Error(onlineDemo
+      ? t('Can’t reach the server. Please try again shortly.', '暂时无法连接服务器，请稍后重试。')
+      : t('Connection lost. Check that Praxis is running (npm run dev).', '连接中断，请确认 Praxis 仍在运行（npm run dev）'))
+  }
+  if (res.status === 401 && !entry) { leave(); throw new AuthError(t('Please sign in again.', '请重新登录')) }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw Object.assign(Error(data.error || '请求失败'), { status: res.status })
+  if (!res.ok) throw Object.assign(Error(apiError(data.error, res.status)), { status: res.status })
   return data
 }
 
