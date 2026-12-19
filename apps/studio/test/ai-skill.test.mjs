@@ -140,3 +140,40 @@ test('直接开聊：第一句话就是经历；AI 接住回答并说明记在�
   assert.ok(skill.build)
   await revise({ field: 'basis', mode: 'replace', text: '上架后不能再改' }, 409)
 })
+
+test('英文对话保留原话、选项校验和修改记录，编译的市场包使用英文说明', async t => {
+  const { seller } = await environment(t)
+  const opening = 'Our support team was getting duplicate reports every Friday.'
+  await seller('interviews', { type: 'open', opening, language: 'fr' }, 400)
+  const first = await seller('interviews', { type: 'open', opening, language: 'en' })
+  const base = 'interviews/' + first.id
+  const answer = (body, status) => seller(base + '/answer', body, status)
+  assert.equal(first.turns[1].text, opening)
+  assert.match(first.turns.at(-1).text, /What did you notice first\?$/)
+  const unclear = await answer({ type: 'text', text: 'I am not sure' })
+  assert.equal(unclear.cursor.layer, 2)
+  const suggestions = (await answer({ type: 'stuck' })).turns.at(-1).options
+  assert.match(suggestions.at(-1), /^None of these/)
+  await answer({ type: 'choice', choices: [suggestions[0], suggestions.at(-1)] }, 400)
+  const free = await answer({ type: 'choice', choices: [suggestions.at(-1)] })
+  assert.equal(free.cursor.freeform, true)
+  const signals = 'Repeated entries in the same hour'
+  await answer({ type: 'text', text: signals })
+  const finished = await seller(base + '/finish', {})
+  assert.deepEqual(finished.skill.fields.signals, [signals])
+  assert.deepEqual((await seller(base + '/package', {})).issues.map(i => i.code), ['required', 'required', 'required'])
+  for (const [field, text] of Object.entries({
+    scenario: 'Triage of duplicate support tickets.',
+    logic: 'Compare timestamps and report IDs; group matching reports.',
+    exceptions: 'Handle security incidents separately.'
+  })) await seller(base + '/revise', { field, text, mode: 'add' })
+  const review = await seller(base)
+  assert.equal(review.language, 'en')
+  assert.equal(review.skill.title, 'Triage of duplicate support tickets')
+  assert.doesNotMatch(JSON.stringify([review.turns, review.skill]), /\p{Script=Han}/u)
+  const { package: pkg } = await seller(base + '/package', {})
+  assert.match(pkg.files['SKILL.md'], /author’s decision guide/)
+  assert.doesNotMatch(pkg.files['SKILL.md'], /\p{Script=Han}/u)
+  assert.deepEqual(JSON.parse(pkg.files['references/criteria.json']).signals, [signals])
+  assert.equal(pkg.digest, (await seller(base + '/package', {})).package.digest)
+})

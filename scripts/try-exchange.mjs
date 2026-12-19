@@ -26,6 +26,7 @@ async function enter(browser, credentials, url) {
   page.on('close', () => done('closed'))
   page.on('dialog', d => d.accept())
   await page.goto(url)
+  await button(page, '中文').click()
   await page.getByLabel('账号名', { exact: true }).fill(credentials.username)
   await page.getByLabel('密码', { exact: true }).fill(credentials.password)
   await button(page, '登录').click()
@@ -51,15 +52,16 @@ async function tryMarket() {
   console.log('A 窗口已预填一份虚构技能。核对后点击「上架」，再到 B 窗口刷新市场、打开技能并购买。')
   console.log('关闭任一窗口或按 Control + C 即退出并删除临时数据。')
   const timeout = check ? 15_000 : 0
-  if (check) await button(dlg, '上架').click()
   const listed = a.getByText('已上架到技能市场').waitFor({ timeout })
+  if (check) await button(dlg, '上架').click()
   if (await Promise.race([listed, closed]) === 'closed') return
   if (check) {
     await b.reload()
     await b.getByRole('heading', { name: '需求验证三步法' }).click()
-    await button(b, '立即购买').click()
   }
+  // 先监听再点击，避免本机响应过快时漏掉下载事件。
   const bought = b.waitForEvent('download', { timeout })
+  if (check) await button(b, '立即购买').click()
   if (await Promise.race([bought, closed]) === 'closed') return
   const { selling } = await seller('skills/mine'), { bought: got } = await buyer('skills/mine')
   if (selling[0]?.sales !== 1 || got.length !== 1 || got[0].status !== 'delivered') throw Error('双方记录不一致')

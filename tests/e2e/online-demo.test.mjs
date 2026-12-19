@@ -15,7 +15,7 @@ try { ({ chromium } = require('playwright')) } catch {
   ;({ chromium } = createRequire(join(global, 'index.js'))('playwright'))
 }
 
-async function openDemo(t, { questionModel, sampleSkills = false } = {}) {
+async function openDemo(t, { questionModel, sampleSkills = false, startInChinese = true } = {}) {
   // 暂时保留端口，避免与沙盒内的 Studio、Inbox 争用。
   const host = '127.0.0.1'
   const reserved = createServer().listen(0, host)
@@ -52,7 +52,7 @@ async function openDemo(t, { questionModel, sampleSkills = false } = {}) {
       ...Array.from(document.querySelectorAll('[placeholder],[title],[aria-label]'), node =>
         [node.getAttribute('placeholder'), node.title, node.getAttribute('aria-label')].join(' '))
     ].join('\n'))
-    assert.doesNotMatch(text, /演示|体验版|体验人数|用来体验|虚构资料|模拟结算|测试密码|数据可能清空/, title + ' 出现旧提示')
+    assert.doesNotMatch(text, /演示|体验版|体验站|体验人数|用来体验|虚构资料|模拟结算|测试密码|数据可能清空|\b(?:this|online) demo\b/i, title + ' 出现旧提示')
     assert.ok(!/只保存在本机|只保存在这台电脑|npm run dev|Codex|Agent 授权/.test(text), title + ' 显示了本机功能')
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(overflow <= 1, title + ' 横向溢出 ' + overflow + 'px')
@@ -72,7 +72,10 @@ async function openDemo(t, { questionModel, sampleSkills = false } = {}) {
     await check('首页')
   }
   await page.goto(demoOrigin)
-  await register()
+  if (startInChinese) {
+    await button('中文').click()
+    await register()
+  }
   return { page, button, check, errors, register }
 }
 
@@ -267,4 +270,119 @@ test('Chrome 智谱对话：对话里默认勾选并说明发送内容，智谱�
   await page.getByRole('link', { name: '← 我的技能' }).click()
   await t.waitFor(() => assert.ok(calls[2].signal.aborted))
   assert.deepEqual(errors.filter(e => !/^请求失败 .*\/question$/.test(e)), [])
+})
+
+test('Chrome 英文首访、保留表单和筛选、跨语言订单与英文技能包', { timeout: 45000 }, async t => {
+  // Even a Chinese browser starts in English until the visitor chooses a language.
+  const { page, button, check, errors } = await openDemo(t, { sampleSkills: true, startInChinese: false })
+  const link = name => page.getByRole('link', { name, exact: true })
+  const english = async title => {
+    await check(title)
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en-US')
+    const text = await page.evaluate(() => [
+      document.title, document.body.innerText.replace('中文', ''),
+      ...[...document.querySelectorAll('[placeholder],[title],[aria-label]')].map(el =>
+        [el.getAttribute('placeholder'), el.title, el.getAttribute('aria-label')].join(' '))
+    ].join('\n'))
+    assert.doesNotMatch(text, /\p{Script=Han}|undefined|NaN/u, title)
+  }
+  await button('Sign in').waitFor()
+  await english('Sign in')
+  await button('Create an account').click()
+  const name = 'member-' + randomUUID().slice(0, 12)
+  const password = randomUUID()
+  await page.getByLabel('Username').fill(name)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await button('中文').press('Enter')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN')
+  assert.equal(await page.getByLabel('账号名').inputValue(), name)
+  await button('English').click()
+  await page.getByLabel('Confirm password').fill(password + 'x')
+  await button('Create account and sign in').click()
+  await page.getByText('Passwords don’t match.').waitFor()
+  await page.getByLabel('Confirm password').fill(password)
+  await button('Create account and sign in').click()
+  const cards = page.locator('.grid .skill')
+  await cards.nth(11).waitFor()
+  await english('Marketplace')
+  for (const width of [320, 375, 731, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await check('Marketplace ' + width)
+  }
+  await page.getByLabel('Search skills').fill('onboarding')
+  await page.getByRole('button', { name: /^Design/ }).click()
+  await button('Lowest price').click()
+  assert.equal(await cards.count(), 1)
+  await button('中文').click()
+  assert.equal(await page.getByLabel('搜索技能').inputValue(), 'onboarding')
+  assert.equal(await page.locator('.seg [aria-pressed=true]').innerText(), '价格低')
+  assert.match(await page.locator('.chips [aria-pressed=true]').innerText(), /设计/)
+  assert.equal(await cards.count(), 1)
+  await cards.first().click()
+  await button('立即购买').waitFor()
+  const url = page.url()
+  await page.reload()
+  await button('立即购买').waitFor()
+  await button('English').click()
+  await button('Buy now').waitFor()
+  assert.equal(page.url(), url)
+  await english('Skill')
+  await page.locator('.byline').click()
+  await page.locator('.profile').waitFor()
+  await english('Seller')
+  await page.getByRole('heading', { name: /onboarding/i }).click()
+  await Promise.all([page.waitForEvent('download'), button('Buy now').click()])
+  await button('Request refund').waitFor()
+  await english('Order')
+  await button('Verify contract').click()
+  await page.locator('.verified').waitFor()
+  await english('Verification')
+  await link('My skills').click()
+  await page.locator('.item', { hasText: /onboarding/i }).waitFor()
+  await english('Purchases')
+  await link('Orders').click()
+  await page.locator('a.item').waitFor()
+  await english('Orders')
+  await page.locator('a.item').click()
+  await button('Request refund').click()
+  await english('Refund')
+  await button('Confirm refund').click()
+  await page.locator('.chip', { hasText: 'Refunded' }).waitFor()
+  await english('Refunded')
+  await link('ME Testnet').click()
+  await page.getByRole('heading', { name: 'Testnet escrow contract' }).waitFor()
+  await english('Testnet')
+  await link('My skills').click()
+  await button('Draft a skill with AI').first().click()
+  const input = page.getByLabel('Your answer')
+  const opening = 'Our support team was getting duplicate reports every Friday.'
+  await input.fill(opening)
+  await button('中文').click()
+  await button('English').click()
+  assert.equal(await input.inputValue(), opening)
+  await input.press('Enter')
+  await page.getByText(/What did you notice first/).waitFor()
+  const answer = async text => {
+    await input.fill(text)
+    await input.press('Enter')
+    await page.locator('.typing').waitFor({ state: 'detached' })
+    await page.locator('.msg.me').getByText(text, { exact: true }).waitFor()
+  }
+  await answer('Repeated entries in the same hour')
+  await button('Finish & review').click()
+  await button('Build skill package').waitFor()
+  for (const text of ['Triage of duplicate support tickets.', 'Compare timestamps and report IDs.', 'Handle security incidents separately.']) await answer(text)
+  await button('Build skill package').click()
+  await button('List this package').waitFor()
+  await english('Skill package')
+  await button('List this package').click()
+  await english('Listing form')
+  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Engineering' })
+  await button('Publish').click()
+  await page.getByRole('heading', { name: 'My listings' }).waitFor()
+  await page.locator('.item', { hasText: 'Engineering' }).waitFor()
+  await english('My listings')
+  await button('Sign out').click()
+  await button('Sign in').waitFor()
+  assert.deepEqual(errors, [])
 })

@@ -128,3 +128,15 @@ test('Personal Agent Skill 与共享策略一致（环节、层级、兜底选�
   for (const layer of LAYERS) assert.ok(skill.includes(layer.label), layer.label)
   assert.ok(skill.includes(NONE_OPTION))
 })
+
+test('Studio 英文提问覆盖每个层级，沿用相同的选项和防诱导限制', () => {
+  const language = 'en'
+  const pack = packOf('generic', language)
+  for (const slot of SLOTS) for (const layer of slot.layers) {
+    const q = scriptedAdapter.question({ slot: slot.key, layer, pack, topic: { title: 'Example' }, echo: 'A detail', state: { language } })
+    assert.deepEqual(checkQuestion({ ...q, layer }, language), [])
+    assert.doesNotMatch(JSON.stringify(q), /\p{Script=Han}/u)
+    if (layer === 5) assert.match(q.options.at(-1), /^None of these/)
+  }
+  assert.ok(checkQuestion({ text: 'Surely this was right?', layer: 1 }, language).length)
+})

@@ -21,6 +21,8 @@ const visible = locator => locator.waitFor({ state: 'visible' })
 
 async function enter(page, credentials, url) {
   await page.goto(url)
+  await visible(page.locator('.login'))
+  if (await page.locator('html').getAttribute('lang') !== 'zh-CN') await button(page, '中文').click()
   await page.getByLabel('账号名', { exact: true }).fill(credentials.username)
   await page.getByLabel('密码', { exact: true }).fill(credentials.password)
   await button(page, '登录').click()
@@ -52,8 +54,10 @@ async function list(page, { title, summary, category, price }, content) {
     await dlg.getByLabel('技能内容').fill(content.text)
   }
   await button(dlg, '上架').click()
-  await visible(page.getByText('已上架到技能市场'))
+  // 连续上架时前一条通知可能还在显示，用本次商品名确认刷新已经完成。
   await dlg.waitFor({ state: 'detached' })
+  await visible(page.getByText('已上架到技能市场').last())
+  await visible(page.getByRole('heading', { name: title, exact: true }))
 }
 
 test('桌面卖家上架，手机买家购买进入合约托管，核验、回执、验收放款、退款、链上记录、下架，换号无残留', { timeout: 60000 }, async t => {
@@ -118,7 +122,7 @@ test('桌面卖家上架，手机买家购买进入合约托管，核验、回�
   assert.equal(await b.locator('.grid .skill').count(), 2)
   await check(b, '卖家主页')
   await b.getByRole('link', { name: '我的技能' }).click()
-  await visible(b.getByText('需求验证三步法'))
+  await visible(b.locator('.item').getByText('需求验证三步法', { exact: true }))
   assert.match(await b.locator('.stats').innerText(), /8\.80[\s\S]*1\.20\s*托管中/)
   await check(b, '买家我的技能')
 

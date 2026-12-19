@@ -165,3 +165,28 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
     assert.ok(!JSON.stringify(response).includes(marker) && !JSON.stringify(response).includes(reasoning))
   }
 })
+
+test('英文智谱只发送目标与短摘录，不合规回应保留英文规则问题', async t => {
+  const opening = 'I reviewed a refund request when the customer called about a duplicate charge.'
+  const reply = 'You mentioned "a duplicate charge". What did you notice first?'
+  const sent = []
+  const ask = openGlm({ ZHIPU_API_KEY: randomUUID() }, { request: async (_, options) => {
+    sent.push(JSON.parse(options.body).messages)
+    const content = sent.length === 1 ? reply : 'You mentioned "invented evidence". What did you notice first?'
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] })
+  } })
+  const { account } = await instance(t, ask)
+  const alice = await account()
+  const chat = { type: 'open', opening, language: 'en' }
+  const turn = async () => {
+    const iv = await alice('interviews', chat)
+    return alice('interviews/' + iv.id + '/question', { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM })
+  }
+  assert.equal((await turn()).interview.turns.at(-1).text, reply)
+  assert.match(sent[0][0].content, /in English/)
+  assert.deepEqual(JSON.parse(sent[0][1].content), { 目标: 'Ask what detail or signal they noticed first', 回答摘录: opening })
+  const fallback = await turn()
+  assert.equal(fallback.changed, false)
+  assert.match(fallback.interview.turns.at(-1).text, /What did you notice first\?$/)
+  assert.equal((await alice('interviews', { ...chat, opening: opening + ' My password is private.' })).cloudAI.eligible, false)
+})
