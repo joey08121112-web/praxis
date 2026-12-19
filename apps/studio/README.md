@@ -6,7 +6,7 @@ Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中�
 | --- | --- | --- |
 | 技能市场（首页） | `#/`、`#/skill/<id>`、`#/seller/<账号名>` | 搜索、分类筛选与排序，热门卖家，技能详情与购买（进入合约托管），卖家主页 |
 | 订单 | `#/orders`、`#/order/<id>` | 我买的、我卖的；状态（托管中 / 待验收 / 已完成 / 已退款）、合约记录时间线、确认收货、申请退款、核验合约、导出回执 |
-| 和 AI 对话生成技能 | `#/create/<id>`（从「我的技能」进入） | AI 一次问一个问题，可选候选答案、我说不清、换个问法、跳过；随时结束并生成 SKILL.md，预填到上架表单。未聊完的对话列在「我的技能」的 AI 对话草稿里 |
+| 和 AI 对话生成技能 | `#/create/<id>`（从「我的技能」进入） | AI 一次问一个问题，可选候选答案、我说不清、换个问法、跳过；随时结束，逐项确认字段，编译成技能包（ZIP）后上架。未聊完的对话列在「我的技能」的 AI 对话草稿里 |
 | 我的技能 | `#/mine` | 上架技能（上传文件或直接写），在售列表（销量、下载、下架），已购列表（状态、再次下载），可用余额、托管中、待结算与已结算收入 |
 | ME 测试网合约 | `#/chain`（顶栏绿色标签） | code 199 校验值与本机 Wasm 对比、两个合约实例地址、9 笔测试网交易及浏览器链接 |
 
@@ -26,7 +26,7 @@ Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中�
 - 无框架、无构建：服务端 Node ESM，前端原生 ES modules（`web/app.js` + `web/views/{market,orders,mine,skill}.js`），严格 CSP（`script-src 'self'`，不内联脚本）。
 - 除上传接口 `POST /api/skills` 外，POST 请求体仍限 64 KB。
 
-**AI 对话生成技能**复用原有采访引擎（`packages/interview`，规则追问，可选本机 Qwen3 或 Render 智谱追问）。结束后 `GET /api/interviews/:id/skill` 由 `src/skill-doc.mjs` 把本人回答整理成带 `name` / `description` 前置信息的 SKILL.md：只搬运原话，名称和简介由规则起草并标明，缺少的关键环节会提示。上架时带上 `interview` 编号，对话会记下技能编号，不再出现在草稿里。
+**AI 对话生成技能**复用原有采访引擎（`packages/interview`，规则追问，可选本机 Qwen3 或 Render 智谱追问）。结束后 `GET /api/interviews/:id/skill` 由 `src/ai-skill.mjs` 把本人回答归入适用场景、关键信号、决策逻辑、例外（必填）以及执行步骤、判断依据（选填），并标出没聊到的必填项。作者在页面上确认或修改后，`POST /api/interviews/:id/package` 交给 `packages/skill-production` 的编译器：字段不全、含可疑指令或只是复述案例时逐项退回；通过后生成 `praxis-<策略>-<12位十六进制>` 的 ZIP（SKILL.md 与 `references/criteria.json`），市场版本的编译器编号为 `praxis-market/1`，措辞写明「作者的判断方法、尚未独立评测」。ZIP 只存在服务器，浏览器只看到文件内容与编译摘要。上架时只带 `interview` 编号（不能另附文件或文字），服务器用这次编译的 ZIP 上架，并把编译摘要写入上架版本的合约承诺；对话继续聊或重新结束后，旧的技能包作废，需要重新编译。上架后对话记下技能编号，不再出现在草稿里。
 
 **已从界面移除**：采访后的能力确认页、能力校准、个人 Skill 试用与出售、旧的能力询价订单、Persome 邀请、Codex 连接、Agent 授权、隐私设置。对应接口、数据与单元测试保留，见下方 API 一览。`web/experience.js` 和 `web/views/skill-facts.js` 不再被页面加载，仅供单元测试引用。
 
@@ -90,7 +90,8 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 | `POST /api/scan` | 在一段文字里按规则找判断句 |
 | `POST /api/interviews` | 开始采访可选 `open` / `discovery` / `agent-draft` / `memory` / `material` / `topic` |
 | `POST /api/interviews/:id/{answer,edit,pause,resume,finish,reopen,save,abandon}` | 采访操作；`save` 需要本人选择「符合 / 理解有误」 |
-| `GET /api/interviews/:id/skill` | 对话结束（`review`）后整理出的 `{ title, summary, markdown, missing }` |
+| `GET /api/interviews/:id/skill` | 对话结束（`review`）后整理出的 `{ title, summary, fields, provenance, missing }` |
+| `POST /api/interviews/:id/package` | `{ fields }`：确认字段并编译技能包，返回 `{ issues }` 或 `{ issues: [], package: { name, digest, compiler, files, size } }`；上架时 `POST /api/skills` 带 `interview` 即用这个包 |
 | `POST /api/interviews/:id/question` | 本轮 `turnVersion` 和 `confirmed: true`。只在可用且本人选择启用的普通采访中提出一个问题 |
 | `GET /api/capabilities[/:id]` | 我的能力 |
 | `GET/POST /api/capabilities/:id/scenario` | GET 签发示例题，POST 按 `contentRevision` 和本人输入的 `scenario` 重新推演。校准提交题号 `ticket`、原场景、选择和分歧说明 |
@@ -152,7 +153,7 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 node --test apps/studio/test/*.test.mjs   # 也包含在根目录 npm test 中
 ```
 
-`test/ai-skill.test.mjs` 覆盖和 AI 对话生成技能：话题开始、回答、结束、SKILL.md 保留原话、他人和未整理好的对话不能挂到技能上、上架后对话记下技能编号。
+`test/ai-skill.test.mjs` 覆盖和 AI 对话生成技能：话题开始、回答、结束、缺项和可疑指令被编译器退回、编译成市场技能包、未编译或包已过期不能上架、不能另附内容、他人对话不能挂到技能上、买家下载到 ZIP 且合约承诺含编译摘要、重新结束后需重新编译且相同字段摘要不变。
 `test/file-skills.test.mjs` 覆盖文件技能：上架登记版本凭证、参数校验、跨账号购买与去重、托管中余额与待结算、验收放款、验收期内退款与退款后重购、期满自动结算、回执重放与篡改检测、下载权限、下架、余额不足与 5 MB 上限。
 浏览器回归在 `tests/e2e/market.test.mjs`（桌面卖家上架、手机买家筛选与购买进入托管、核验合约、导出回执、确认收货后卖家入账、退款、链上记录页、卖家主页、下架、退出换号）和 `tests/e2e/online-demo.test.mjs`（在线体验版）。
 
