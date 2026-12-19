@@ -58,6 +58,7 @@ export function connect({ inboxUrl, inboxData, fieldUrl }, accounts, actor) {
   }
 
   async function offers() {
+    if (!fieldUrl) return { online: false }
     try {
       const res = await fetch(fieldUrl + '/v1/offers', { redirect: 'error', signal: timeout(2500) })
       if (!res.ok) return { online: false }
@@ -66,6 +67,7 @@ export function connect({ inboxUrl, inboxData, fieldUrl }, accounts, actor) {
   }
 
   async function fieldOnline() {
+    if (!fieldUrl) return false
     try { return (await fetch(fieldUrl + '/v1/offers', { redirect: 'error', signal: timeout(1500) })).ok } catch { return false }
   }
 

@@ -6,6 +6,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { resolve, join } from 'node:path'
 import { z } from 'zod'
+import { checkDemoInput, demoServer } from './online-demo.mjs'
 import { Refused } from './service.mjs'
 import { interviewInput as input } from './interview-inputs.mjs'
 import { parse } from './errors.mjs'
@@ -50,7 +51,7 @@ function controlKey(dir) {
 }
 
 const MIME = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }
-function loadWeb() {
+function loadWeb(online = false) {
   const base = fileURLToPath(new URL('../web/', import.meta.url))
   const files = new Map()
   const walk = (dir, prefix) => {
@@ -67,6 +68,12 @@ function loadWeb() {
     files.set('/interview/' + mod, [readFileSync(join(root, 'packages/interview', mod)), MIME.js])
   }
   files.set('/interview/privacy.mjs', [readFileSync(join(root, 'apps/inbox/src/privacy.mjs')), MIME.js])
+  if (online) {
+    const [page, mime] = files.get('/index.html')
+    const html = page.toString().replace('<html ', '<html data-online-demo="true" ')
+    if (!html.includes('data-online-demo="true"')) throw Error('缺少体验版页面标记')
+    files.set('/index.html', [Buffer.from(html), mime])
+  }
   files.set('/', files.get('/index.html'))
   return files
 }
@@ -222,11 +229,11 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
   const gateway = openGateway(cfg.data)
   const model = cfg.privateSkills === false ? null : questionModel ?? (cfg.localInterview ? openLocalModel() : null)
   const spaces = workspaces(cfg, accounts, { clock, patternSource, model })
-  let web = loadWeb()
+  let web = loadWeb(!!cfg.demoOrigin)
   const origin = 'http://127.0.0.1:' + cfg.port
   const now = clock ?? (() => new Date().toISOString())
   const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false)
-  const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
+  async function serve(req, res, online = false) {
     const { method, headers } = req
     const url = req.url.split('?')[0]
     res.setHeader('Cache-Control', 'no-store')
@@ -236,8 +243,8 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)) }
     try {
-      if (headers.host !== '127.0.0.1:' + cfg.port || (headers.origin && headers.origin !== origin)) return send(403, { error: '来源不允许' })
-      if (process.env.PRAXIS_STUDIO_LIVE === '1' && method === 'GET' && !url.startsWith('/api/')) web = loadWeb()
+      if (!online && (headers.host !== '127.0.0.1:' + cfg.port || (headers.origin && headers.origin !== origin))) return send(403, { error: '来源不允许' })
+      if (!cfg.demoOrigin && process.env.PRAXIS_STUDIO_LIVE === '1' && method === 'GET' && !url.startsWith('/api/')) web = loadWeb()
       if (method === 'GET' && web.has(url)) {
         const [blob, type] = web.get(url)
         res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
@@ -264,6 +271,7 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return send(400, { error: '无效 JSON' }) }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: '无效参数' })
       }
+      if (online && !checkDemoInput(url, body)) return send(403, { error: '体验版未开放此功能' })
       if (integration) {
         const token = /^Bearer ((?:trade|job)_[a-f0-9]{64})$/.exec(headers.authorization)?.[1]
         const client = () => accounts.market.resolve(token) || runner.resolve(token)
@@ -321,12 +329,15 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
       if (res.headersSent) return res.end()
       if (e instanceof Refused || e instanceof AccountError) return send(e.code, { error: e.message })
       if (!quiet) console.error('Studio 请求处理失败', e.name)
-      send(500, { error: '本机服务出错，请稍后重试' })
+      send(500, { error: '服务出错，请稍后重试' })
     }
-  })
+  }
+  // 本机与公网使用不同监听器。内部交易交接始终只访问回环地址。
+  const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, (req, res) => serve(req, res))
+  const demo = cfg.demoOrigin && demoServer({ origin: cfg.demoOrigin, web, internal: [origin, cfg.inboxUrl], serve })
   server.listen(cfg.port, '127.0.0.1', () => { if (!quiet) console.error('Praxis 已启动 ' + origin) })
   server.on('close', () => { runner.close(); spaces.close(); gateway.close(); accounts.close() })
-  return { server, origin, localInterview: !!model }
+  return { server, demo, origin, localInterview: !!model }
 }
 
 function authorized(headers, key) {

@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: praxis-demo
+    runtime: node
+    plan: free
+    region: singapore
+    branch: render-demo
+    autoDeployTrigger: 'off'
+    buildCommand: npm ci --omit=dev
+    startCommand: node scripts/render-demo.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"

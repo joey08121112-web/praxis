@@ -18,6 +18,7 @@
     "seed": "node scripts/dev.mjs seed",
     "demo": "node scripts/dev.mjs seed --open",
     "test": "npm test -w praxis-draft-inbox && node --test tests/unit/*.test.mjs packages/interview/test/*.test.mjs apps/studio/test/*.test.mjs",
+    "demo:render": "node scripts/render-demo.mjs",
     "sandbox": "node apps/studio/scripts/sandbox.mjs",
     "sandbox:ai": "PRAXIS_LOCAL_INTERVIEW=1 node apps/studio/scripts/sandbox.mjs",
     "setup:interviewer": "node apps/studio/local-ai/setup.mjs",

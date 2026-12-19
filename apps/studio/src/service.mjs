@@ -54,6 +54,7 @@ export function createService(store, links, clock = () => new Date().toISOString
   const grantVersion = () => store.get('meta', 'draft-permission')?.version ?? 0
   function settings() {
     const prefs = { ...DEFAULT_SETTINGS, ...store.get('settings', 'me') }
+    if (scope.onlineDemo) prefs.privacy = { localOnly: false }
     const sourceId = scope.bindingId()
     return { ...prefs, persomeBound: !!sourceId, memory: {
       ...prefs.memory, agentDrafts: scope.user().agent.enabled,

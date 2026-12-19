@@ -17,6 +17,7 @@ export function workspaces(cfg, accounts, { clock, patternSource, model }) {
     const links = connect(cfg, accounts, actor)
     const scope = {
       privateSkills: cfg.privateSkills,
+      onlineDemo: !!cfg.demoOrigin,
       model,
       user: () => actor.user,
       validate: () => accounts.withStudio(actor, () => true),

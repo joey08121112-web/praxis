@@ -25,7 +25,7 @@ async function freePort() {
   return port
 }
 
-export async function sandbox({ seed = true, quiet = false, fixture = quiet, studioPort, patternSource, fieldUrl, clock,
+export async function sandbox({ seed = true, quiet = false, fixture = quiet, demoOrigin, studioPort, patternSource, fieldUrl, clock,
   privateSkills = process.env.PRAXIS_PRIVATE_SKILLS !== '0', localInterview = !quiet && process.env.PRAXIS_LOCAL_INTERVIEW === '1',
   questionModel } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'praxis-studio-'))
@@ -43,16 +43,33 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, stu
     } finally { accounts.revoke(actor, grant.id) }
   }
   const inbox = spawn(process.execPath, [join(root, 'apps/inbox/src/server.mjs'), '--local'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
-  await once(inbox.stderr, 'data')
+  // Node 的实验性特性警告也会写 stderr，不能把首行输出当作监听成功。
+  if (demoOrigin) {
+    const ready = await new Promise(resolve => {
+      const timer = setTimeout(() => resolve(false), 15000)
+      let output = ''
+      inbox.once('error', () => { clearTimeout(timer); resolve(false) })
+      inbox.once('exit', () => { clearTimeout(timer); resolve(false) })
+      inbox.stderr.setEncoding('utf8').on('data', chunk => {
+        output = (output + chunk).slice(-512)
+        if (output.includes('Praxis 私有草稿箱已启动 ' + inboxUrl)) { clearTimeout(timer); resolve(true) }
+      })
+    })
+    if (!ready) {
+      inbox.kill()
+      rmSync(dir, { recursive: true, force: true })
+      throw Error('体验版草稿箱未启动')
+    }
+  } else await once(inbox.stderr, 'data')
 
   let field = null
-  if (!fieldUrl) {
+  if (!fieldUrl && !demoOrigin) {
     field = require(join(root, 'apps/field/server.js'))(':memory:', undefined, { hub: true, product: true })
     field.listen(0, '127.0.0.1'); await once(field, 'listening')
     fieldUrl = 'http://127.0.0.1:' + field.address().port
   }
   const port = studioPort || await freePort()
-  const launch = () => start({ port, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview }, {
+  const launch = () => start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview }, {
     quiet: true, patternSource, clock, questionModel, onRegister: seed ? seedExamples : undefined
   })
   let studio = launch()
@@ -60,6 +77,11 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, stu
   const url = studio.origin + '/'
   let closed = false
   async function stopStudio() {
+    if (studio.demo?.listening) {
+      const stopped = once(studio.demo, 'close')
+      studio.demo.close()
+      await stopped
+    }
     const done = once(studio.server, 'close')
     studio.server.close()
     studio.server.closeAllConnections()
@@ -76,7 +98,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, stu
     closed = true
     await stopStudio()
     if (field) { field.close(); field.closeAllConnections() }
-    if (inbox.exitCode === null) { const done = once(inbox, 'exit'); inbox.kill(); await done }
+    if (inbox.exitCode === null && inbox.signalCode === null) { const done = once(inbox, 'exit'); inbox.kill(); await done }
     rmSync(dir, { recursive: true, force: true })
   }
   if (!quiet) {
@@ -96,7 +118,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, stu
     if (!res.ok) { await close(); throw Error('创建临时测试账号失败') }
     key = (await res.json()).token
   }
-  return { url, origin: studio.origin, key, inboxUrl, fieldUrl, inboxData, studioData, localInterview: studio.localInterview, restartStudio, close }
+  return { url, origin: studio.origin, demo: studio.demo, key, inboxUrl, fieldUrl, inboxData, studioData, localInterview: studio.localInterview, restartStudio, close }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
