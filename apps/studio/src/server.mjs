@@ -16,6 +16,7 @@ import { hash, search } from './exchange/catalog.mjs'
 import { createRunner } from './exchange/runner.mjs'
 import { handleBuyerMcp } from './exchange/mcp.mjs'
 import { openGateway } from './exchange/db.mjs'
+import { seedSampleSkills } from './sample-skills.mjs'
 import { UPLOAD_BODY_MAX } from './file-skills.mjs'
 import { CHAIN_RECORD } from './chain-record.mjs'
 import { workspaces } from './sessions.mjs'
@@ -252,6 +253,8 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
   let web = loadWeb(!!cfg.demoOrigin)
   const origin = 'http://127.0.0.1:' + cfg.port
   const now = clock ?? (() => new Date().toISOString())
+  // 仅在线体验版：首次启动时上架虚构卖家的示例技能，首页不是空的。
+  if (cfg.demoOrigin && cfg.sampleSkills) seedSampleSkills(gateway, now)
   const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false)
   async function serve(req, res, online = false) {
     const { method, headers } = req

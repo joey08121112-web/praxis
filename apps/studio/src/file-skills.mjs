@@ -69,7 +69,8 @@ export function fileSkills(db, user, did, clock) {
   const view = r => ({
     id: r.id, title: r.title, summary: r.summary, category: r.category, price: r.price, author: r.author,
     file: { name: r.name, size: r.size, sha256: r.sha256 }, passport: r.passport, listedAt: r.listed, removed: !!r.removed,
-    sales: r.sales, mine: r.seller === uid, owned: !!r.owned, build: r.build ? JSON.parse(r.build) : null
+    sales: r.sales, mine: r.seller === uid, owned: !!r.owned, build: r.build ? JSON.parse(r.build) : null,
+    sample: r.seller.startsWith('sample:')
   })
 
   // ── 订单 ──

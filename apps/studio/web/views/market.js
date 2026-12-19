@@ -17,7 +17,7 @@ const ORDER = {
 function sellers(items) {
   const map = new Map()
   for (const x of items) {
-    const s = map.get(x.author) ?? { name: x.author, skills: 0, sales: 0, since: x.listedAt, categories: new Set(), mine: x.mine }
+    const s = map.get(x.author) ?? { name: x.author, skills: 0, sales: 0, since: x.listedAt, categories: new Set(), mine: x.mine, sample: x.sample }
     s.skills++; s.sales += x.sales; s.categories.add(x.category)
     if (x.listedAt < s.since) s.since = x.listedAt
     map.set(x.author, s)
@@ -25,6 +25,8 @@ function sellers(items) {
   return [...map.values()].sort((a, b) => b.sales - a.sales || b.skills - a.skills)
 }
 const sellerHref = name => '#/seller/' + encodeURIComponent(name)
+// 只在已有「示例」标签的卡片里省去重复后缀。路由和订单始终使用完整的卖家名。
+const cardName = (name, sample) => sample ? name.replace(/·示例$/, '') : name
 
 export async function home() {
   const { items, categories } = await api('skills')
@@ -84,7 +86,7 @@ export async function home() {
 function sellerCard(s) {
   return h('a', { class: 'card seller', href: sellerHref(s.name) },
     avatar(s.name, 'lg'),
-    h('div', { class: 'grow' }, h('div', { class: 'title' }, s.name, s.mine ? h('span', { class: 'tag' }, '我') : null),
+    h('div', { class: 'grow' }, h('div', { class: 'title' }, cardName(s.name, s.sample), s.mine ? h('span', { class: 'tag' }, '我') : s.sample ? h('span', { class: 'tag' }, '示例') : null),
       h('div', { class: 'muted' }, [...s.categories].slice(0, 3).join(' · ')),
       h('div', { class: 'meta' }, s.skills + ' 份技能 · 已售 ' + s.sales)))
 }
@@ -92,10 +94,11 @@ function sellerCard(s) {
 function card(x) {
   return h('a', { class: 'card skill', href: '#/skill/' + x.id },
     h('div', { class: 'row' }, h('span', { class: 'cat' }, x.category), h('span', { class: 'badge' }, kind(x.file.name)),
-      h('span', { class: 'spacer' }), x.mine ? h('span', { class: 'tag' }, '我上架的') : x.owned ? h('span', { class: 'tag' }, '已购买') : null),
+      h('span', { class: 'spacer' }), x.sample ? h('span', { class: 'tag' }, '示例') : null,
+      x.mine ? h('span', { class: 'tag' }, '我上架的') : x.owned ? h('span', { class: 'tag' }, '已购买') : null),
     h('h3', {}, x.title),
     h('p', { class: 'summary' }, x.summary),
-    h('div', { class: 'row foot' }, avatar(x.author, 'sm'), h('span', { class: 'who-name' }, x.author),
+    h('div', { class: 'row foot' }, avatar(x.author, 'sm'), h('span', { class: 'who-name' }, cardName(x.author, x.sample)),
       h('span', { class: 'muted' }, '· 已售 ' + x.sales), h('span', { class: 'spacer' }),
       h('span', { class: 'price' }, money(x.price), h('small', {}, MEC))))
 }
@@ -111,7 +114,8 @@ export async function seller(raw) {
   return h('div', { class: 'page' }, back,
     h('section', { class: 'profile' }, avatar(name, 'xl'),
       h('div', { class: 'grow' }, h('p', { class: 'eyebrow' }, '卖家'), h('h1', {}, name),
-        h('p', { class: 'muted' }, '擅长 ' + [...s.categories].join('、') + ' · ' + new Date(s.since).toLocaleDateString('zh-CN') + ' 开始在 Praxis 出售')),
+        h('p', { class: 'muted' }, '擅长 ' + [...s.categories].join('、') + ' · ' + new Date(s.since).toLocaleDateString('zh-CN') + ' 开始在 Praxis 出售'),
+        s.sample ? h('p', { class: 'hint' }, '卖家为虚构角色，技能内容由 Praxis 编写。') : null),
       h('div', { class: 'profile-stats' },
         h('div', {}, h('b', {}, s.skills), h('span', {}, '在售技能')),
         h('div', {}, h('b', {}, s.sales), h('span', {}, '累计成交')))),
@@ -143,16 +147,17 @@ export async function detail(id) {
     h('div', { class: 'detail' },
       h('article', { class: 'detail-main' },
         h('div', { class: 'row' }, h('span', { class: 'cat' }, x.category), h('span', { class: 'badge' }, kind(x.file.name)),
-          x.removed ? h('span', { class: 'tag' }, '已下架') : null),
+          x.removed ? h('span', { class: 'tag' }, '已下架') : null, x.sample ? h('span', { class: 'tag' }, '示例') : null),
         h('h1', {}, x.title),
         h('a', { class: 'byline', href: sellerHref(x.author) }, avatar(x.author, 'sm'), x.author,
           h('span', { class: 'muted' }, '· 上架于 ' + new Date(x.listedAt).toLocaleDateString('zh-CN') + ' · 已售 ' + x.sales)),
+        x.sample ? h('p', { class: 'hint' }, '卖家为虚构角色，技能内容由 Praxis 编写。') : null,
         h('div', { class: 'block' }, h('h2', {}, '这份技能讲什么'), h('p', { class: 'body' }, x.summary)),
         h('div', { class: 'block' }, h('h2', {}, '你将获得'),
           h('div', { class: 'file' }, h('span', { class: 'file-icon' }, kind(x.file.name)),
             h('div', { class: 'grow' }, h('div', { class: 'title' }, x.file.name), h('div', { class: 'muted' }, size(x.file.size),
               onlineDemo ? ' · 请及时下载，服务重启后文件会清空' : null))),
-          x.build ? h('p', { class: 'hint' }, '这是一个 Agent Skill 技能包（SKILL.md 与规则文件），由作者和 AI 对话后逐项确认、经 Praxis 编译器生成。编译摘要 ',
+          x.build ? h('p', { class: 'hint' }, '这是一个 Agent Skill 技能包，包含 SKILL.md 和规则文件。' + (x.sample ? 'Praxis 根据内置方法编译了这份技能包。' : '作者与 AI 对话并逐项确认内容后，Praxis 将其编译成包。') + '编译摘要 ',
             h('span', { class: 'mono' }, x.build.digest.slice(0, 12)), ' 已写入上架版本的合约承诺。') : null)),
       h('aside', { class: 'rail' },
         h('div', { class: 'card buy' },

@@ -27,7 +27,7 @@ async function freePort() {
 
 export async function sandbox({ seed = true, quiet = false, fixture = quiet, demoOrigin, studioPort, patternSource, fieldUrl, clock,
   privateSkills = process.env.PRAXIS_PRIVATE_SKILLS !== '0', localInterview = !quiet && process.env.PRAXIS_LOCAL_INTERVIEW === '1',
-  questionModel } = {}) {
+  questionModel, sampleSkills = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'praxis-studio-'))
   chmodSync(dir, 0o700)
   const inboxData = join(dir, 'inbox'), studioData = join(dir, 'studio')
@@ -70,7 +70,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
   }
   const port = studioPort || await freePort()
   const launch = () => {
-    const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview }, {
+    const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview, sampleSkills }, {
       quiet: true, patternSource, clock, questionModel, onRegister: seed ? seedExamples : undefined
     })
     // 本地沙盒会原端口重启。避免同进程的 fetch 复用上一次运行留下的 A2A 连接。
@@ -123,7 +123,8 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
     if (!res.ok) { await close(); throw Error('创建临时测试账号失败') }
     key = (await res.json()).token
   }
-  return { url, origin: studio.origin, demo: studio.demo, key, inboxUrl, fieldUrl, inboxData, studioData, localInterview: studio.localInterview, restartStudio, close }
+  // restartStudio 会重建监听器，重新监听时必须使用当前实例及其数据库。
+  return { url, origin: studio.origin, get demo() { return studio.demo }, key, inboxUrl, fieldUrl, inboxData, studioData, localInterview: studio.localInterview, restartStudio, close }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
