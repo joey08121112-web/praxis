@@ -50,6 +50,19 @@ async function instance(t, questionModel) {
   return { call, account, env }
 }
 
+test('本地沙盒原端口重启后，网站可以连接新实例并正常注册', async t => {
+  const { call, account, env } = await instance(t)
+  const previous = env.demo
+  const { port } = previous.address()
+  await env.restartStudio()
+  assert.notEqual(env.demo, previous)
+  env.demo.listen(port, '127.0.0.1')
+  await once(env.demo, 'listening')
+  assert.equal((await call('/healthz')).status, 200)
+  const user = await account()
+  assert.ok((await user('auth/me')).user.id)
+})
+
 test('公网入口限定站点和接口，内部入口继续拒绝外部来源', async t => {
   const { call, env } = await instance(t)
   assert.equal((await call('/healthz', undefined, {})).status, 200)

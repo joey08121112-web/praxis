@@ -15,7 +15,7 @@ try { ({ chromium } = require('playwright')) } catch {
   ;({ chromium } = createRequire(join(global, 'index.js'))('playwright'))
 }
 
-async function openDemo(t, questionModel) {
+async function openDemo(t, { questionModel, sampleSkills = false } = {}) {
   // 暂时保留端口，避免与沙盒内的 Studio、Inbox 争用。
   const host = '127.0.0.1'
   const reserved = createServer().listen(0, host)
@@ -23,7 +23,7 @@ async function openDemo(t, questionModel) {
   await once(reserved, 'listening')
   const port = reserved.address().port
   const demoOrigin = 'http://' + host + ':' + port
-  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false, questionModel })
+  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false, questionModel, sampleSkills })
   t.after(env.close)
   reserved.close()
   await once(reserved, 'close')
@@ -52,7 +52,7 @@ async function openDemo(t, questionModel) {
       ...Array.from(document.querySelectorAll('[placeholder],[title],[aria-label]'), node =>
         [node.getAttribute('placeholder'), node.title, node.getAttribute('aria-label')].join(' '))
     ].join('\n'))
-    assert.doesNotMatch(text, /演示|体验版|体验人数|虚构资料|模拟结算|测试密码|数据可能清空/, title + ' 出现旧提示')
+    assert.doesNotMatch(text, /演示|体验版|体验人数|用来体验|虚构资料|模拟结算|测试密码|数据可能清空/, title + ' 出现旧提示')
     assert.ok(!/只保存在本机|只保存在这台电脑|npm run dev|Codex|Agent 授权/.test(text), title + ' 显示了本机功能')
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     assert.ok(overflow <= 1, title + ' 横向溢出 ' + overflow + 'px')
@@ -88,6 +88,7 @@ test('Chrome 网站：手机端上架文字和 AI 技能包，桌面端购买、
   await dlg.getByLabel('技能内容').fill('# 收纳清单\n\n先整理衣柜，再整理书桌。')
   await button('上架').click()
   await page.getByRole('heading', { name: '收纳清单' }).waitFor()
+  assert.equal(await page.locator('.skill .tag', { hasText: '示例' }).count(), 0, '用户上架的技能不标示例')
   await check('首页')
   await page.getByRole('heading', { name: '收纳清单' }).click()
   await page.getByRole('heading', { name: '你将获得' }).waitFor()
@@ -169,6 +170,36 @@ test('Chrome 网站：手机端上架文字和 AI 技能包，桌面端购买、
   assert.deepEqual(errors, ['请求失败 /api/skills'])
 })
 
+test('Chrome 有预置技能时保留示例标识，购买后可识别卖家和退款，页面无演示横幅', { timeout: 45000 }, async t => {
+  const { page, button, check, errors } = await openDemo(t, { sampleSkills: true })
+  const sellers = page.locator('.sellers .seller')
+  const skills = page.locator('.grid .skill')
+  for (const cards of [sellers, skills]) {
+    assert.ok(await cards.count() > 0)
+    assert.equal(await cards.locator('.tag', { hasText: '示例' }).count(), await cards.count())
+    assert.equal(await cards.locator('.title,.who-name', { hasText: /·示例/ }).count(), 0, '同一张卡片不重复显示示例后缀')
+  }
+  await sellers.first().click()
+  await page.locator('.profile').waitFor()
+  assert.match(await page.locator('.profile h1').innerText(), /·示例$/)
+  await check('示例卖家主页')
+  await skills.first().click()
+  await button('立即购买').waitFor()
+  assert.match(await page.locator('.byline').innerText(), /·示例/)
+  await check('示例技能详情')
+  await Promise.all([page.waitForEvent('download'), button('立即购买').click()])
+  await button('申请退款').waitFor()
+  assert.match(await page.locator('main').innerText(), /·示例/)
+  await check('示例订单')
+  await button('申请退款').click()
+  await check('退款弹窗')
+  await button('确认退款').click()
+  await page.locator('.chip', { hasText: '已退款' }).waitFor()
+  assert.equal(await button('下载文件').count(), 0)
+  await check('退款后订单')
+  assert.deepEqual(errors, [])
+})
+
 test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开对话撤销授权', { timeout: 45000 }, async t => {
   // 模拟一个尚未返回的追问，直接观察浏览器取消是否传到了服务器。没有任何外部调用。
   const calls = []
@@ -177,7 +208,7 @@ test('Chrome 智谱追问：保护未发草稿，等待时可以停止，离开�
     await once(signal, 'abort', { signal: AbortSignal.timeout(8000) })
     return '审核这笔退货申请时，最先引起你注意的是什么？'
   }, { engine: 'glm-5.3-flash' })
-  const { page, button, check, errors } = await openDemo(t, model)
+  const { page, button, check, errors } = await openDemo(t, { questionModel: model })
   await page.getByRole('link', { name: '我的技能' }).click()
   await button('和 AI 对话生成技能').first().click()
   await page.getByLabel('想沉淀的经验').fill('如何审核申请')
