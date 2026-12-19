@@ -1,6 +1,7 @@
 // Render 只启动临时体验环境。忽略正式数据路径、种子数据和本机 AI 开关。
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
+import { openGlm } from '../apps/studio/src/glm.mjs'
 import { sandbox } from '../apps/studio/scripts/sandbox.mjs'
 
 export function demoConfig(env) {
@@ -14,7 +15,10 @@ export function demoConfig(env) {
 
 async function run() {
   const { port, host, origin } = demoConfig(process.env)
-  const app = await sandbox({ demoOrigin: origin, quiet: true, seed: false, fixture: false, localInterview: false })
+  const questionModel = process.env.RENDER === 'true' ? openGlm(process.env) : null
+  // 适配器已独占所需配置，避免后续子进程意外继承。此操作不影响 Render 的下次启动。
+  delete process.env.ZHIPU_API_KEY
+  const app = await sandbox({ demoOrigin: origin, questionModel, quiet: true, seed: false, fixture: false, localInterview: false })
   try {
     app.demo.listen(port, host)
     await once(app.demo, 'listening')

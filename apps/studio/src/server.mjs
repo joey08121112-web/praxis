@@ -6,6 +6,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { resolve, join } from 'node:path'
 import { z } from 'zod'
+import { GLM } from './glm.mjs'
 import { checkDemoInput, demoServer } from './online-demo.mjs'
 import { Refused } from './service.mjs'
 import { interviewInput as input } from './interview-inputs.mjs'
@@ -223,6 +224,7 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
 }
 
 export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel } = {}) {
+  if (questionModel?.engine === GLM && !cfg.demoOrigin) throw Error('仅体验版允许使用智谱追问')
   process.umask(0o077)
   const key = controlKey(privateDir(cfg.data))
   const accounts = openAccounts(cfg.inboxData)
@@ -334,10 +336,10 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
   }
   // 本机与公网使用不同监听器。内部交易交接始终只访问回环地址。
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, (req, res) => serve(req, res))
-  const demo = cfg.demoOrigin && demoServer({ origin: cfg.demoOrigin, web, internal: [origin, cfg.inboxUrl], serve })
+  const demo = cfg.demoOrigin && demoServer({ origin: cfg.demoOrigin, web, cloud: model?.engine === GLM, internal: [origin, cfg.inboxUrl], serve })
   server.listen(cfg.port, '127.0.0.1', () => { if (!quiet) console.error('Praxis 已启动 ' + origin) })
   server.on('close', () => { runner.close(); spaces.close(); gateway.close(); accounts.close() })
-  return { server, demo, origin, localInterview: !!model }
+  return { server, demo, origin, localInterview: !!model && model.engine !== GLM }
 }
 
 function authorized(headers, key) {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { checkQuestion } from '../../../packages/interview/index.mjs'
 import { draftTextAllowed } from '../../inbox/src/privacy.mjs'
+import { GLM } from './glm.mjs'
 import { parse, must } from './errors.mjs'
 
 const goals = {
@@ -20,14 +21,18 @@ const relevant = {
   result: /结果|后来|影响|变化|发生|成效/, scenario: /适合|适用|情况|场景|时候|对象/
 }
 
-export function excerpt(s) {
+export function excerpt(s, cloud = false) {
   const question = s.turns.at(-1), answer = s.turns.at(-2)
   if (s.status !== 'active' || !['open', 'topic', 'discovery'].includes(s.origin.type) ||
     question?.kind !== 'question' || question.layer >= 5 || question.options || question.engine ||
     !s.cursor || s.cursor.slot !== question.slot || !goals[question.slot] || answer?.role !== 'user' || answer.kind !== 'text') return ''
   // 先检查整句再截短，避免在敏感标识中途截断后绕过检查。
   const text = answer.text.trim().replace(/\s+/g, ' ')
-  return draftTextAllowed(text) ? [...text].slice(0, 160).join('') : ''
+  if (!draftTextAllowed(text)) return ''
+  if (!cloud) return [...text].slice(0, 160).join('')
+  const credential = /[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{12,}|密钥|秘钥|令牌|密码|私钥|api[ _-]?key|access[ _-]?token/iu
+  if (credential.test(text.normalize('NFKC'))) return ''
+  return [...answer.text].slice(0, 160).join('').trim().replace(/\s+/g, ' ')
 }
 
 export function usableQuestion(text, previous, { slot, layer }) {
@@ -46,23 +51,30 @@ export function usableQuestion(text, previous, { slot, layer }) {
 }
 
 const approval = z.strictObject({ confirmed: z.literal(true), turnVersion: z.number().int().positive() })
-export async function followUp({ id, body, model, load, store, clock, active, signal }) {
-  must(model, '本机 AI 追问未启用', 404)
-  const { turnVersion } = parse(approval, body, '请先确认本次采访使用本机 AI')
-  const before = load(id), previous = excerpt(before)
+const cloudApproval = approval.extend({ cloudConsent: z.literal(GLM) })
+export async function followUp({ id, body, userId, model, load, store, clock, active, signal }) {
+  must(model, 'AI 追问未启用', 404)
+  const cloud = model.engine === GLM
+  const { turnVersion } = parse(cloud ? cloudApproval : approval, body,
+    cloud ? '请先确认本次采访使用智谱追问' : '请先确认本次采访使用本机 AI')
+  const before = load(id), previous = excerpt(before, cloud)
   must(previous && before.turnVersion === turnVersion, '采访已变化，请刷新后继续')
   const { slot, layer } = before.cursor
   // 模型等待完全在事务之外。只传本轮固定目标及上一条本人回答的短摘录。
   let suggestion
-  try { suggestion = await model({ 目标: goals[slot], 回答摘录: previous }, signal) } catch { /* 保留当前问题 */ }
+  must(!signal.aborted && active(), '本次登录已结束或请求已取消', 409)
+  try {
+    const data = { 目标: goals[slot], 回答摘录: previous }
+    suggestion = cloud ? await model(data, signal, { userId, id, turnVersion }) : await model(data, signal)
+  } catch { /* 保留当前问题 */ }
   must(!signal.aborted && active(), '本次登录已结束或请求已取消', 409)
   return store.transaction(() => {
     const current = load(id)
-    must(current.turnVersion === turnVersion && excerpt(current) === previous, '采访已变化，旧问题未写入')
+    must(current.turnVersion === turnVersion && excerpt(current, cloud) === previous, '采访已变化，旧问题未写入')
     if (!usableQuestion(suggestion, previous, { slot, layer })) return false
     const last = current.turns.at(-1)
     last.text = suggestion
-    last.engine = 'qwen3-local'
+    last.engine = cloud ? GLM : 'qwen3-local'
     current.turnVersion++
     current.updatedAt = clock()
     store.put('interview', id, current)

@@ -8,6 +8,7 @@ import {
 import { versioned, revise, calibration } from './revisions.mjs'
 import { privateSkills } from './private-skills.mjs'
 import { skillSale } from './skill-sale.mjs'
+import { GLM } from './glm.mjs'
 import { followUp, excerpt } from './local-questions.mjs'
 import { sampleDiscoveries, sampleCatalog } from './samples.mjs'
 import { createTrade, PRICE_MIN, PRICE_MAX } from './trade.mjs'
@@ -162,7 +163,10 @@ export function createService(store, links, clock = () => new Date().toISOString
   function view(state) {
     const out = { ...state, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
     if (scope.model && ['open', 'topic', 'discovery'].includes(state.origin.type)) {
-      out.localAI = { available: true, eligible: !!excerpt(state) }
+      const cloud = scope.model.engine === GLM
+      const ai = { available: true, eligible: !!excerpt(state, cloud) }
+      if (cloud) out.cloudAI = { ...ai, engine: GLM }
+      else out.localAI = ai
     }
     if (state.status === 'review') {
       const draft = draftFromInterview(state, clock())
@@ -234,7 +238,7 @@ export function createService(store, links, clock = () => new Date().toISOString
     return s
   }
   async function localQuestion(id, body, { active, signal }) {
-    const changed = await followUp({ id, body, model: scope.model, store, load: interview, clock, active, signal })
+    const changed = await followUp({ id, body, userId: scope.user().id, model: scope.model, store, load: interview, clock, active, signal })
     return { changed, interview: view(interview(id)) }
   }
   function interviews() {

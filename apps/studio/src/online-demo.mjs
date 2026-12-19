@@ -30,7 +30,7 @@ function budget() {
   }
 }
 
-export function demoServer({ origin, web, internal, serve }) {
+export function demoServer({ origin, web, cloud, internal, serve }) {
   const host = new URL(origin).host
   const take = budget()
   let activeJobs = 0, nextProbe = 0, probe
@@ -64,7 +64,10 @@ export function demoServer({ origin, web, internal, serve }) {
         (method === 'POST' && headers.origin !== origin)) return reject(403, '来源不允许')
     if (method !== 'GET' && method !== 'POST') return reject(405, '仅支持 GET 和 POST')
     if (!(method === 'GET' && web.has(url.split('?')[0]))) {
-      if (url.length > 256 || !allowed.test(url) || url.endsWith('/question')) return reject(404, '体验版未开放此功能')
+      const followUp = cloud && method === 'POST' && /^\/api\/interviews\/[a-f0-9-]{36}\/question$/.test(url)
+      if (url.length > 256 || !allowed.test(url) || (url.endsWith('/question') && !followUp)) {
+        return reject(404, '体验版未开放此功能')
+      }
       if (!take(url, Date.now())) return reject(429, '体验人数较多，请稍后再试')
     }
     const job = method === 'POST' && /\/(?:buy|dispatch)$/.test(url)
