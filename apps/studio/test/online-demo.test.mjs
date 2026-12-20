@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, randomBytes } from 'node:crypto'
+import { terms } from './shop-fixture.mjs'
 import { request } from 'node:http'
 import { once } from 'node:events'
 import { sandbox } from '../scripts/sandbox.mjs'
+import { publishCall, quoteCall, acceptCall } from './call-fixture.mjs'
 import { openGlm, GLM } from '../src/glm.mjs'
 import { demoConfig } from '../../../scripts/render-demo.mjs'
 import { publishExample, requestQuote, buyPath, purchase, rules } from './exchange-fixture.mjs'
@@ -110,6 +112,25 @@ test('体验版采访、校准、草稿箱、双账号发布与签收，内部 A
   assert.equal((await seller('earnings')).total, item.price)
 })
 
+test('体验站只对登录买家交付一次判断，作者源包不可下载，模拟订单可核验', async t => {
+  const { call, account } = await instance(t)
+  assert.equal((await call('/api/skills/call-preview', {})).status, 401)
+  const seller = await account(), buyer = await account()
+  const item = await publishCall(seller)
+  assert.equal(item.canExecute, true)
+  const listing = 'skills/' + item.id
+  assert.doesNotMatch(JSON.stringify(await buyer(listing)), /113元|SKILL\.md|criteria\.json/)
+  const order = await buyer(listing + '/buy', await quoteCall(buyer, item))
+  const path = 'skill-orders/' + order.id
+  assert.equal(order.status, 'delivered')
+  assert.match(order.delivery.text, /主管复核/)
+  await buyer(listing + '/file', undefined, 403)
+  await buyer(path + '/accept', acceptCall(order))
+  const proof = await buyer(path + '/verify')
+  assert(proof.releaseVerified && proof.executionVerified)
+  assert.equal(proof.state.remaining, 0)
+})
+
 test('线上采访只允许本人确认后发送固定目标与短摘录，网页与导出不携带配置或推理内容', async t => {
   const marker = randomUUID(), reasoning = randomUUID()
   const seen = []
@@ -189,4 +210,23 @@ test('英文智谱只发送目标与短摘录，不合规回应保留英文规�
   assert.equal(fallback.changed, false)
   assert.match(fallback.interview.turns.at(-1).text, /What did you notice first\?$/)
   assert.equal((await alice('interviews', { ...chat, opening: opening + ' My password is private.' })).cloudAI.eligible, false)
+})
+
+test('临时体验站 · 可配对逐单审批，不能创建代签或开放本机授权接口',async t=>{
+  const {call,account}=await instance(t)
+  const buyer=await account()
+  const installer=await call('/praxis-shop.mjs')
+  assert.equal(installer.status,200)
+  assert(installer.text.includes("const packaged = '"+origin+"'"))
+  const headers={host,origin,Authorization:'Bearer shop_'+randomBytes(32).toString('hex'),Accept:'application/json, text/event-stream'}
+  const paired=await call('/mcp/shop',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'praxis_connect',arguments:{}}},headers)
+  assert.equal(paired.status,200)
+  const {code,website}=JSON.parse(paired.text).result.structuredContent
+  assert.equal(website,origin+'/#/agents')
+  assert.equal((await buyer('shop/dashboard')).settings.automatic,false)
+  await buyer('shop/connect',{...terms,code},400)
+  const p=await buyer('shop/connect',{...terms,code,files:0,calls:0,perOrder:0,feeCount:0})
+  assert.equal(p.delegate,null)
+  await buyer('shop/'+p.id+'/prepare',{},404)
+  await buyer('shop/'+p.id+'/check',{},404)
 })

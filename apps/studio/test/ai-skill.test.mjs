@@ -1,6 +1,7 @@
 // 和 AI 对话生成技能：直接开聊或按话题开始 → 回答 → 结束 → 在对话里确认、补充、修改 → 编译器生成技能包 → 服务端原样上架，编译摘要承诺进版本。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { archive } from '../../../packages/skill-production/archive.mjs'
 import { verifyLocalReceipt } from '../../../packages/exchange/messages.mjs'
 import { environment } from './exchange-fixture.mjs'
 
@@ -74,6 +75,16 @@ test('AI 对话经本人确认字段后编译成技能包，服务端原样上�
   assert.ok(zip.includes(Buffer.from(pkg.files['SKILL.md'])))
   assert.equal((await b('skills/' + skill.id)).item.build.digest, pkg.digest)
   assert.equal(verifyLocalReceipt(await b('skill-orders/' + order.id + '/receipt')), true)
+
+  // 保留原内容改文件名，或重新打包沿用原目录，均不能作为另一卖家的商品上架。
+  const post = { title: '另一份指南', summary: '换个标题重新上架', price: 1, file: { name: '改名后.zip', data: zip.toString('base64') } }
+  assert.match((await b('skills', post, 409)).error, /相同文件/)
+  const changed = archive({ name: pkg.name, files: { ...pkg.files, 'SKILL.md': '# 改标题重新打包\n' + pkg.files['SKILL.md'] } })
+  assert.match((await b('skills', { ...post, file: { ...post.file, data: changed.toString('base64') } }, 409)).error, /技能包目录/)
+  await b('skill-orders/' + order.id + '/refund', { reason: '不适用' })
+  await a('skills/' + skill.id + '/unlist', {})
+  await b('skills', post, 409)
+  assert.equal((await a('skills', post)).file.sha256, skill.file.sha256)
 })
 
 test('继续聊会让旧技能包失效，需要重新确认并编译', async t => {

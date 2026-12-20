@@ -79,6 +79,40 @@ async function openDemo(t, { questionModel, sampleSkills = false, startInChinese
   return { page, button, check, errors, register }
 }
 
+test('登录和注册分别标注账号和密码长度，12 位密码可以注册并重新登录', async t => {
+  const { page, button, check, errors } = await openDemo(t, { startInChinese: false })
+  const field = name => page.getByLabel(name, { exact: true })
+  const description = input => input.evaluate(el =>
+    (el.ariaDescribedByElements ?? []).filter(node => node.checkVisibility()).map(node => node.innerText).join(' '))
+  const username = randomUUID().slice(0, 3)
+  const password = randomUUID().slice(0, 12)
+  await button('Sign in').waitFor()
+  assert.match(await description(field('Username')), /3–32 characters/)
+  assert.match(await description(field('Password')), /12–128 characters/)
+  await button('Create an account').click()
+  await field('Username').fill(username)
+  await field('Password').fill(password)
+  await button('中文').click()
+  await check('注册')
+  assert.match(await description(field('账号名')), /3–32 位/)
+  assert.match(await description(field('密码')), /12–128 位/)
+  await field('确认密码').fill(password)
+  await button('创建并登录').click()
+  await button('退出').click()
+  await button('登录').waitFor()
+  await field('账号名').fill(username)
+  await field('密码').fill(password.slice(1))
+  assert.match(await description(field('密码')), /12–128 位/)
+  assert.ok(await field('密码').evaluate(el => el.validity.tooShort && el.maxLength === 128))
+  await field('密码').fill(' ' + password.slice(1))
+  await button('登录').click()
+  assert.match(await page.getByRole('alert').innerText(), /不计首尾空格.*12 位/)
+  await field('密码').fill(password)
+  await button('登录').click()
+  await button('退出').waitFor()
+  assert.deepEqual(errors, [])
+})
+
 test('Chrome 网站：手机端上架文字和 AI 技能包，桌面端购买、查单与断网重试，各入口不显示演示提示', { timeout: 45000 }, async t => {
   const { page, button, check, errors, register } = await openDemo(t)
   await button('上架技能').first().click()
