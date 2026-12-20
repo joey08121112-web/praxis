@@ -1,5 +1,7 @@
 # Praxis 私有草稿箱
 
+套餐购买和扣次由 Studio 的独立采购连接处理。Inbox 拒绝 `purchaseId`、`passport`、`facts`、私有 Markdown 正文和套餐权限。请勿把卖家的私有技能作为个人经验草稿提交。
+
 这里只处理个人草稿。寻找和购买当前市场的技能，请使用 Studio 的 [Agent 采购 MCP](../../docs/architecture/mcp-flow.md#agent-采购-mcp)。它在独立的 `/mcp/shop` 接受设备授权，无法提交或读取私人草稿。`draft_only` 和旧交易令牌均不能用于采购。
 
 跨用户交易使用 Studio 的独立 [买方 MCP 和 A2A 接口](../../docs/architecture/mcp-flow.md#交易客户端)。买方和卖方令牌都不能提交、预览或枚举草稿。草稿令牌也不能搜索、询价、交接或付款。两类客户端分开签发授权，切勿复用配置中的令牌文件。

@@ -69,10 +69,13 @@ sequenceDiagram
 | `praxis_connect` | 首次给出 10 分钟配对码和原站地址。已连接时返回本设备权限、限额、到期时间和本地剩余额度。已撤销的凭据不能重新绑定 |
 | `praxis_search_skills` | 可选 `query`、`maxPrice`、`limit`、`offset`、`includeLocal`。默认仅显示别人发布的 ME 技能。`price`、`maxPrice` 和预算以 0.01 测试 MEC 为单位。`withinLimit` 为本地估计，`automaticDelivery` 是查询时卖家两次操作与手续费可用的检查结果 |
 | `praxis_purchase_skill` | 新购买用新 UUID `requestId`，原样传入 `skillId`、`passport`、`price`。文件不带 `facts`。按次用下方结构。默认最多等待交付 12 秒，可设 `waitSeconds` 为 0–25。工具可触发已授权的真实测试网交易 |
+| `praxis_use_pack` | 传入原购买请求编号 `purchaseId`、`passport`、新使用请求编号 `requestId` 和 `facts`。仅原购买连接可用。核实订单后消耗一个已付次数，返回序号、签名、结果及余额。没有支付参数。超时按原编号原条件重试 |
 | `praxis_get_purchase` | 用同一 `requestId` 续查。`waitSeconds` 为 0–25，默认 0。可用上页的 `nextOffset` 请求下一段。核实付款后可推进单独受权的卖家履约 |
 | `praxis_recent_purchases` | 返回此连接最近 12 个采购请求与最后记录的订单阶段，可取回遗忘的编号。当前状态和结果以 `get_purchase` 重新查链为准 |
 
-按次条件须包含 `applies: true` 和 `exception: "none"`。退货或质检用 `gate: true` 与非负整数 `value`，或 `gate: false` 与 `value: null`。二选一用布尔 `condition`。清单用与问题一一对应且全部确认的布尔数组 `known`。条件不明时向用户核实，禁止臆造或发送原始工作材料。工具没有指定钱包、收款人、节点、任意消息、提高限额、确认本人请求、签收或退款的参数。
+搜索结果中的 `uses` 是整单次数，价格为整单总价。已购且仍有余次的同一连接会看到 `owned`、`purchaseId` 和 `pack.remaining`，不能再自动支付购买同一版本。用完后不自动续费。ME 只托管首次交付，后续由站点记账、签名。
+
+Markdown 的输入字段为 `facts.task`，仅填必要的脱敏短任务。按次条件须包含 `applies: true` 和 `exception: "none"`。退货或质检用 `gate: true` 与非负整数 `value`，或 `gate: false` 与 `value: null`。二选一用布尔 `condition`。清单用与问题一一对应且全部确认的布尔数组 `known`。条件不明时向用户核实，禁止臆造或发送原始工作材料。工具没有指定钱包、收款人、节点、任意消息、提高限额、确认本人请求、签收或退款的参数。
 
 | 返回状态 | 客户端动作 |
 | --- | --- |

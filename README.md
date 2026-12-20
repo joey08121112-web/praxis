@@ -1,192 +1,194 @@
 # Praxis · Personal Intelligence Economy
 
-**Praxis Studio 首次打开默认显示英文。** 登录卡片和顶栏的地球按钮可切换到「中文」或「English」，浏览器会记住选择。下文使用中文界面名称。
+[中文版](README.zh-CN.md) · **HARBOR 2026 judges: start with the [project description](docs/hackathon/HARBOR-submission.md).** Links marked *(Chinese)* point to internal design notes that have not been translated yet.
 
-[Render 在线体验版](docs/decisions/render-demo.md)使用独立的服务器临时数据和模拟结算。仅限虚构资料，服务重启后账号和订单会清空。首页预置 12 份带「示例」标识的技能（虚构卖家、项目自写内容），可以直接体验购买和退款。体验版可配置[智谱 GLM-5.3-Flash 对话](docs/decisions/render-demo.md#可选的智谱采访追问)。配置后，AI 对话的输入框下方默认勾选「用智谱 AI 让对话更自然」并写明发送内容：每轮将上一条回答的前 300 字和本轮目标发送给智谱，访客可随时取消勾选，改为按规则提问。下文的本机数据和记忆说明适用于本地版。
+**Praxis Studio opens in English by default.** The globe button on the sign-in card and in the top bar switches between English and 中文, and the browser remembers the choice. This README uses the English interface labels.
 
-让每个人通过长期积累形成的经验、判断能力、知识和决策方法，能够被 AI 提炼、验证、授权、交易和复用，最终形成个人智能经济网络。
+The [public Render demo](docs/decisions/render-demo.md) *(Chinese)* runs on its own temporary server data with simulated settlement. Use only fictional details. Accounts and orders are cleared when the server restarts. The marketplace comes with 10 per-use skills labelled **Sample** (fictional sellers, rules written by the project), so you can try buying, verifying and refunding a single use straight away. The demo can be configured with [Zhipu GLM-5.3-Flash chat](docs/decisions/render-demo.md#可选的智谱采访追问) *(Chinese)*. When it is configured, a checkbox under the AI chat input is ticked by default and states what is sent: each turn sends up to the last 50 rounds of the chat and the goal of the next question to Zhipu. Answers that look personal or sensitive are left out, and replies are filtered to a single language. Visitors can untick it at any time to get preset questions instead. The notes below on local data and memory apply to the local build.
 
-> 面向国际比赛的英文简介：让一个人反复用过、验证过的判断方法，可以被另一个人按次使用。
-> 个人经验 → Personal AI Agent（MCP）→ 经验草稿箱 → 本人审核授权 → Skill 提炼 → 试跑验证 → 市场与订单 → Meta Earth 链上托管结算 → 使用反馈与持续进化。
+Praxis lets the experience, judgment, knowledge and decision methods that people build over years be distilled, verified, licensed, traded and reused with the help of AI, forming a personal intelligence economy.
 
-作者可以选**按次出售**，服务端保留核准的规则，每单交付一条建议。需要交付整份资料时，仍可上传文件、撰写 Markdown 或上架 AI 访谈生成的 ZIP。**ME 测试网**版本由钱包逐笔签名，买家可在交付前或交付后 24 小时内退款。原有模拟商品继续使用站内额度。详见[技能市场决策](docs/decisions/skill-market.md)。
+> One line: a judgment method that one person has used and checked can be used by someone else, one call at a time.
+> Personal experience → personal AI agent (MCP) → experience draft inbox → owner review and consent → Skill distillation → trial runs → marketplace and orders → escrow settlement on Meta Earth → usage feedback and continuous improvement.
 
-## 已实现功能（2026-12-19）
+The marketplace defaults to **pay per use**. A seller can offer one run or a prepaid pack of 2–100 runs. Buyers receive the output of each task. The author's private method stays on the server. Structured methods run in a fixed interpreter. A configured Mac can also use its offline model to follow a standalone `SKILL.md`. Previous file purchases remain available under their original terms. The legacy file market requires `PRAXIS_FILE_SALES=1`. See [pricing and execution](docs/development/pay-per-use.md).
 
-| 模块 | 状态 | 说明 |
+## Implemented features (2026-12-20)
+
+| Module | Status | Notes |
 | --- | --- | --- |
-| Praxis 主应用（apps/studio） | ✅ 已实现 | 技能市场（首页、技能详情、卖家主页）、订单（托管状态、合约记录、核验与回执）、我的技能（上架、在售、已购），以及顶栏可进入的 ME 测试网合约记录页。见 [apps/studio](apps/studio/README.md) |
-| 按次出售 | 本机可用，ME 新单需配置 | 作者试算并授权，买家提交条件，合约按单消耗一次许可。服务签署发布与执行凭证。见[使用与接入指南](docs/development/pay-per-use.md) |
-| 文件技能买卖 | 已实现两种结算方式 | 模拟商品在本机使用 Wasm。ME 测试网商品使用签名上架、付款、领取、登记交付和验收或退款。订单页按链上订单号核对交易与金额，并导出 JSON 回执 |
-| 本机账号与数据隔离 | ✅ 已实现 | 注册、登录、退出、改密。每个账号拥有自己的 Personal Agent、记忆笔记、经验、采访、草稿、订单及可撤销的 MCP 授权 |
-| 跨用户托管订单（能力询价） | 后端保留，界面已移除 | 旧的「能力」询价、托管、交付、签收或退款。接口、合约与 `npm run demo:a2a` 仍可用。文件技能订单走同一份合约，见上一行 |
-| Agent 采购 MCP | 本机与独立站点可用 | Codex 连接一次，搜索 ME 技能、按授权预算购买、超额转交本人确认并读取核验后的交付。[接入与验收](docs/development/agent-shopping.md) |
-| 原有买方 MCP 与 A2A 1.0 | ✅ 客户端实测 | Codex、Claude Code 均能搜索、询价、交接和查收。卖方可用独立进程、外部 Agent 或本人交付，资金操作只在 Studio 本人会话中进行 |
-| 能力凭证与 ME 结算 | ✅ 合约已部署到 ME 测试网 | code 199 的普通实例承接签名文件订单，服务签名的按次执行使用独立实例。网页区分本人订单和部署示例。[文件订单记录](docs/deployments/me-testnet-files.md) · [普通订单记录](docs/deployments/me-testnet.md) · [Skill 订单记录](docs/deployments/me-testnet-skill.md) · [部署手册](packages/exchange/README.md) |
-| 评审 | ⛔ 未开放 | 评审需要资格认证，认证暂未开放；交易台保留原评审流程用于链上托管验证演示 |
-| 和 AI 对话生成技能（packages/interview） | ✅ 已实现 | 「我的技能」第二层入口：不弹窗，直接进入对话。AI 一次问一个问题，先复述你刚说的话并说明记在哪一项，再按规则引导到下一个环节（Render 体验版可用智谱写出整句回应）。结束后 AI 在对话里复述它的理解，缺少的必填项逐个追问，作者在对话里补充、改写或删掉条目，没有表单。确认后由仓颉式编译器（`packages/skill-production`，市场编译器 `praxis-market/1`）生成 SKILL.md 与 `references/criteria.json` 的 ZIP 包，编译摘要写入上架版本的合约承诺，之后走托管合约售卖。原来的能力确认与校准页面仍未恢复 |
-| 个人 Skill | 后端保留，界面已移除 | 支持退货复核、外观质检、二选一和步骤提示。作者逐版核验并授权，执行服务签回执。未独立评测 |
-| 能力校准与授权 | 后端保留，界面已移除 | 候选 → 已确认 → 校准中 → 已验证 → 已发布；出售前经 MCP 提交到草稿箱 |
-| Personal Agent 采访 Skill | ✅ 已实现 | `skills/praxis-interview/SKILL.md`，与平台采访共用同一份策略（测试保证一致） |
-| 记忆观察 | 后端保留，界面已移除 | 支持独立的本机 Persome 记忆来源。未绑定时可用本人录入的笔记和标有「示例」的发现卡 |
-| MCP 草稿箱（apps/inbox） | ✅ 已实现 | 五个 MCP 工具（创建草稿/补充案例/校验/预览/反馈），stdio 与 Streamable HTTP 双通道，SQLite 持久化 |
-| 作者审核（草稿箱网页） | ✅ 已实现 | 草稿核对、逐条确认、案例补充、导出 .md、意见分享、删除 |
-| 跨窗口交接（packages/shared） | ✅ 已实现 | 草稿箱「送到 Field 试跑」→ Field 作者页「接收草稿箱的四句」，一次性编号 + MessageChannel |
-| 经验提炼（apps/field） | ✅ 已实现 | 逐句授权（选择原句）、本地提炼、规则确认、试跑验证 |
-| Field 技能市场与订单 | ✅ 已实现 | 搜索询价、托管下单、独立执行、复验、签收放款 / 拒收退款（模拟 umec 结算） |
-| Field 智能合约 | ✅ 已实现（模拟） | CosmWasm 托管合约源码 + 本地宿主重放；测试网只读核对 |
-| 登记与评审 | ✅ 已实现 | Skill 版本登记、独立评审、来源修订与重复来源检查 |
-| 正式集成 | ✅ 已实现 | MCP 提交 → 审核发送 → Field 接收 → 提炼试跑，全程不需手动传文件 |
+| Praxis main app (`apps/studio`) | ✅ Implemented | Marketplace (home, skill details, seller pages), Orders (escrow status, contract records, verification and receipts), My skills (list, active listings, purchases), and the ME Testnet contract record page in the top bar. See [apps/studio](apps/studio/README.md) *(Chinese)* |
+| Single use and prepaid packs | Local simulation or a configured ME service | The first result is the escrow delivery. Further runs are recorded and signed by Praxis. A pack's total price and size are bound to the same release. See [usage and integration](docs/development/pay-per-use.md). |
+| Buying and selling skill files | Off by default, code kept | File listings no longer appear in the marketplace, Agent shopping or the listing entry points. `PRAXIS_FILE_SALES=1` restores both settlement modes: simulated listings run the Wasm contract locally, and ME testnet listings use signed listing, payment, claim, delivery record and acceptance or refund. Purchased files and historical on-chain orders can still be viewed, downloaded and verified |
+| Local accounts and data isolation | ✅ Implemented | Sign up, sign in, sign out, change password. Each account has its own personal agent, memory notes, experiences, interviews, drafts, orders and revocable MCP grants |
+| Cross-user escrow orders (capability quotes) | Backend kept, UI removed | The older capability quote, escrow, delivery, acceptance or refund flow. The API, contract and `npm run demo:a2a` still work. Skill file orders use the same contract, see the row above |
+| Agent shopping MCP | Works locally and on a standalone site | Connect Codex once; it searches ME skills, buys within the authorized budget, hands anything over budget to the owner and reads the verified delivery. [Setup and checks](docs/development/agent-shopping.md) |
+| Original buyer MCP and A2A 1.0 | ✅ Tested with real clients | Codex and Claude Code can search, request quotes, hand over tasks and collect results. Sellers can deliver with a separate process, an external agent or by hand. Money only moves in the owner's own Studio session |
+| Capability certificates and ME settlement | ✅ Contract deployed to the ME testnet | The standard instance of code 199 handles signed file orders; service-signed per-use executions use a separate instance. The web app separates the user's own orders from deployment examples. [File orders](docs/deployments/me-testnet-files.md) · [Standard orders](docs/deployments/me-testnet.md) · [Skill order](docs/deployments/me-testnet-skill.md) · [Deployment manual](packages/exchange/README.md) |
+| Review | ⛔ Not open | Reviewing requires a qualification that is not available yet. The Field trading desk keeps the original review flow to demonstrate on-chain escrow |
+| Draft a skill with AI (`packages/interview`) | ✅ Implemented | A second-level entry in **My skills** that opens the chat directly. The AI asks one question at a time, first repeating what you said and naming the field it was recorded in, then guiding you to the next step (on the Render demo, Zhipu can phrase the full reply). At the end the AI restates its understanding in the chat and asks for each missing required field; the author adds, rewrites or deletes entries in the chat, with no form. After confirmation a Cangjie-style compiler (`packages/skill-production`, market compiler `praxis-market/1`) builds a ZIP with `SKILL.md` and `references/criteria.json`. The build digest goes into the listed version's contract commitment and the skill is sold through the escrow contract. The older capability confirmation and calibration pages have not been restored |
+| Personal Skill | Backend kept, UI removed | Supports return review, visual QA, two-option choice and step guidance. The author verifies and approves each version; the execution service signs receipts. Not independently evaluated |
+| Capability calibration and licensing | Backend kept, UI removed | Candidate → confirmed → calibrating → verified → published; submitted to the draft inbox over MCP before sale |
+| Personal agent interview Skill | ✅ Implemented | `skills/praxis-interview/SKILL.md`, sharing one strategy with the platform interview (tests keep them in sync) |
+| Memory observation | Backend kept, UI removed | Supports a separate local Persome memory source. Without binding, the owner's own notes and discovery cards labelled **Sample** can be used |
+| MCP draft inbox (`apps/inbox`) | ✅ Implemented | Five MCP tools (create draft, add case, validate, preview, feedback), stdio and Streamable HTTP, SQLite storage |
+| Author review (draft inbox web page) | ✅ Implemented | Check drafts, confirm line by line, add cases, export `.md`, share comments, delete |
+| Cross-window handoff (`packages/shared`) | ✅ Implemented | Draft inbox "Send to Field for a trial run" → Field author page "Receive four sentences from the inbox", one-time ID plus MessageChannel |
+| Experience distillation (`apps/field`) | ✅ Implemented | Sentence-by-sentence consent (choose source sentences), local distillation, rule confirmation, trial run |
+| Field marketplace and orders | ✅ Implemented | Search and quote, escrow order, independent execution, re-check, accept and pay / reject and refund (simulated umec settlement) |
+| Field smart contract | ✅ Implemented (simulated) | CosmWasm escrow contract source plus local host replay; read-only checks against the testnet |
+| Registration and review | ✅ Implemented | Skill version registration, independent review, source revision and duplicate-source checks |
+| End-to-end integration | ✅ Implemented | MCP submission → review and send → Field receives → distill and trial run, with no manual file transfer |
 
-## ME 测试网运行记录（2026-12-19）
+## ME testnet run records
 
-按次交易合约 v1.2.0 已部署到 Meta Earth 测试网 `mechain_400-1`。同一份代码创建了两个相互独立的实例，共结清五笔真实链上订单。内容为合成示例，资金为无实际价值的测试 MEC。所有交易都由本人用 `med` 命令行签名。
+Exchange contract v1.2.0 is deployed on the Meta Earth testnet `mechain_400-1`. Two independent instances were created from the same code and settled five real on-chain orders on 2026-12-19. The content is synthetic and the funds are test MEC with no real value. Every transaction was signed by the owner with the `med` command line.
 
-| 项目 | 链上值 |
+| Item | On-chain value |
 | --- | --- |
-| 合约代码 | code `199`，校验和 `7fd72f02…5d7c`，与 `packages/exchange/artifacts/SHA256SUMS` 一致 |
-| 普通订单实例 | `me1877hqla3akmzluydvpjy8m7rm93upxqzdjeev37r9e35hn7vng7q85hunt`（初始化 `{}`，无管理员，不可升级） |
-| 普通订单一 | 发布 → 购买托管 0.35 MEC → 领取 → 交付 → 签收放款给作者，终态 `completed`。签收交易 `C4007016…F9BBE2` |
-| 普通订单二 | 购买托管 0.35 MEC → 全额退款给买家，终态 `refunded`。退款交易 `9233D198…F901` |
-| Studio 文件订单 | 同一个上架版本，两次各托管 0.01 MEC，均完成领取和交付。首单交付后全额退款 `153BD331…ACB1B5`，第二单验收放款 `AC185DE4…DB4977`。见[九笔交易和复核方法](docs/deployments/me-testnet-files.md) |
-| Skill 订单实例 | `me1kvc8a7kt5e4myxwzrjqk6t9mg7lkurfwayg05m5e8hrwklej9q2q8kk87a`（固定执行服务 Ed25519 公钥 `RzWo…i+w=`，无管理员，不可升级） |
-| Skill 订单 | 发布（带 build、validation、executor 三项承诺和服务证书）→ 购买托管 0.01 MEC → 领取 → 链下执行 Skill → 交付（带服务回执）→ 签收放款给作者，终态 `completed`。证书和回执均由合约按固定公钥验签。签收交易 `66ED0BF9…FBDF96` |
+| Contract code | code `199`, checksum `7fd72f02…5d7c`, matching `packages/exchange/artifacts/SHA256SUMS` |
+| Standard instance | `me1877hqla3akmzluydvpjy8m7rm93upxqzdjeev37r9e35hn7vng7q85hunt` (initialized with `{}`, no admin, not upgradeable) |
+| Standard order 1 | publish → buy with 0.35 MEC in escrow → claim → deliver → accept, paying the author; final state `completed`. Acceptance tx `C4007016…F9BBE2` |
+| Standard order 2 | buy with 0.35 MEC in escrow → full refund to the buyer; final state `refunded`. Refund tx `9233D198…F901` |
+| Studio file orders | One listed version, two orders of 0.01 MEC each, both claimed and delivered. The first was fully refunded after delivery (`153BD331…ACB1B5`); the second was accepted and paid (`AC185DE4…DB4977`). See the [nine transactions and how to verify them](docs/deployments/me-testnet-files.md) |
+| Skill-order instance | `me1kvc8a7kt5e4myxwzrjqk6t9mg7lkurfwayg05m5e8hrwklej9q2q8kk87a` (pinned execution-service Ed25519 key `RzWo…i+w=`, no admin, not upgradeable) |
+| Skill order | publish (with build, validation and executor commitments and a service certificate) → buy with 0.01 MEC in escrow → claim → off-chain Skill execution → deliver (with a service receipt) → accept, paying the author; final state `completed`. The contract verified the certificate and receipt against the pinned key. Acceptance tx `66ED0BF9…FBDF96` |
 
-最初两笔普通订单的 10 笔交易见 [docs/deployments/me-testnet.md](docs/deployments/me-testnet.md)，Skill 订单的实例化、5 笔调用和验签复核脚本见 [docs/deployments/me-testnet-skill.md](docs/deployments/me-testnet-skill.md)。Skill 实例上另有一笔早期测试单仍在托管 0.01 MEC，未计入成交，原因见该记录。
+The 10 transactions of the first two standard orders are in [docs/deployments/me-testnet.md](docs/deployments/me-testnet.md). The Skill-order instantiation, its 5 calls and a signature-check script are in [docs/deployments/me-testnet-skill.md](docs/deployments/me-testnet-skill.md). An earlier test order on the Skill instance still holds 0.01 MEC in escrow and is not counted; that record explains why.
 
-合约核验托管、版本、单次许可、交付承诺、服务签名、放款和退款。它只能证明受信执行服务签过名，不证明 Skill 质量，也观察不到链下执行。
+On 2026-12-20 Codex bought skills through the agent shopping MCP on the same standard instance, within an ME-enforced budget and with owner approval over budget. See [Codex MCP purchases](docs/deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20).
 
-## 技术栈
+The contract checks escrow, versions, the single-use license, delivery commitments, service signatures, payouts and refunds. It can only prove that the trusted execution service signed; it does not prove Skill quality and cannot observe off-chain execution.
 
-- **运行时**：Node.js ≥ 24（依赖内置 `node:sqlite`，无需原生编译）
-- **Field 应用**：无框架纯 Node + 原生浏览器端 JS（CommonJS）
-- **MCP**：`@modelcontextprotocol/sdk` + `zod`（ESM）
-- **存储**使用 SQLite。Studio 加密订单正文和卖方发布快照，Inbox 草稿为明文，Field 独立加密存储。
-- **合约**使用 Rust 和 CosmWasm。Studio 的按次合约在 `packages/exchange/contract/`，Field 模板合约在 `apps/field/contract/`。
-- **测试**：`node:test` + Playwright（真实 Chrome）
+## Tech stack
 
-## 使用技能市场
+- **Runtime**: Node.js ≥ 24 (uses the built-in `node:sqlite`, no native build)
+- **Field app**: plain Node with no framework, plus native browser JS (CommonJS)
+- **MCP**: `@modelcontextprotocol/sdk` + `zod` (ESM)
+- **Storage**: SQLite. Studio encrypts order contents and seller publication snapshots; Inbox drafts are plaintext; Field has its own encrypted store.
+- **Contracts**: Rust and CosmWasm. The Studio per-use contract is in `packages/exchange/contract/`; the Field template contract is in `apps/field/contract/`.
+- **Tests**: `node:test` + Playwright (real Chrome)
 
-运行 `npm run sandbox`（临时数据，退出即删除）或 `npm run dev`，打开终端打印的地址并注册账号。
+## Using the marketplace
 
-**试用按次出售**。运行 `npm run try:call` 打开两个临时 Chrome 窗口。卖家试算并核准退货复核规则，买家确认条件获得一条建议。点「核验合约」检查执行回执和剩余次数。也可以在首页或「我的技能」点「按次出售」，从模板或自己的 AI 对话包开始。默认使用模拟额度，不广播交易。
+Run `npm run sandbox` (temporary data, deleted on exit) or `npm run dev`, open the address printed in the terminal and create an account.
 
-1. **卖文件**。点「上架技能」，填名称、简介、分类和价格（0.01–10.00 测试 MEC）。内容二选一：拖入或选择文件（PDF、Markdown、TXT、Word 等，最大 5 MB），或切到「直接写」用 Markdown 写下经验（保存为 `.md`）。
-2. **买技能**。卡片标明模拟或 ME 测试网。模拟购买立即交付。测试网购买先核对钱包和价格，再按下方步骤签名。
-3. **我的技能**。查看模拟余额、收入和销量。已购文件可在授权有效时再次下载，按次订单可查看已交付结果。
+**Try selling per use.** `npm run try:call`, or double-clicking [试用双账号交易.command](试用双账号交易.command), opens two temporary Chrome windows. The seller previews and approves a return-review rule; the buyer confirms the conditions and gets one result. Click **Verify contract** to check the execution receipt and the remaining uses. You can also click **Sell per use** on the home page or in **My skills** and start from a template or your own AI chat package. Simulated credits are used by default and no transaction is broadcast.
 
-想用两个窗口体验一买一卖：双击 [试用双账号交易.command](试用双账号交易.command) 或运行 `npm run try:a2a`（需要 Chrome 和 Playwright）。账号 A 的上架表单已预填，核对后上架，再到账号 B 的窗口购买。附加 `-- --check` 可无界面自动跑完。
+1. Select **Sell per use**, choose a template or a private SKILL.md, set the number of runs and the total price, and review the examples. Approve only a version you have the right to sell.
+2. Submit the first task. The price covers every run in the pack. Open the original order for additional tasks. Reviewing previous results is free.
+3. **My skills.** Shows the simulated balance, earnings and sales, and the delivered result of each per-use order. Files bought while file sales were on can still be downloaded again while the license is valid.
 
-「试用双账号交易」默认使用本机演示额度 10.00 测试 MEC。测试网订单另用钱包余额，签名操作需要网络手续费。
+Both trials need Chrome and Playwright; add `-- --check` to run them headless. `npm run try:a2a` is the older file trading demo and turns on file sales only inside its temporary sandbox.
 
-### 在 Codex 或 Claude Code 中使用
+The trials use 10.00 local test MEC by default. Testnet orders use wallet balances, and each signature pays a network fee.
 
-在按次技能详情下载客户端 ZIP，解压后运行 `node scripts/invoke.mjs install both`。安装包不含卖家规则和购买凭据。调用时使用自己的买家账号配对，在网页核对条件与价格，交付后再确认向客户端发送一次结果。[安装、授权和故障恢复](docs/development/agent-install.md)
+### Using skills in Codex or Claude Code
 
-### 使用已部署的 ME 合约
+Connect [Praxis shopping MCP](docs/development/agent-shopping.md) once. Codex can find skills, use any remaining credits on the same connection and buy within the user’s wallet delegation. Purchases above the limit require the owner’s confirmation. Use `praxis_use_pack` for another prepaid task. No per-skill installation is needed.
 
-下列步骤针对文件。按次商品使用独立的 Skill 实例，卖家领取后还要「执行核准版本」。[配置服务公钥、检查合约和核验回执](docs/development/pay-per-use.md)。历史订单可在「链上记录」里选「填入按次示例」并核验，无需钱包。
+For the optional manual workflow, download the client ZIP from a per-use skill's page, unzip it and run `node scripts/invoke.mjs install both`. The package contains neither the seller's rules nor any purchase credential. To call it, pair with your own buyer account, check the conditions and price on the web page, and after delivery confirm sending the result to the client once. [Install, authorize and recover](docs/development/agent-install.md)
 
-1. 在可保留订单数据的 Studio 中，卖家上架时选「ME 测试网 · 钱包签名」，填写自己的公开地址。已有的本人商品或内置示例可以「另发测试网版本」。新版本独立定价，先从详情页签名上架。
-2. 买家用另一个账号和钱包打开带「ME 测试网」标记的商品，核对订单，在「付款托管」中签名。卖家在「订单」依次签名「领取订单」和「登记交付」。
-3. 买家下载核对后签名放款，或在验收期内全额退款。交付前也可退款。超时结算需要单独发交易。每次签名后可以回原单刷新并查看每笔交易链接。
-4. 在顶栏「ME 测试网合约」输入买家地址和订单号独立复核。也可执行 `npm run me:order -- ./回执.json`。模拟回执用 `npm run me:verify -- ./模拟回执.json` 离线重放。
+### Using the deployed ME contract
 
-签名可使用本机 `med` 或支持 Ethermint Direct 的兼容钱包。请勿向网页或聊天输入助记词、私钥或钱包密码。[签名操作、费用与恢复流程](apps/studio/README.md#me-测试网文件订单)中说明了使用临时服务器的风险。
+These steps are the older file order flow and need `PRAXIS_FILE_SALES=1` on the site. Per-use listings use the separate Skill instance, and the seller must also click **Run approved version** after claiming. [Configure the service key, check the contract and verify receipts](docs/development/pay-per-use.md). Historical orders can be checked without a wallet: open **Testnet activity** and choose **Fill single-use example**.
 
-### 已从界面移除的功能
+1. In a Studio instance that keeps order data, the seller chooses the ME testnet wallet-signing option when listing and enters their public address. An existing own listing or built-in sample can use **List a copy on ME**. The new version is priced separately and is listed by signing from its details page.
+2. The buyer opens a listing marked **ME testnet** with another account and wallet, checks the order and signs **Pay into escrow**. The seller signs **Claim order** and then **Record delivery** under **Orders**.
+3. The buyer downloads and checks the file, then signs the payout, or requests a full refund within the review window. A refund is also possible before delivery. Settling after a deadline needs a separate transaction. After each signature, refresh the order to see every transaction link.
+4. Check independently with a buyer address and order ID on the **ME Testnet** page in the top bar, or run `npm run me:order -- ./receipt.json`. Replay a simulated receipt offline with `npm run me:verify -- ./simulated-receipt.json`.
 
-采访后的能力确认页、能力校准、个人 Skill 试用与逐版出售、旧的能力询价订单、Persome 邀请、旧版 Codex 草稿连接、旧版 Agent 授权和隐私设置的页面已删除。新「Agent 采购」使用独立权限。对应的服务端接口、数据和测试仍保留，已有数据不受影响。无需浏览器的演示仍可运行：`npm run demo:a2a`（一笔放款、一笔退款）、`npm run demo:skill`（Skill 版本差异），用 `npm run me:verify -- <plan.json>` 重放。买方 MCP 与 A2A 接入见[交易客户端](docs/architecture/mcp-flow.md#交易客户端)，但询价返回的确认链接所指的页面已不存在。
+Signing works with local `med` or a compatible wallet that supports Ethermint Direct signing. Never enter a mnemonic, private key or wallet password into a web page or a chat. The [signing steps, fees and recovery](apps/studio/README.md#me-测试网文件订单) *(Chinese)* explain the risks of a temporary server.
 
-## 快速启动（macOS）
+### Features removed from the UI
+
+These pages were removed: the capability confirmation page after an interview, capability calibration, personal Skill trial and per-version sale, the old capability quote orders, Persome invitations, the old Codex draft connection, and the old agent authorization and privacy settings. The new **Agents** page uses its own permissions. The matching server APIs, data and tests remain, and existing data is unaffected. Demos that need no browser still run: `npm run demo:a2a` (one payout, one refund) and `npm run demo:skill` (Skill version differences), replayed with `npm run me:verify -- <plan.json>`. For the buyer MCP and A2A, see [trading clients](docs/architecture/mcp-flow.md#交易客户端) *(Chinese)*; note that the confirmation link returned with a quote points to a page that no longer exists.
+
+## Quick start (macOS)
 
 ```sh
-npm install      # 安装依赖并同步协议副本
-npm run dev      # 启动 Praxis(18760) + 交易台 Field(18761) + 草稿箱(18762)，并打开 Praxis
-npm run seed     # 可选，先配置本账号的 MCP 授权，再提交两份虚构草稿
-npm run stop     # 停止三个服务（数据保留）
-npm run status   # 查看运行状态
-npm run sandbox  # 一次性体验环境：临时目录 + 随机端口，退出即删除，可与旧版演示并存
+npm install      # install dependencies and sync protocol copies
+npm run dev      # start Praxis (18760) + Field trading desk (18761) + draft inbox (18762) and open Praxis
+npm run seed     # optional: set up this account's MCP grant, then submit two fictional drafts
+npm run stop     # stop the three services (data kept)
+npm run status   # show running status
+npm run sandbox  # one-off environment: temp directory + random ports, deleted on exit, can run beside the old demo
 ```
 
-打开 [本机 Praxis](http://127.0.0.1:18760/) 后点「注册新账号」。账号名 3–32 位，密码 12–128 位。登录后直接进入技能市场。
-旧版无归属的数据库保留原处，注册不会认领旧数据。每次登录最长 8 小时。改密会结束该账号所有会话并撤销其 MCP 授权。
+Open [local Praxis](http://127.0.0.1:18760/) and click **Create an account**. Account names are 3–32 characters; passwords are 12–128 characters. After signing in you land on the marketplace.
+Older databases without an owner stay where they are, and signing up does not claim old data. Each sign-in lasts up to 8 hours. Changing the password ends all sessions of that account and revokes its MCP grants.
 
-首次 `npm run dev` 还会为独立的 Field 交易台创建四个演示角色（buyer/author/reviewer/witness），
-初始密码在 `.run/field-accounts.txt`。若 18760–18762 端口被旧版演示占用，
-启动器会拒绝启动并提示，不会停止占用方；请先在旧项目目录运行原版
-「停止演示.command」「停止草稿箱.command」，再运行 `npm run dev`。
+The first `npm run dev` also creates four demo roles for the separate Field trading desk (buyer, author, reviewer, witness), with initial passwords in `.run/field-accounts.txt`. If ports 18760–18762 are taken by the old demo, the launcher refuses to start and says so, without stopping the other process. First run the original "停止演示.command" and "停止草稿箱.command" in the old project folder, then run `npm run dev`.
 
-**原有流程（报名超时模板）**：`npm run seed` → 草稿箱选「报名超时后，怎样避免重复占位？」→
-勾选确认 → 「送到 Field 试跑」→ 新窗口用 `author` 登录（密码见
-`.run/field-accounts.txt`）→ 「接收草稿箱的四句」→ 「选择原句」逐句勾选 →
-「本地提炼」→ 「确认规则并试跑」。到此为止不涉及任何付费、登记或链上操作。
+**Original flow (registration-timeout template)**: `npm run seed` → in the draft inbox, choose the draft about avoiding duplicate places after a registration timeout → tick to confirm → "Send to Field for a trial run" → sign in as `author` in the new window (password in `.run/field-accounts.txt`) → "Receive four sentences from the inbox" → choose source sentences one by one → "Distill locally" → "Confirm rules and run trial". Nothing in this flow involves payment, registration or on-chain actions.
 
-## MCP 接入
+## MCP integration
 
-### 让 Codex 采购技能
+### Let Codex buy skills
 
-1. 本地开发在仓库运行 `npm start` 和 `npm run mcp:shop:install`。使用其他站点时从该站「Agent 采购」下载连接器，按页面指引安装。两种入口选其一。
-2. 新开 Codex 会话，发送「调用 praxis_connect」。在[本机 Agent 采购页](http://127.0.0.1:18760/#/agents)或连接的原站登录，输入自己发起的配对码。默认逐笔签名。需要自动采购时，设置单笔上限、分项总额、手续费次数和期限，在 ME 测试网钱包签署受限委托。
-3. 例如对 Codex 说「帮我检查这笔退货是否需要主管复核。缺少规则时在 Praxis 找适用技能，在授权内购买并应用，超额把确认链接给我」。实际执行取决于在售商品、输入和客户端的工具使用权限。卖家可另行委托自动领取和交付。
+1. For local development, run `npm start` and `npm run mcp:shop:install` in the repository. For another site, download the connector from that site's **Agents** page and follow the on-page steps. Use one of the two.
+2. Start a new Codex session and say "call praxis_connect". Sign in on the [local Agents page](http://127.0.0.1:18760/#/agents) or on the site you connected to, and enter the pairing code you started. Each order is signed by you by default. For automatic purchases, set a per-order cap, totals by type, a fee count and an expiry, and sign the limited delegation in your ME testnet wallet.
+3. For example, tell Codex: "Check whether this return needs a supervisor's review. If you lack the rule, find a suitable skill on Praxis, buy and apply it within my authorization, and send me the approval link if it costs more." What actually happens depends on the listings for sale, the input and the client's tool permissions. Sellers can separately delegate automatic claim and delivery.
 
-测试网只接受测试 MEC。用户可用兼容的浏览器钱包或[本机 med](docs/development/agent-shopping.md#用本机-med-签署或撤销委托)授权，签收、退款留给本人。临时 Render 体验环境只支持逐笔签名。见[公网两笔实购与复查](docs/deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)和[五个 MCP 工具](docs/architecture/mcp-flow.md#agent-采购-mcp)。
+The testnet accepts only test MEC. Users can authorize with a compatible browser wallet or [local med](docs/development/agent-shopping.md#sign-or-revoke-a-delegation-with-local-med); acceptance and refunds stay with the owner. The temporary Render demo only supports signing each order. See [two live purchases and the re-check](docs/deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20) and the [five MCP tools](docs/architecture/mcp-flow.md#agent-采购-mcp) *(Chinese)*.
 
-在具备 Touch ID 的 Mac 上，可通过[本机采购窗口](scripts/touch-wallet/README.md)连接独立持久站点。此客户端仅支持 ME 测试网文件采购。生物识别只在本机进行，Render 网页不会要求输入密钥环口令。
+On a Mac with Touch ID, the [local purchase window](scripts/touch-wallet/README.md) connects to a standalone persistent site. This client only supports ME testnet file purchases, so it only works on a site with file sales turned on. Biometrics happen only on the Mac, and the Render site never asks for a keyring password.
 
-### 原有交易与草稿工具
+### Claude Code plugin
 
-原有买方和卖方使用独立的「交易 Agent 授权」，可按客户端或发布版本撤销。配置见[交易客户端](docs/architecture/mcp-flow.md#交易客户端)。以下说明适用于个人草稿工具。
+The [Praxis plugin for Claude Code](plugins/praxis/README.md) installs both sides at once: `praxis-capture` turns the owner's agent memory into a draft skill with consent, and `praxis-shop` adds the same five buyer tools as the Codex connector.
 
-每个客户端需要单独的授权，载明期限、仅可写入脱敏草稿及核对该授权提交的内容。授权接口 `POST /api/mcp/grants` 仍在，但创建授权的页面已随重构移除，目前需要直接调用接口。
-令牌仅显示一次，可放进当前系统用户独占的 0600 文件。旧版共享凭证及 `PRAXIS_CHANNEL` 已失效。
-本机 Agent 可用以下 stdio 配置。
+### Original trading and draft tools
+
+The original buyer and seller use a separate trading-agent grant that can be revoked per client or per published version. See [trading clients](docs/architecture/mcp-flow.md#交易客户端) *(Chinese)*. The notes below apply to the personal draft tools.
+
+Each client needs its own grant, which states the expiry, allows writing only de-identified drafts and lets the owner check what that grant submitted. The grant API `POST /api/mcp/grants` still exists, but the page for creating grants was removed in the redesign, so for now it has to be called directly.
+The token is shown once and can be stored in a 0600 file owned by the current system user. The old shared credential and `PRAXIS_CHANNEL` no longer work.
+A local agent can use this stdio configuration.
 
 ```json
 {
   "praxis": {
     "command": "node",
-    "args": ["<仓库路径>/apps/inbox/src/server.mjs"],
-    "env": { "PRAXIS_DATA": "<仓库路径>/.run/inbox", "PRAXIS_MCP_TOKEN_FILE": "<该客户端私有文件的绝对路径>" }
+    "args": ["<repo path>/apps/inbox/src/server.mjs"],
+    "env": { "PRAXIS_DATA": "<repo path>/.run/inbox", "PRAXIS_MCP_TOKEN_FILE": "<absolute path to this client's private file>" }
   }
 }
 ```
 
-- `PRAXIS_DATA` 必须与 `npm run dev` 的数据目录一致，草稿才会出现在草稿箱。
-- HTTP 方式：`npm run dev` 后连接 `http://127.0.0.1:18762/mcp`，请求头
-  `Authorization: Bearer <该客户端的独立令牌>`。请使用客户端的安全凭据设置。
-- 连接 Persome 需先由本机管理员将独立记忆目录绑定到账号 ID，再由本人开启。操作步骤见[账号与记忆边界](docs/decisions/local-account-isolation.md)。
-- 工具契约见 [docs/architecture/mcp-flow.md](docs/architecture/mcp-flow.md)。
-- 给已接入 Agent 的提示词示例见 `apps/inbox/README.md`。
+- `PRAXIS_DATA` must match the data directory of `npm run dev`, or drafts will not appear in the inbox.
+- Over HTTP: after `npm run dev`, connect to `http://127.0.0.1:18762/mcp` with the header `Authorization: Bearer <this client's own token>`. Use the client's secure credential settings.
+- To connect Persome, a local administrator first binds a separate memory directory to the account ID, and then the owner turns it on. See [account and memory boundaries](docs/decisions/local-account-isolation.md) *(Chinese)*.
+- Tool contracts: [docs/architecture/mcp-flow.md](docs/architecture/mcp-flow.md) *(Chinese)*.
+- Example prompts for connected agents: `apps/inbox/README.md` *(Chinese)*.
 
-## 当前限制
+## Current limitations
 
-- 采购委托由 Praxis 服务保管独立受托密钥。ME 限制各合约授权、方法、总额或次数、手续费和到期时间。单笔上限与购买选择还依赖受信服务。委托只在当前站点生效，停用本地连接后请另外核对两项链上撤销。
-- 文件订单使用卖家选定的结算方式。合约核验托管、单次许可、交付摘要、放款和退款，无法评判文件质量。文件明文存于交易库，内容不做审核或格式校验。退款后下载权限关闭，已下载的副本无法收回。
-- 卖家主页地址使用账号名，账号名会公开显示给其他账号。
+- For purchase delegations, the Praxis service holds a separate delegate key. ME limits each grant's contract, methods, total amount or call count, fees and expiry. The per-order cap and the choice of purchase still rely on the trusted service. A delegation only works on the current site; after disabling a local connection, also check both on-chain revocations.
+- Markdown execution requires the site's verified local model. Scripts, tools, external references and arbitrary file trees are unsupported. Generated answers can be inaccurate. Buyers can copy individual results or infer parts of a method. The operator and the service ledger must be trusted.
+- With file sales turned on, file orders use the settlement mode the seller chose. The contract checks escrow, the single-use license, the delivery digest, payout and refund, but cannot judge file quality. Files are stored in plaintext in the trading database, and their content and format are not reviewed. A refund closes download access, but copies already downloaded cannot be recalled.
+- Seller page URLs use the account name, which is shown publicly to other accounts.
+- Local multi-account use on one trusted host. Services listen only on loopback. The personal work database and draft database are not encrypted as a whole; the same system user can reach the databases and local keys, so they should not be exposed to the internet directly.
+- Field and Studio have separate sign-ins. The cross-window handoff cannot prove that both accounts belong to the same person; check the trading desk account before sending.
+- Only the registration-timeout template supports distillation trial runs; general experiences stay in the draft inbox (see the roadmap).
+- Only listings marked ME testnet use wallet signatures. The chain publicly shows both addresses, the amount, version, order ID and digests. In-app simulated orders and Field template orders keep using local credits.
+- Paid models (Bailian) and on-chain signatures are never triggered automatically; the production launcher does not pass the related keys.
+- The distiller has a known risk with negated sentences; the four-sentence allowlist only protects content imported from the draft inbox.
+- The local model only takes part in some follow-up questions in the standard interview. On timeout, overload or failed validation, the rule-based question is kept. Distillation follows the step each answer belongs to; generation and trial do not depend on a model. Meaning, scope and sensitive information still need the owner's review.
+- Discovery cards labelled **Sample** are kept separate from real Persome invitations. The latter rely only on recent work and study summaries and may miss or misjudge things, so the owner needs to correct them. Sample labels are separate from other accounts' real orders.
+- Studio's old capability quotes and A2A shared orders use local credits and a local DID. Field keeps its own templates and sign-in.
+- Reviewer qualification is not open. Automatic delivery matches text rules the author approved separately and may misread meaning. After delivery the buyer can reject and get a refund within the 24-hour review window, so authors still risk being read and not paid. If nothing happens by the deadline, escrow settles to the author (contract 1.2, see [settlement after the review window](docs/decisions/agent-exchange.md#为什么验收期满后结算给作者12) *(Chinese)*).
 
-- 同一可信主机上的本机多账号。仅监听回环地址。个人工作库和草稿库没有整体加密，同一系统用户可接触数据库和本地密钥，不应直接向公网开放。
-- Field 和 Studio 独立登录。跨窗口交接无法证明两边账号属于同一个人，发送前请核对交易台账号。
-- 仅「报名写入超时」模板支持提炼试跑；通用经验停留在草稿箱（见 Roadmap）。
-- 仅标记 ME 测试网的商品使用钱包签名。链上会公开双方地址、金额、版本、订单号和摘要。站内模拟订单及 Field 模板订单继续使用本机额度。
-- 付费模型（百炼）与链上签名都不会被自动触发；正式启动器不传递相关密钥。
-- 提炼器对否定句语义有已知风险，四句白名单只保护草稿箱导入的内容。
-- 本机模型仅参与普通采访中的部分追问。超时、忙碌或校验失败会保留规则问题。经验提炼按回答所在环节整理，生成和试用不依赖模型。语义、适用范围和敏感信息仍需本人检查。
-- 带「示例」标记的发现卡与真实 Persome 邀请分开。后者只依据近期工作和学习摘要，可能遗漏或误判，需要本人纠正。示例标识与其他账号的实际下单记录分开。
-- Studio 的旧能力询价和 A2A 共享订单使用本机额度与本机 DID。Field 继续使用独立模板和登录。
-- 评审资格认证未开放。自动交付按作者单独批准的文字规则匹配，可能误解语义。交付后买家可在 24 小时验收期限内拒收退款，作者仍有被读后拒付的风险。期满未处理时托管结算给作者（合约 1.2，见[验收期满结算](docs/decisions/agent-exchange.md#为什么验收期满后结算给作者12)）。
+## Roadmap
 
-## 开发路线图（Roadmap）
+The registration-timeout case is only the first validation case. Priorities below (details in [section 11 of the redesign](docs/product/redesign-v2.md) *(Chinese)*):
 
-当前报名超时场景只是第一个验证案例。以下按优先级记录（详细见 [重构设计第 11 节](docs/product/redesign-v2.md)）：
+1. **Independent evaluation.** Private trials are connected. Next, separate consistency with the author from independent evaluation, covering target hosts, counterexamples, wrong triggers and per-question regressions; see the [phase plan](docs/architecture/skill-production.md#实施顺序与验收) *(Chinese)*.
+2. **Interview quality.** Collect consented blind-test material and compare the local model with rule-based questions on relevance, leading questions and time.
+3. **Assisted purchasing.** Add multi-seller quote comparison, quality assessment and organizational budget rules to the buyer MCP.
+4. **Skill usage feedback and continuous improvement**: feed trial and real usage results back as evidence for version revisions.
+5. **More personal memory sources**: local Persome is supported; other consented summary sources can follow.
+6. **Multi-user cloud deployment**: HTTPS service, origin checks, per-user authorization and revocation.
+7. **Review before going live on the testnet.** Verify each target wallet's support for Ethermint Direct signing, testnet node reliability and order recovery after a service restart. Mainnet funds additionally need an audit and dispute handling.
 
-1. **独立评测**。私有试用已接通。下一步分离本人一致性和独立评测，覆盖目标宿主、反例、错误触发和逐题退步，见[阶段计划](docs/architecture/skill-production.md#实施顺序与验收)。
-2. **采访质量**。收集获准的盲测材料，比较本机模型与规则提问的相关性、诱导性和耗时。
-3. **辅助采购**。在现有买方 MCP 上增加多家报价比较、质量评估和组织预算规则。
-4. **Skill 使用反馈与持续进化**——把试跑与真实使用结果回流为版本修订证据。
-5. **扩展个人记忆来源**——已支持本机 Persome，后续可扩展其他经授权的摘要来源。
-6. **多用户云端部署**——HTTPS 服务、来源身份校验、独立用户授权与撤销机制。
-7. **测试网上线前复核**。逐笔验证目标钱包对 Ethermint 直接签名的支持、测试网节点可靠性与服务重启后的订单恢复。主网资金另需审计和争议处理机制。
-
-文档：[架构](docs/architecture/README.md) · [开发](docs/development/README.md) ·
-[决策记录](docs/decisions/README.md) · [协作规范](AGENTS.md)
+Docs: [Architecture](docs/architecture/README.md) *(Chinese)* · [Development](docs/development/README.md) *(Chinese)* · [Decision records](docs/decisions/README.md) *(Chinese)* · [Collaboration rules](AGENTS.md) *(Chinese)*

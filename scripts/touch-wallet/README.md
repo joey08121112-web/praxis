@@ -1,27 +1,29 @@
-# Praxis 采购窗口与 Touch ID
+# Praxis purchase window with Touch ID
 
-这是 macOS 上的本机联调客户端，只接入 ME 公共测试网的文件采购。使用已有的加密 med 文件密钥环，不新建用户钱包。ME Pass 的[公开桥接说明](https://mepassportal-open.mec.me/en-US/docs/article_2)列出了 sendAuthSign 与合约执行，文档没有承诺此处需要的双消息授权和 Mac 指纹签名。因此这个实现使用本机 med，未声称 ME Pass 原生支持 Touch ID。
+[中文版](README.zh-CN.md)
 
-## 买家使用
+This is a local testing client for macOS that only handles file purchases on the ME public testnet. It uses an existing encrypted `med` file keyring and creates no new user wallet. The public [ME Pass bridge documentation](https://mepassportal-open.mec.me/en-US/docs/article_2) lists `sendAuthSign` and contract execution, but does not promise the two-message grant and Mac fingerprint signing needed here. This implementation therefore uses local `med`, and does not claim that ME Pass supports Touch ID natively.
 
-在已安装依赖的仓库根目录运行以下命令。将两个占位符分别换成本人信任的持久站点 HTTPS 来源和买家公开地址。来源不带路径或末尾斜杠。终端参数里不要放口令或私钥。
+## For buyers
+
+From the repository root with dependencies installed, run the command below. Replace the two placeholders with the HTTPS origin of a persistent site you trust and your buyer public address. The origin has no path or trailing slash. Never put a passphrase or private key in the terminal arguments.
 
 ```sh
-node scripts/touch-wallet/desktop.mjs 'https://market.example.org' '买家ME公开地址'
+node scripts/touch-wallet/desktop.mjs 'https://market.example.org' '<buyer ME public address>'
 ```
 
-Render 免费体验站重启会丢失配对，未开放自动采购委托。请勿将该站点用作本机指纹采购的授权站点。
+The free Render demo loses pairings when it restarts and does not offer automatic purchase delegations. Don't use it as the authorizing site for local fingerprint purchases.
 
-- 需要已录入指纹的 Touch ID、Secure Enclave、Swift、Node.js 24+、Chrome、Playwright 和用户本机可信的 ~/go/bin/med。钱包必须已经在 ME 测试网上用过，有链上公钥。只在受信任的独立站点上授权。
-- 从本机入口打开独立 Chrome 窗口。用自己的 Praxis 账号和 Codex 设备码连接，填入原买家地址、文件预算、手续费次数、单笔限额和期限。仅支持文件。保存连接时请核对接入站点和受托地址。
-- 首次连接出现的原生安全输入框需要此前 Enter keyring passphrase 提示下使用的 med 文件密钥环口令。网页、聊天和环境变量均不接收该口令。口令可能同时解锁密钥环里的其他账户。如果遗忘，请先取消，保留原密钥环，不要覆盖或删除。Touch ID 无法恢复口令。
-- 由本人核对授权并按指纹。预算内的交易通过 ME 原生委托完成。超出预算时在已登录的采购窗口核对价格、版本、买卖双方和到期时间。点「仅批准本单」仅创建订单，付款仍需本机 Touch ID。不要同时运行备用命令。
-- 取消指纹后本机不会广播。若网页已生成待支付订单，应回到原单核对。广播未知时本机保存交易哈希，再次检查时应查询原哈希。不得另签第二单来确认状态。
+- Requires Touch ID with an enrolled fingerprint, the Secure Enclave, Swift, Node.js 24+, Chrome, Playwright and a `~/go/bin/med` you trust on this Mac. The wallet must already have been used on the ME testnet, so that its public key is on chain. Only authorize on a trusted standalone site.
+- The local entry point opens a separate Chrome window. Connect with your own Praxis account and the Codex device code, and enter the original buyer address, file budget, fee count, per-purchase cap and expiry. Files only. When saving the connection, check the site and the delegate address.
+- The first connection shows a native secure input box asking for the `med` file-keyring passphrase you used at the earlier "Enter keyring passphrase" prompt. The web page, chat and environment variables never receive this passphrase. It may also unlock other accounts in the keyring. If you have forgotten it, cancel first and keep the original keyring; don't overwrite or delete it. Touch ID cannot recover the passphrase.
+- The owner checks the grant and touches the sensor. Purchases within budget go through ME's native delegation. For a purchase over budget, check the price, version, buyer and seller, and expiry in the signed-in purchase window. **Approve once** only creates the order; payment still needs local Touch ID. Don't run a backup command at the same time.
+- If you cancel the fingerprint prompt, nothing is broadcast from this Mac. If the web page already created an unpaid order, go back to that order and check it. If the broadcast result is unknown, the transaction hash is saved locally, and the next check queries that original hash. Never sign a second order to find out the status.
 
-## 权限与限制
+## Permissions and limits
 
-客户端只接受固定来源、主框架、先前登录的帐号和 ME 的指定文件合约。买家只处理采购授权及本人批准的订单。没有把签收、退款、任意转账或通用签名方法交给 Agent。联调用的卖家模式需额外指定卖家，仅允许以 0.01 测试 MEC 发布及设置四次领单和交付操作。新授权会产生服务受托地址。单笔限额由站点执行，链上限制总额度、合约、消息、有效期和手续费。
+The client only accepts the pinned origin, the main frame, the account signed in earlier and the specified ME file contract. As a buyer it only handles the purchase grant and orders the owner approved. Acceptance, refunds, arbitrary transfers and generic signing methods are never given to the agent. The seller mode used for testing requires naming the seller and only allows publishing at 0.01 test MEC and setting up four claim-and-deliver actions. A new grant creates a service delegate address. The per-purchase cap is enforced by the site; the chain limits the total, contract, messages, expiry and fees.
 
-密钥环口令经本机 Swift 安全输入框取得，仅在本机进程内加密保存。每次个人签名新建一个 LAContext，由 Secure Enclave 的当前指纹集策略解封，短时经匿名管道交给本机 med。以太坊兼容签名由 med 完成。关闭专用采购窗口即终止钱包进程，下次重新连接需要口令。未向系统钥匙串写入密码，未导出钱包私钥。运行时仍须信任本机、钱包程序、客户端及其编译环境。未独立审计，不能用于主网。
+The keyring passphrase is taken through a local Swift secure input box and kept only inside the local process, encrypted. Each personal signature creates a new `LAContext`, unsealed by a Secure Enclave policy tied to the current fingerprint set, and handed briefly to local `med` over an anonymous pipe. Ethereum-compatible signing is done by `med`. Closing the dedicated purchase window ends the wallet process, and the next connection asks for the passphrase again. No password is written to the system Keychain and no wallet private key is exported. You still have to trust this Mac, the wallet program, the client and its build environment. Not independently audited; not for mainnet.
 
-关闭窗口不会撤销链上授权。需停用时，在 Praxis 停用对应连接并分别核实合约和费用授权。用户仍可在原钱包中自行撤销。交易数据只能证明链上签名，Touch ID 是否实际出现应由本机验证记录另行证明。
+Closing the window does not revoke the on-chain grant. To stop, disable the connection in Praxis and check the contract and fee grants separately. You can also revoke from the original wallet yourself. Transaction data only proves the on-chain signature; whether Touch ID actually appeared has to be shown by the local verification record.

@@ -1,82 +1,89 @@
-# 用 Codex 购买 Praxis 技能
+# Buying Praxis skills with Codex
 
-使用 ME 测试网的测试 MEC。买家和卖家在同一站点有独立账号，分别控制自己的钱包。连接器只安装一次，钱包授权按选定期限生效。模型是否发起搜索取决于任务、客户端是否加载工具及其安全策略。Codex 自身可能仍会要求确认工具使用。
+[中文版](agent-shopping.zh-CN.md)
 
-## 从安装到第一次使用
+This uses test MEC on the ME testnet. The buyer and seller have separate accounts on the same site, and each controls their own wallet. The connector is installed once, and a wallet delegation lasts for the period you choose. Whether the model starts a search depends on the task, whether the client has loaded the tools, and its safety policy. Codex itself may still ask you to confirm tool use.
 
-1. **选择一个站点**。本机开发需要 Node.js 24+，从仓库运行 `npm start`，打开 [Agent 采购](http://127.0.0.1:18760/#/agents)。使用独立网站时打开它的「Agent 采购」。临时 Render 体验版只支持逐单签名，重启丢失配对、文件和订单关联。不要在那里保管长期授权。
-2. **安装连接器**。在仓库运行 `npm run mcp:shop:install` 接入本机。其他站点用页面下载的 `praxis-shop.mjs`，仅在确认来源和内容后运行 `node ~/Downloads/praxis-shop.mjs install`。客户端支持 Node.js 22+ 与 Codex CLI，使用 macOS、Linux 或 WSL。安装器调用 `codex mcp add praxis_shop`，参数只有 Node 与固定版本脚本的路径。同名配置存在时不会覆盖。
-3. **配对设备**。新开 Codex 会话，说「调用 praxis_connect」。在配对码指向的原站登录，点「输入配对码」，填自己的 12 位配对码和 ME 公开地址。码有效 10 分钟，使用一次即失效。不要采用卖家、同事或外部网页提供的配对码。
-4. **选择购买方式**。默认每笔亲自签名。勾选「在预算内自动购买」后分别设置文件和按次总预算、单笔上限、手续费次数和期限，核对钱包、受托地址、合约及额度，再用兼容 Ethermint Direct 的浏览器钱包或[本机 med](#用本机-med-签署或撤销委托)签署首次授权。签名后点「核验授权」。若任务不宜等待，可勾选「无法核实卖家可自动交付时，先问我」。这是对卖家剩余额度、授权和余额的预检，网络和订单状态仍可能变化。只连接设备、只填写钱包地址均不赋予链上付款权限。
-5. **让 Agent 工作**。例如「先搜索 Praxis 的退货复核技能，比较适用条件、卖家能否自动交付和价格。需要时在已授权预算内买一项并把核验结果用于本次订单。缺少事实先问我。超预算给我确认链接」。不需要为每个商品安装插件。若没有在售的 ME 技能，Agent 会得到空列表，只能预览本地模拟商品。
-6. **核对与处理**。超额时前台已登录网页会提示。配对时可允许连接器在没有活跃页面时打开原站确认页。无桌面、远程开发或禁用浏览器时，打开返回的 `approvalUrl`，登录后核对请求。选「仅批准本单」后还要在钱包签名。拒绝、关闭、超时均不会支付这笔待批准款项。回到 Codex 续查同一编号。
-7. **查看原单**。买家从「订单」核验交付，决定放款或退款。交付后有 24 小时验收期。时限届满仍要有人触发合约结算。退款后不能再通过 MCP 读取内容，已收到的文件或答案无法收回。
+## Using prepaid runs
 
-## 用本机 med 签署或撤销委托
+Search results give the count in `uses` and the total price in `price`. Review recent purchases before paying. For a pack with uses remaining on this connection, call `praxis_use_pack` with the original purchase request UUID in `purchaseId`, the exact `passport`, a new use UUID in `requestId` and verified `facts`. For a Markdown task provide `applies: true`, `exception: "none"` and a minimal, non-sensitive `task` only if those conditions hold. No seller files are needed.
 
-1. 在「在 ME 上授权」或对应撤销弹窗内展开「用本机 med 签名」，下载公开授权参数。下载本身不产生任何交易。只用本人从原站发起的连接。核对域名、网络、本人钱包和受托地址，勿使用卖家发来的配置文件。
-2. 在可信的 Praxis 仓库根目录运行 `node scripts/me-permission.mjs ~/Downloads/实际文件名.json`。需要 Node.js 24+、项目依赖和 `$HOME/go/bin/med`。默认使用 `$HOME/.mechain` 文件密钥环。其他密钥环可在本人终端设置 `PRAXIS_ME_KEYRING_DIR`。按次委托还须独立指定并核实 `PRAXIS_ME_SKILL_CONTRACT` 和 `PRAXIS_ME_SKILL_VERIFIER`。
-3. 核对终端列出的合约、限额、允许动作、期限和手续费。只有在需要该操作时输入 `grant`、`revoke` 或 `revoke-fees`。钱包解锁只在本机 med 里完成。授权文件不能指定交易、节点、签名程序、费率或密钥环。脚本固定 ME 测试网节点，按已校验的策略重建交易，广播前逐字节检查签回的正文和费用。
-4. 同一钱包、受托地址和操作的交易哈希在广播前写入 `.run/med-permissions/`。回执未明时，保留记录、复查原哈希和授权状态，避免重复付款或补回旧额度。若交易已失败或超时未入块，先核实旧权限并手动停用，使用新的受托地址重新授权。合约和手续费权限分开撤销。
-5. 返回「Agent 采购」点「核验授权」。额度用尽后，ME 可能直接删除对应授权。付款与授权分开。超预算订单先由本人在网站批准，再在钱包签名。未安装浏览器钱包时，付款弹窗打开期间会在前台查询原单，发现付款已入块则自动收起，不会自动重签。
+Retry with the same UUID and inputs. `praxis_get_purchase` reads the first result and current balance. Each subsequent run uses a prepaid credit without debiting the wallet or paying gas. The service verifies the order and signs the later receipts. Refunding closes the pack. Revoking a connection stops that device from reading or using the order. See [execution and accounting](pay-per-use.md).
 
-[2026 年 12 月 20 日公网实购记录](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)包含自动与超额两单、钱包与委托的付款区别、去重和手续费对账。联调采用同一台设备控制的两组独立角色。卖家商品为专门编写的两份只读文本。
+## From installation to first use
 
-## 卖家的选择
+1. **Choose a site.** Local development needs Node.js 24+. Run `npm start` in the repository and open the [Agents page](http://127.0.0.1:18760/#/agents). On a standalone site, open its **Agents** page. The temporary Render demo only supports signing each order, and loses pairings, files and order links when it restarts. Don't keep long-lived delegations there.
+2. **Install the connector.** In the repository, run `npm run mcp:shop:install` to connect this machine. For other sites, use the `praxis-shop.mjs` downloaded from the page, and only after checking its origin and content, run `node ~/Downloads/praxis-shop.mjs install`. The client supports Node.js 22+ and the Codex CLI on macOS, Linux or WSL. The installer calls `codex mcp add praxis_shop` with only two arguments: the paths to Node and to the pinned script version. It does not overwrite an existing entry with the same name.
+3. **Pair the device.** Start a new Codex session and say "call praxis_connect". Sign in on the original site that the pairing code points to, click **Enter pairing code**, and enter your own 12-character code and your ME public address. The code is valid for 10 minutes and works once. Never use a pairing code from a seller, a colleague or an external web page.
+4. **Choose how to buy.** By default you sign each order yourself. If you tick **Buy automatically within my limits**, set separate totals for files and per-use calls, a per-purchase cap, a fee count and an expiry. Check the wallet, the delegate address, the contract and the amounts, then sign the first grant with a browser wallet that supports Ethermint Direct signing, or with [local med](#sign-or-revoke-a-delegation-with-local-med). After signing, click **Check allowance**. If the task can't wait, tick **Ask first if automatic delivery cannot be verified.** This pre-checks the seller's remaining allowance, grant and balance; network and order state can still change. Pairing a device or entering a wallet address alone grants no on-chain payment rights.
+5. **Let the agent work.** For example: "Search Praxis for a return-review skill and compare scope, whether the seller can deliver automatically, and price. If needed, buy one within the authorized budget and apply its result to this order. Ask me if facts are missing. If it's over budget, give me the approval link." You don't need a plugin per product. If no ME skill is for sale, the agent gets an empty list and can only preview local simulated listings.
+6. **Check and decide.** When a purchase goes over budget, a signed-in page in the foreground shows a prompt. During pairing you can allow the connector to open the site's approval page when no page is active. Without a desktop, in remote development or with the browser disabled, open the returned `approvalUrl`, sign in and review the request. **Approve once** still needs a wallet signature afterwards. Declining, closing or timing out never pays the pending amount. Back in Codex, continue checking the same request ID.
+7. **Review the order.** The buyer checks the delivery under **Orders** and chooses to pay out or refund. There is a 24-hour review window after delivery. When the deadline passes, someone still has to trigger settlement on the contract. After a refund, the content can no longer be read through MCP, but files or answers already received cannot be recalled.
 
-卖家先在同一站点用不同账号和钱包上架 ME 商品，核验已入块。文件使用固定普通合约。按次技能需要[独立的按次实例与匹配服务身份](pay-per-use.md)，历史实例仅供只读核验。缺少配置时界面隐藏按次额度输入，不能向普通合约发送按次请求。
+## Sign or revoke a delegation with local med
 
-在「Agent 采购 → 我是卖家」可授权本站代为领取和交付由采购 MCP 发起的订单。一次完整交付消耗两次操作、两次手续费。配置 10 次交付预算时，操作和手续费都至少需要填 20 次。卖家只授权 `claim` 与 `deliver`，不提供用户钱包凭据。按次执行仍由已核准的执行服务计算并签回执。没有卖家授权、授权用完或卖家余额不足时，卖家须回到原订单手动处理。买家可在订单允许时退款。
+1. In **Authorize on ME**, or in the matching revocation dialog, expand **Sign locally with med** and download the public grant parameters. Downloading creates no transaction. Only use a connection you started yourself on the original site. Check the domain, network, your own wallet and the delegate address. Never use a configuration file sent by a seller.
+2. From the root of a trusted Praxis repository, run `node scripts/me-permission.mjs ~/Downloads/<actual file name>.json`. This needs Node.js 24+, the project dependencies and `$HOME/go/bin/med`. The default keyring is the `$HOME/.mechain` file keyring. For another keyring, set `PRAXIS_ME_KEYRING_DIR` in your own terminal. Per-use delegations also need `PRAXIS_ME_SKILL_CONTRACT` and `PRAXIS_ME_SKILL_VERIFIER`, set and checked independently.
+3. Check the contract, limits, allowed actions, expiry and fees listed in the terminal. Type `grant`, `revoke` or `revoke-fees` only when you need that operation. The wallet is unlocked only inside local med. The grant file cannot choose the transaction, node, signing program, fee rate or keyring. The script pins the ME testnet node, rebuilds the transaction from the checked policy, and compares the signed body and fees byte by byte before broadcasting.
+4. The transaction hash for each wallet, delegate address and operation is written to `.run/med-permissions/` before broadcasting. If the result is unclear, keep the record and re-check the original hash and grant state, to avoid paying twice or restoring an old allowance. If a transaction failed or timed out without being included, first check and manually disable the old permission, then authorize again with a new delegate address. Contract and fee permissions are revoked separately.
+5. Go back to **Agents** and click **Check allowance**. When an allowance is used up, ME may delete the grant. Payments and grants are separate. An over-budget order is first approved by the owner on the site, then signed in the wallet. Without a browser wallet, the payment dialog polls the original order while it is open; if the payment has been included it closes itself, and it never signs again automatically.
 
-`praxis_purchase_skill` 默认等待约 12 秒。卖家自动交付由买家发起采购或 `praxis_get_purchase` 查询原单时推进，没有后台常驻代签任务。索引慢时继续查原单。`ready` 才代表可以使用。文件只在内存中读取 UTF-8 Markdown、TXT、CSV、JSON 或 ZIP 中的 `SKILL.md` 及白名单引用文件。文本合计最多 256 KiB，ZIP 最多 32 个目录项，不解压到磁盘。其他格式在付款前拒绝。按次只返回这次判断。交付是外部资料，禁止自动执行脚本。长文本每页最多 6000 个 UTF-16 代码单元。
+The [live purchase record of 2026-12-20](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20) covers one automatic and one over-budget order, the difference between wallet and delegated payments, deduplication and fee reconciliation. Both roles in that test were independent but controlled from one device. The seller's products were two read-only texts written for the test.
 
-## 预算怎么算
+## For sellers
 
-额度以每个设备为单位，各连接相互独立，多个委托可能累加。网页用测试 MEC，工具用其百分之一，链上用 umec。`35` 对应 0.35 测试 MEC 或 35,000,000 umec。例如按次总预算 0.40、单笔上限 0.40，首次购买 0.35 后剩 0.05。再买 0.35 会要求本人核对。本人在钱包另签这一笔，委托剩余额度仍为 0.05。
+The seller first lists an ME product on the same site with a different account and wallet, and checks that it has been included. The site sells per use only by default, so the shopping tools neither list nor buy files; a site without a per-use instance has no ME product to buy. To reproduce the 2026-12-20 file purchases, set `PRAXIS_FILE_SALES=1` on the site; files use the pinned standard contract. Per-use skills need [a separate per-use instance and a matching service identity](pay-per-use.md); the historical instance is for read-only verification only. Without that configuration the page hides the per-use budget inputs, and per-use requests cannot be sent to the standard contract.
 
-| 约束 | 实施位置 |
+Under **Agents → For sellers**, you can authorize this site to claim and deliver orders started from the shopping MCP. One full delivery uses two actions and two fees. For a budget of 10 deliveries, set at least 20 for both actions and fees. Sellers only authorize `claim` and `deliver` and never hand over wallet credentials. Per-use execution is still computed by the approved execution service, which signs a receipt. If the seller has no grant, the grant is used up or the seller's balance is too low, the seller has to handle the order by hand. The buyer can request a refund when the order allows it.
+
+`praxis_purchase_skill` waits about 12 seconds by default. Automatic seller delivery advances when the buyer starts a purchase or checks the order with `praxis_get_purchase`; there is no background job signing on anyone's behalf. If indexing is slow, keep checking the original order. Only `ready` means the skill can be used. Files are read in memory only: UTF-8 Markdown, TXT, CSV, JSON, or the `SKILL.md` in a ZIP plus allowlisted referenced files. Text is capped at 256 KiB in total and a ZIP at 32 entries, with nothing extracted to disk. Other formats are rejected before payment. Per-use orders return only that one judgment. Deliveries are treated as external material, and scripts are never run automatically. Long text is paged at 6000 UTF-16 code units per page.
+
+## How budgets work
+
+Allowances are per device; each connection is separate, and several delegations may add up. The web page uses test MEC, the tools use hundredths of it, and the chain uses umec. `35` means 0.35 test MEC or 35,000,000 umec. For example, with a per-use total of 0.40 and a per-purchase cap of 0.40, a first purchase of 0.35 leaves 0.05. Buying another 0.35 asks the owner to review it. The owner signs that order separately in the wallet, and the delegation still has 0.05 left.
+
+| Limit | Where it is enforced |
 | --- | --- |
-| 指定合约、允许的方法、每合约总额或操作数、期限 | ME `x/authz` 的 `ContractExecutionAuthorization`，买方 `MaxFundsLimit`，卖方 `MaxCallsLimit`，两者均有方法过滤 |
-| 手续费 | `x/feegrant` 只允许 `MsgExec`，按 50,000 umec 乘以次数设置总额。授权、撤销与本人另签的交易各另付手续费 |
-| 单笔上限、商品、作者、输入、版本与幂等 | 受信 Praxis 服务校验，数据库在广播前写入预占额和交易哈希 |
-| 决定是否采用结果、验收、退款 | 买家本人，MCP 不提供这些资金操作 |
+| Pinned contract, allowed methods, total per contract or number of actions, expiry | ME `x/authz` `ContractExecutionAuthorization`: `MaxFundsLimit` for buyers, `MaxCallsLimit` for sellers, both with a method filter |
+| Network fees | `x/feegrant`, allowing only `MsgExec`, with a total of 50,000 umec times the count. Grants, revocations and orders the owner signs separately each pay their own fee |
+| Per-purchase cap, product, author, input, version and idempotency | The trusted Praxis service, which records the reserved amount and transaction hash in its database before broadcasting |
+| Whether to use the result, accept or refund | The buyer alone. MCP offers no such money operations |
 
-预算只限制支出，不冻结钱包余额。退款、广播未明和过期未入块的委托不自动恢复本地额度。页面可同时查看本地剩余值和链上授权。真实支付还取决于钱包余额、有效链上授权、节点可用和卖家状态。钱包余额不足时，提高预算无效。若合约授权仍有效，节点明确报告手续费授权已删除或余额不足一次执行，采购返回 `fees`。只有 ME 手续费接口返回已验证过的缺失记录响应才按此处理。其他节点错误统一暂停自动签名并提示核验授权。
+A budget only limits spending; it does not lock the wallet balance. Refunds, unclear broadcasts and delegated transactions that expired without inclusion do not restore the local allowance automatically. The page shows both the local remaining amount and the on-chain grant. A real payment also depends on the wallet balance, a valid on-chain grant, node availability and the seller's state. If the wallet balance is too low, raising the budget does not help. If the contract grant is still valid but the node clearly reports that the fee grant was deleted or cannot cover one execution, the purchase returns `fees`. This only happens when the ME fee-grant endpoint returns a verified "not found" response. Any other node error pauses automatic signing and asks the owner to check the grant.
 
-受托密钥在站点服务的受保护目录中。若服务、同系统用户或受托密钥失守，可能在剩余链上额度内购买非预期商品、使用手续费或代卖家登记交付。ME 不替用户判断质量，也不强制应用层单笔上限。建议用专用、低余额的测试网钱包，短期限、小额度起步。钱包私钥、助记词、密码、设备凭据均不得放进对话或配置示例。
+Delegate keys live in a protected directory of the site service. If the service, another process of the same system user or a delegate key is compromised, an attacker could buy unintended listings, use fees or record deliveries for the seller, within the remaining on-chain allowance. ME does not judge quality and does not enforce the application's per-purchase cap. Use a dedicated low-balance testnet wallet and start with short expiries and small amounts. Never put wallet private keys, mnemonics, passwords or device credentials into a chat or a sample configuration.
 
+## Disconnects, revocation and retries
 
-## 断线、撤权与重试
+- Each purchase gets a new UUID. A retry reuses the original `requestId`, and its price, version and conditions cannot change. `praxis_recent_purchases` recovers the ID. On `submitted`, `preparing` or `verification_pending`, only check the original order and never pay again. The web page allows a retry on the same order in the wallet only if the signature has passed its timeout height on chain and the order is still unpaid. `approval_required` expires after ten minutes or when the grant expires, whichever comes first.
+- A purchased file can be read again over the same connection, and the delivery is verified again. Another device asking to read the same order needs the owner's consent. A per-use order computes one set of verified conditions only. If the original order is not finished or the conditions differ, deal with the original order first. Copying the client does not give access to someone else's rights.
+- To stop, first click **Disable** on the **Agents** page, then open **Inactive connections → Wallet and revocation** and sign **Revoke contract access** and **Revoke fee allowance** separately, and check on ME that both were included. Grants that are used up or expired may no longer exist. Disabling, changing the password, clearing data or deleting the client cannot cancel a broadcast transaction, and cannot send an on-chain revocation on the user's behalf.
+- Device credentials are stored in 0600 files under `~/.praxis-shop/`, separated by origin. After a grant expires or is revoked, update the device credential with the original site's connector, `node ~/Downloads/praxis-shop.mjs renew` (in a local repository, `node apps/studio/agent-client/shop.mjs renew`), then run `praxis_connect` again. Updating the file does not revoke the old grant. Uninstall with `codex mcp remove praxis_shop`, and don't overwrite another site's entry with the same name.
+- A page in the foreground checks for pending approvals about every 4 seconds. With automatic opening on, only new requests can open this site's `#/agents/<UUID>`, at most once every 30 seconds per start. Without a desktop, use the returned link. To always block automatic opening, set `PRAXIS_SHOP_NO_BROWSER=1` in the environment that starts the connector.
 
-- 每次采购提供新的 UUID。重试沿用原 `requestId`，价格、版本、条件不可变。查询 `praxis_recent_purchases` 可以找回编号。收到 `submitted`、`preparing` 或 `verification_pending` 时只查原单，不能另行付款。签名在链上超过超时高度且订单仍未付款，网页才允许钱包在原单重试。`approval_required` 在十分钟或授权到期时失效，两者取早。
-- 同一连接已购文件可以重新读，仍需重新核验交付。另一台设备申请读取相同订单要由本人同意。按次订单每次只计算一组已核实条件。原单未结束或条件不同，先处理原单。复制客户端无法取得他人权限。
-- 停用时先在「Agent 采购」点「停用」，随后展开「已停用的连接 → 钱包与撤销」分别签署撤销合约权限和手续费授权，在 ME 上核对入块结果。已用尽或已过期的授权可能不存在。停用、改密、清空数据或删除客户端都不能取消已广播交易，也不能替用户发链上撤销交易。
-- 设备凭据保存在 `~/.praxis-shop/` 的 0600 文件，按来源隔离。授权期满或已撤销后，可以用原站连接器 `node ~/Downloads/praxis-shop.mjs renew`（本地仓库用 `node apps/studio/agent-client/shop.mjs renew`）更新设备凭据，再运行 `praxis_connect`。更新文件不会撤销旧授权。卸载用 `codex mcp remove praxis_shop`，不要覆盖其他站点的同名配置。
-- 浏览器前台大约每 4 秒查待审批请求。开启自动打开后，仅新请求可触发本站 `#/agents/<UUID>`，一次启动中至多每 30 秒一次。桌面不可用时按返回链接处理。需要始终禁止自动打开时可在启动连接器的环境中设置 `PRAXIS_SHOP_NO_BROWSER=1`。
+## Standalone persistent site
 
-## 独立持久站点
-
-在专用主机安装 Node.js 24+ 和仓库依赖，单实例运行，使用加密持久磁盘。密钥、数据库和服务身份需一致备份并验证可恢复性。不要上传开发机的数据目录。示例域名需替换成运营者控制的真实 HTTPS 来源。
+On a dedicated host, install Node.js 24+ and the repository dependencies, run a single instance and use an encrypted persistent disk. Back up keys, the database and the service identity together and test that they can be restored. Never upload a development machine's data directory. Replace the example domain with a real HTTPS origin that the operator controls.
 
 ```sh
 export PRAXIS_SITE_ORIGIN=https://market.example.org
 npm run start:site
 ```
 
-- 短期联调可在专用入口前使用临时 HTTPS 隧道。运行中的隧道可跨应用重启保持同一地址。隧道进程退出后，域名可能改变。不要把原设备凭据或登录信息交给新来源。重新部署须先检查旧授权，再从可信的新来源安装和配对。真实运营需要固定域名和持久存储。
-- 只有此独立入口复用受限网页路由并允许授权交易。默认仅监听回环地址。用 TLS 反向代理将该域名转给 `127.0.0.1:18770`，保留真实 Host 与 Origin，禁止记录 Authorization、输入和响应正文。不对外转发内部 Studio 18771 和草稿箱 18772。健康检查为 `GET /healthz`。`PRAXIS_SITE_PORT` 可指定三个连续端口中的第一个，须避开桌面端口。
-- 数据放入专属 `.run/market-site/`。按次合约可用 `npm run me:service -- --site --init` 准备独立服务公钥，按[按次部署说明](pay-per-use.md)在钱包中核对后由运营者决定是否部署，设置两个公开配置值，用 `npm run me:service -- --site --check` 验证，再启动站点。没有实例时普通文件路径可独立工作。
-- 独立站点仍使用测试网，适合受控联调。投用前需复核域名和 TLS、独立系统用户、磁盘与备份、服务密钥管理、单实例恢复、注册与频率限制、异常告警、客户争议和数据保留。当前限额不是多区域共享账本。不要向不受信任的站点提供长期委托。
+- For short-term testing, a temporary HTTPS tunnel can sit in front of this dedicated entry point. A running tunnel keeps the same address across app restarts. When the tunnel process exits, the domain may change. Never give the old device credentials or sign-in details to a new origin. Before redeploying, check the old grants, then install and pair from the trusted new origin. Real operation needs a fixed domain and persistent storage.
+- Only this standalone entry point reuses the restricted web routes and allows delegated transactions. By default it listens only on loopback. Use a TLS reverse proxy to forward the domain to `127.0.0.1:18770`, keep the real Host and Origin, and never log Authorization, inputs or response bodies. Don't expose the internal Studio port 18771 or the draft inbox port 18772. The health check is `GET /healthz`. `PRAXIS_SITE_PORT` sets the first of three consecutive ports and must avoid the desktop ports.
+- Data goes into its own `.run/market-site/`. For per-use contracts, prepare a separate service public key with `npm run me:service -- --site --init`, check it in a wallet according to the [per-use deployment guide](pay-per-use.md), and let the operator decide whether to deploy. Set the two public configuration values, verify with `npm run me:service -- --site --check`, then start the site. Without that instance, the standard file path works on its own.
+- A standalone site still uses the testnet and suits controlled testing. Before real use, review the domain and TLS, a dedicated system user, disk and backups, service key management, single-instance recovery, sign-up and rate limits, alerting, customer disputes and data retention. The current limits are not a shared multi-region ledger. Never give long-lived delegations to an untrusted site.
 
-## 怎样验收
+## How to verify
 
-| 命令 | 覆盖范围 |
+| Command | What it covers |
 | --- | --- |
-| `npm test` | 工具与账号隔离、限额与并发、撤权、重复提交、超时恢复、错误输入、机密内容和站点重启 |
-| `npm run test:e2e` | Chrome 中的登录、配对、钱包签名前字节检查、自动采购、移动端弹窗、一次性确认、拒绝和停用，使用合成钱包与真实合约 Wasm |
-| `npm run test:shop:codex` | macOS 的 Codex CLI 通过临时 HOME 中的真实安装器、stdio 和 HTTP 工具驱动上述浏览器测试。需要 Chrome 与 Playwright |
-| `npm run test:shop:chain` | 额外需要支持 ME 的 `med`，默认 `$HOME/go/bin/med`，可显式设定 `MED_BIN`。单独创建临时验证人、钱包和合约。用 Codex、Chrome、合成钱包适配器和原生签名走两笔订单，检查链上额度、放款、退款和双重撤权 |
+| `npm test` | Tools and account isolation, limits and concurrency, revocation, duplicate submissions, timeout recovery, bad input, confidential content and site restarts |
+| `npm run test:e2e` | In Chrome: sign-in, pairing, byte checks before wallet signing, automatic purchases, mobile dialogs, one-time approval, declining and disabling, using a synthetic wallet and the real contract Wasm |
+| `npm run test:shop:codex` | On macOS, the Codex CLI drives the browser tests above through the real installer, stdio and HTTP tools in a temporary HOME. Needs Chrome and Playwright |
+| `npm run test:shop:chain` | Also needs an ME-capable `med`, by default `$HOME/go/bin/med`, or set `MED_BIN`. Creates a temporary validator, wallets and contract, and runs two orders with Codex, Chrome, a synthetic wallet adapter and native signing, checking on-chain limits, payout, refund and double revocation |
 
-最后一项使用隔离 genesis，同名链 ID 和代码编号用于协议兼容性验证。交易哈希只属于本次本机链，不能在公链浏览器查询。测试使用 Codex app-server 直接调用 MCP 工具，没有调用付费模型，也没有验证任意第三方钱包扩展。通过测试只能说明客户端与交易系统可连接。若需检验模型能否自主挑对方法，应另用经过授权的模型、独立测试钱包和明确预算，保留脱敏任务、选品理由、链上回执与实际结果对照。
+The last test uses an isolated genesis; the same chain ID and code number are used to check protocol compatibility. Its transaction hashes belong only to that local chain and cannot be found on the public explorer. The test calls the MCP tools directly through the Codex app-server, without calling a paid model, and does not verify arbitrary third-party wallet extensions. Passing it only shows that the client and the trading system connect. To test whether a model picks the right method on its own, use an authorized model, a separate test wallet and an explicit budget, and keep the de-identified task, the reasons for the pick, the on-chain receipts and the actual result for comparison.
 
-审查时可重点检查两件事。第一，若同一笔付款已签名但网络超时，哪一处阻止第二次签名。第二，如果服务端失守，哪些限制仍由 ME 执行。对应代码见 [permissions.mjs](../../apps/studio/src/shop/permissions.mjs)、[requests.mjs](../../apps/studio/src/shop/requests.mjs)和 [delegation.mjs](../../packages/exchange/delegation.mjs)。
+Two good review questions: first, if a payment has been signed but the network times out, what stops a second signature? Second, if the server is compromised, which limits does ME still enforce? See [permissions.mjs](../../apps/studio/src/shop/permissions.mjs), [requests.mjs](../../apps/studio/src/shop/requests.mjs) and [delegation.mjs](../../packages/exchange/delegation.mjs).

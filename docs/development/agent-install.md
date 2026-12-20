@@ -1,43 +1,45 @@
-# 在 Codex 和 Claude Code 中按次使用 Skill
+# Using a per-use Skill in Codex and Claude Code
 
-要一次连接后跨商品发现、在授权预算内采购和读取结果，请使用[Agent 采购 MCP](agent-shopping.md)。以下说明保留逐商品、本人确认后转交结果的方式。
+[中文版](agent-install.zh-CN.md)
 
-在「按次使用」技能详情选择「下载客户端 ZIP」。安装包可以公开复制。每次新判断仍需买家自己的订单和网页确认。普通文件型商品继续交付文件，已经发出的源文件无法靠这个功能收回。
+To connect once, then discover skills across listings, buy within an authorized budget and read results, use the [agent shopping MCP](agent-shopping.md). This page covers the per-listing flow, where the owner confirms each result before it is sent.
 
-## 安装和使用
+On a **Pay per use** skill's page, choose **Download client ZIP**. The package can be copied freely. Each new judgment still needs the buyer's own order and confirmation on the web page. Ordinary file listings keep delivering the file, and this feature cannot recall a source file that has already been sent.
 
-1. 仅从自己信任的 Praxis 站点下载。浏览器核对版本、站点和 ZIP 的 SHA-256。解压后在包含 `SKILL.md` 的目录打开终端。客户端需要 Node.js 22 以上和 macOS、Linux 或 WSL。
-2. 根据需要执行 `node scripts/invoke.mjs install codex`、`node scripts/invoke.mjs install claude` 或 `node scripts/invoke.mjs install both`。安装器只向 `~/.agents/skills/` 和 `~/.claude/skills/` 下的专属目录写入三个文件。遇到内容不同的同名目录会停止，不会覆盖原文件。
-3. 重启客户端，使用下载页显示的完整技能名。Codex 用 `$技能名`，Claude Code 用 `/技能名`。在安装了该技能的环境运行，保留原站点可访问。如果地址是 `127.0.0.1`，Praxis 服务和客户端要在能访问同一回环地址的环境中。
-4. 打开客户端给出的链接，核对域名和请求编号，登录买家账号，输入自己刚发起的 8 位配对码。仅连接不会下单。核对网页上的条件、价格与例外，亲自确认购买。ME 订单还需要本人签名及卖家交付。
-5. 在订单页核对本次结果和设备上显示的请求编号，选择「确认发送本次结果」。回到客户端让它领取，领取前保持登录。授权有效期为 5 分钟，领取一次就关闭。要取消尚未领取的授权，选择「断开连接」。
-6. 配对失效时可以重新发起，在技能页打开同一笔已交付订单，再次确认发送原结果。无需再次付款。改变条件并取得新的判断需要新订单。
+## Install and use
 
-如果客户端无法运行命令，可在同一用户的终端进入技能目录执行 `node scripts/invoke.mjs start`，完成网页确认后执行 `node scripts/invoke.mjs result <请求编号>`。用返回的 32 位 `id` 替换占位符。不要把密码、钱包凭据、登录令牌或本地票据复制给模型。
+1. Download only from a Praxis site you trust. The browser checks the version, the site and the ZIP's SHA-256. After unzipping, open a terminal in the folder that contains `SKILL.md`. The client needs Node.js 22 or later on macOS, Linux or WSL.
+2. Run `node scripts/invoke.mjs install codex`, `node scripts/invoke.mjs install claude` or `node scripts/invoke.mjs install both` as needed. The installer writes three files into a dedicated folder under `~/.agents/skills/` and `~/.claude/skills/`. If a folder with the same name but different content exists, it stops and does not overwrite anything.
+3. Restart the client and use the full skill name shown on the download page: `$skill-name` in Codex, `/skill-name` in Claude Code. Run it where the skill is installed, with the original site reachable. If the address is `127.0.0.1`, the Praxis service and the client must run where they can reach the same loopback address.
+4. Open the link the client gives you, check the domain and request ID, sign in to the buyer account and enter the 8-digit pairing code you just started. Connecting alone does not place an order. Check the conditions, price and exceptions on the page and confirm the purchase yourself. ME orders also need your signature and the seller's delivery.
+5. On the order page, check this result and the request ID shown on your device, then choose **Send this result once**. Go back to the client and let it collect the result; stay signed in until it does. The approval lasts 5 minutes and closes after one collection. To cancel an approval that has not been collected, choose **Disconnect**.
+6. If a pairing expires, start again, open the same delivered order on the skill page and confirm sending the original result again. No new payment is needed. A new judgment with different conditions needs a new order.
 
-默认请求不会传入工作区材料。经本人同意，`start --facts` 可从标准输入读取一份简短的 JSON 预填建议。退货和质检仅接受 `{"gate":true,"value":12}` 或 `{"gate":false,"value":null}` 这样的布尔值与非负整数或空值，二选一仅接受 `{"condition":true}` 或 `{"condition":false}`。清单必须在网页逐项核对。不得包含自由文本、文件、敏感信息、价格或授权字段。预填条件与所选订单不同，客户端会收到 `inputAdjusted: true`，以买家在网页选择的订单为准。
+If the client cannot run commands, open a terminal as the same user in the skill folder and run `node scripts/invoke.mjs start`. After confirming on the web page, run `node scripts/invoke.mjs result <request ID>`, replacing the placeholder with the 32-character `id` returned. Never copy passwords, wallet credentials, sign-in tokens or local tickets into a model.
 
-## 为什么复制无法继承购买权
+By default, no workspace material is sent with a request. With the owner's consent, `start --facts` can read a short JSON suggestion from standard input to prefill the form. Return review and visual QA accept only booleans and non-negative integers or null, such as `{"gate":true,"value":12}` or `{"gate":false,"value":null}`. Two-option choices accept only `{"condition":true}` or `{"condition":false}`. Checklists must be confirmed item by item on the web page. No free text, files, sensitive information, prices or authorization fields are allowed. If the prefilled conditions differ from the chosen order, the client receives `inputAdjusted: true`, and the order the buyer chose on the web page wins.
 
-- 安装包仅含固定的 `SKILL.md`、`manifest.json` 和 `scripts/invoke.mjs`。清单只记录协议版本、技能类型、名称、站点、商品编号和发布凭证。卖家规则、用户输入、凭据、回执及结果都不进包。脚本只可连接清单指定的 HTTPS 站点或本机回环服务，不跟随重定向。
-- 每次 `start` 都生成新的 32 字节随机凭据，保存在当前操作系统用户的 `~/.praxis-requests/` 下。目录权限为 0700，单个文件权限为 0600。只把凭据的 SHA-256 摘要送给服务器登记。8 位码用于配对，不能领取数据。链接只含随机请求编号。
-- 配对请求保存在单实例内存，最多 1024 条。30 分钟内有效，连续 5 次输错即关闭。网页将请求绑定到当前登录会话。只有这个会话能授权订单或撤销。候选输入只用于本次请求，浏览器不写入 URL、会话存储或本地持久存储。
-- 服务端在授权和领取两次检查买家、商品、版本、订单阶段、剩余次数、交付摘要及执行回执。本机重放 Wasm 合约。ME 重新查询并核对链上交付状态，节点不可用时保留未过期的请求以供重试。没有通过校验时不返回正文。
-- 领取使用单独的请求凭据。全部异步核对完成后再检查原登录会话，并在同步区间消费请求。并发领取只能有一个成功。退出登录、改密、退款、撤销、超时或服务重启会阻止尚未完成的领取。领取后本地票据删除。下次启动会清理超过一小时的旧票据。
+## Why copying does not carry the purchase right
 
-这套授权依赖可信的执行服务、安装来源和本机用户隔离。持有本机同一用户权限的人可能读到未使用的票据，买家也可以主动向他人转发已看到的结果。站点校验和链上回执无法防止用户运行第三方篡改的程序、共享账号或把结果另行出售。客户端收取的是网页核验后的结果和摘要，独立复核原始凭证应回到订单页。多实例部署需要共享授权状态和原子消费机制。
+- The package contains only a fixed `SKILL.md`, `manifest.json` and `scripts/invoke.mjs`. The manifest records only the protocol version, skill type, name, site, listing ID and publication certificate. Seller rules, user input, credentials, receipts and results are never in the package. The script can only connect to the HTTPS site named in the manifest or a local loopback service, and does not follow redirects.
+- Each `start` creates a new 32-byte random credential, stored under `~/.praxis-requests/` for the current operating-system user, with 0700 on the folder and 0600 on each file. Only the credential's SHA-256 digest is registered with the server. The 8-digit code is for pairing and cannot collect data. The link contains only a random request ID.
+- Pairing requests live in the memory of a single instance, up to 1024 entries. They are valid for 30 minutes and close after 5 wrong attempts in a row. The web page binds a request to the current signed-in session, and only that session can approve an order or revoke. Candidate input is used only for that request; the browser never writes it to the URL, session storage or persistent local storage.
+- The server checks the buyer, listing, version, order stage, remaining uses, delivery digest and execution receipt twice, at approval and at collection. Locally it replays the Wasm contract. For ME orders it re-queries and checks the on-chain delivery state; if the node is unavailable, an unexpired request is kept for retry. Nothing is returned unless the checks pass.
+- Collection uses a separate request credential. After all asynchronous checks finish, the original sign-in session is checked again and the request is consumed in a synchronous section, so only one of several concurrent collections can succeed. Signing out, changing the password, a refund, a revocation, a timeout or a service restart blocks a collection that has not finished. After collection the local ticket is deleted, and the next start removes tickets older than one hour.
 
-## 接口与验收
+This authorization relies on a trusted execution service, a trusted install source and isolation between local users. Someone with the same local user's permissions could read an unused ticket, and a buyer can forward a result they have seen. Site checks and on-chain receipts cannot stop users from running a tampered third-party program, sharing an account or reselling results. The client receives the result and digest after web-side verification; to check the original evidence independently, go back to the order page. A multi-instance deployment needs shared authorization state and atomic consumption.
 
-| 接口 | 所需权限和用途 |
+## API and checks
+
+| Endpoint | Required permission and purpose |
 | --- | --- |
-| `GET /api/skills/:id/client` | 登录后下载公开客户端，仅提供给按次商品 |
-| `POST /api/skills/agent-start` | 登记一次性摘要和可选条件，返回请求编号、码、到期时间 |
-| `POST /api/skills/agent-connect` | 登录并核对编号和码，绑定浏览器会话 |
-| `POST /api/skills/agent-share` | 同一买家会话确认订单编号和结果摘要 |
-| `POST /api/skills/agent-cancel` | 同一会话关闭请求 |
-| `POST /api/skills/agent-result` | 独立领取凭据，只能返回等待状态或所选结果，不提供支付、验收与执行功能 |
+| `GET /api/skills/:id/client` | Download the public client after signing in; per-use listings only |
+| `POST /api/skills/agent-start` | Register a one-time digest and optional conditions; returns the request ID, code and expiry |
+| `POST /api/skills/agent-connect` | Sign in and check the ID and code; binds the browser session |
+| `POST /api/skills/agent-share` | The same buyer session confirms the order ID and result digest |
+| `POST /api/skills/agent-cancel` | The same session closes the request |
+| `POST /api/skills/agent-result` | Separate collection credential; returns only a waiting state or the chosen result, with no payment, acceptance or execution functions |
 
-运行 `node --test apps/studio/test/agent-install.test.mjs tests/e2e/agent-install.test.mjs` 检查 ZIP、复制后的隔离、会话与版本约束、并发、退款、断网、ME 合约沙盒和 Chrome 中的登录及授权流程。
+Run `node --test apps/studio/test/agent-install.test.mjs tests/e2e/agent-install.test.mjs` to check the ZIP, isolation after copying, session and version constraints, concurrency, refunds, network loss, the ME contract sandbox, and sign-in and approval in Chrome.
 
-在已安装两款客户端的 macOS 上运行 `node scripts/test-installed-skills.mjs`。脚本将 ZIP 安装到临时 HOME，禁止两个 CLI 访问网络，检查 Codex 的 `skills/list` 和 Claude Code 的命令列表。此项只验证发现能力，不调用真实模型或钱包。
+On a Mac with both clients installed, run `node scripts/test-installed-skills.mjs`. The script installs the ZIP into a temporary HOME, blocks network access for both CLIs, and checks Codex's `skills/list` and Claude Code's command list. It only verifies discovery and calls no real model or wallet.

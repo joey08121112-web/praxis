@@ -1,90 +1,110 @@
-# 在 Praxis 出售一次判断
+# Single runs and prepaid packs on Praxis
 
-作者要保留判断规则时，使用「按次出售」。作者愿意交付整份文档、代码或教材时，可以继续用「上架技能」出售文件。两种商品在同一市场展示，但不会互相授予下载或执行权限。
+[中文版](pay-per-use.zh-CN.md)
 
-## 用两个临时账号复现
+Select **Sell per use**. Set one run for a single purchase or 2–100 for a prepaid pack. Price is the total for the whole order. Old file sales require `PRAXIS_FILE_SALES=1`. Existing file orders keep their original download rights.
 
-在仓库根目录使用 Node.js 24 或更高版本、Chrome 和 Playwright。
+## Hosting a standalone SKILL.md
+
+On the host Mac with Apple Silicon, run `npm run setup:interviewer` to install the pinned local model if needed, then restart the service. The model download is required once. Hosts without the offline runner disable the Markdown option. No third-party inference service receives the file.
+
+Choose **Private SKILL.md**. Paste plain text or upload a UTF-8 file up to 32 KiB and 24,000 characters. Optional front matter is stripped. Scripts, tools, network access and sibling files are unavailable. Write a separate public description and input prompt. Provide two different non-sensitive sample tasks, inspect both actual outputs, then approve this release. Do not include credentials or personal data. Future generated answers can vary. Templates still use the fixed interpreter.
+
+## Verifying a pack
+
+A three-run pack at 0.01 test MEC costs 0.01 once. Delivery of the first task leaves two runs. Use the original order in **Orders** or the [shopping MCP](agent-shopping.md) for later inputs. Opening a prior result is free. A refund closes the pack. Delisting preserves prepaid uses. There is no automatic renewal.
+
+ME code 199 records one escrow purchase and one initial delivery. The signed terms digest commits to the price, release and total count. Contract `remaining` tracks the initial claim only. Praxis keeps subsequent uses off chain. Each additional receipt binds the buyer, order, index, prior signature and salted input/output digest. The browser verifies the sequence. A duplicate request ID with identical facts returns the original result. Changed facts are rejected. The final write rechecks order state and balance in one SQL transaction.
+
+The operator can access inputs and private methods. Encrypted snapshots, the usage ledger and protected keys need durable backups. The chain alone cannot restore content or enforce later usage. Buyers can share individual results and infer parts of a method. The original whole-order review and refund rules still apply during the 24 hours after delivery. There is no pro rata on-chain payout or refund for unused runs.
+
+Run `node --test apps/studio/test/call-packs.test.mjs tests/e2e/pay-per-use.test.mjs` for synthetic model, wallet, concurrency, recovery and browser checks. On the host with the pinned model, run `npm run test:skill-model` for actual offline inference, isolated Wasm checkout, replay after restart and exhaustion. Neither command uses real wallets. The persistent site also runs a synthetic model check before enabling Markdown sales at startup.
+
+## Reproduce it with two temporary accounts
+
+From the repository root, with Node.js 24 or later, Chrome and Playwright:
 
 ```sh
 npm run try:call
 ```
 
-1. 卖家的窗口已预填电商退货示例。点击「试算并核对」。金额上限为 100 元时，依次核对缺凭证、100 元和 101 元三个分支，再单独勾选本版出售授权。
-2. 买家窗口会打开商品，预填凭证齐全和金额 120 元。确认适用条件再运行，账户扣除 0.35 测试 MEC 的可用额度。此时卖家只有待结算金额。
-3. 订单展示「主管复核」和剩余 0 次。点击「核验合约」可查看合约重放和签名验证。买家签收后卖家刷新「我的技能」即可看到收入。退款会关闭结果查看与客户端领取，买家已经见到的内容无法撤回。
-4. 关闭任一窗口退出，临时数据随之删除。运行 `npm run try:call -- --check` 可以自动完成这份模拟示例。两个命令都不使用钱包。
+1. The seller's window is prefilled with an e-commerce return example. Click **Preview results**. With a CNY 100 limit, check the three branches in turn (missing evidence, CNY 100 and CNY 101), then tick the sale approval for this version separately.
+2. The buyer's window opens the listing, prefilled with complete evidence and CNY 120. Confirm the scope and run it; the account is charged 0.35 test MEC of available credit. At this point the seller only has a pending amount.
+3. The order shows "supervisor review" and 0 uses left. Click **Verify contract** to see the contract replay and signature check. After the buyer accepts, the seller refreshes **My skills** to see the earnings. A refund closes result viewing and client collection, but content the buyer has already seen cannot be withdrawn.
+4. Close either window to exit; the temporary data is deleted. `npm run try:call -- --check` runs this simulated example automatically. Neither command uses a wallet.
 
-日常使用可运行 `npm run dev`。在首页或「我的技能」选择「按次出售」，也可以在本人的 AI 对话编译结果中选择同名按钮。经本人在网页确认领取的 Codex 或 Claude Code 草稿也走相同流程。领取草稿不会上架，必须另外核对字段、生成技能包、检查试算和授权本版出售。对话原文不会自动填进公开说明。请自己核对标题、说明、例外、买家问题和每一种建议。如果方法无法解释成受支持的条件判断，须补充执行步骤并重新编译，按次清单只交付第一步。
+For everyday use, run `npm run dev`. Choose **Sell per use** on the home page or in **My skills**, or use the button of the same name on your own AI chat build result. Codex or Claude Code drafts that the owner claimed on the web page follow the same flow. Claiming a draft does not list it: you still need to check the fields, build the skill package, check the preview and approve this version for sale. Chat transcripts are never copied into the public description automatically. Check the title, description, exceptions, buyer questions and every recommendation yourself. If a method can't be expressed as a supported conditional decision, add execution steps and rebuild; per-use checklists only deliver the first step.
 
-| 方法 | 买家需要确认 | 交付范围 |
+| Method | What the buyer confirms | What is delivered |
 | --- | --- | --- |
-| 退货复核 | 凭证是否齐全，齐全时填写整数金额 | 补齐凭证、进入快速复核或主管复核 |
-| 外观质检 | 图像是否清晰，清晰时填写瑕疵数量 | 由作者核准的对应分支建议 |
-| 自定义二选一 | 作者公开的一个条件是否成立 | 作者核准的两种建议之一 |
-| 对话清单 | 逐项核实所有公开条件 | 已核准的第一步建议 |
+| Return review | Whether the evidence is complete, and if so, the amount as an integer | Complete the evidence, fast review or supervisor review |
+| Visual QA | Whether the image is clear, and if so, the number of defects | The matching branch recommendation approved by the author |
+| Custom two-option choice | Whether one public condition from the author holds | One of the two recommendations the author approved |
+| Standalone SKILL.md | Applicable scope and a non-sensitive task | Screened text generated for this task by the offline model |
+| Chat checklist | Every public condition, checked item by item | The approved first-step recommendation |
 
-买家还要确认适用范围及未触发例外。不要提交姓名、联系方式或其他敏感内容。支持的输入只有布尔值、非负整数或固定清单。购买接口不接受脚本、提示词或自定义程序。客户端 ZIP 只含通用调用工具，相关操作见[安装与授权](agent-install.md)。
+Confirm the scope and exceptions before buying. Structured skills accept booleans, integers or checklists. Markdown accepts 2–1,600 characters of non-sensitive task text. A connected shopping agent needs no per-skill download. The optional [client ZIP](agent-install.md) contains a generic caller, public metadata and instructions.
 
-## 合约与服务如何分工
+## How the contract and the service split the work
 
-| 环节 | 服务端检查 | 合约记录 |
+| Step | Server checks | Contract records |
 | --- | --- | --- |
-| 发布 | 本人对话包或模板、有效核对票据、本版出售授权 | 版本与条款承诺、价格、单次许可、执行服务证书 |
-| 购买 | 登录账号、公开版本、原报价或请求编号、结构化条件 | 买卖地址、输入承诺、托管金额、剩余 1 次 |
-| 领取 | 角色、未过期订单、获批的执行快照 | 单次许可从 1 变为 0 |
-| 执行和交付 | 再验快照，输出必须属于核准集合。同一订单重试复用已签发的结果 | 执行服务针对本单签署的回执和结果承诺 |
-| 验收或退款 | 比较订单、回执与当前交易状态 | 放款给登记的作者或退款给买家 |
+| Publish | Chat, template or text method, valid review ticket, approval covering price and run count | Version and terms commitments, price, single-use license, execution-service certificate |
+| Buy | Signed-in account, public version, original quote or request ID, structured conditions or a text task | Buyer and seller addresses, input commitment, escrow amount, 1 use left |
+| Claim | Role, unexpired order, approved execution snapshot | The single-use license goes from 1 to 0 |
+| Execute and deliver | Recheck the snapshot. Templates use approved outputs. Markdown results are screened. Retries reuse the signed result. | The receipt and result commitment the execution service signed for this order |
+| Additional pack run | Recheck the order and balance. Sign one usage receipt per distinct request. | No transaction. Praxis records the balance. |
+| Accept or refund | Compare the order, receipt and current transaction state | Pay the registered author or refund the buyer |
 
-**本机模拟**使用与 ME code 199 一致的 Wasm，结算站内额度。一次报价最多生成一笔订单。执行与交付通过本机任务交接完成。交接失败可重试原单或退款。导出的本机完整回执含买家条件和交付正文，请妥善保管。可用 `npm run me:verify -- ./回执.json` 离线重放。回执内自带的服务公钥仅支持检查材料内部一致性。
+**Local simulation** uses the same Wasm as ME code 199 and settles in-app credits. One quote creates at most one order. Execution and delivery go through a local task handoff; if the handoff fails, retry the same order or refund. The exported full local receipt contains the buyer's conditions and the delivered text, so keep it safe. Replay it offline with `npm run me:verify -- ./receipt.json`. The service key embedded in the receipt only supports checking that the material is internally consistent.
 
-**ME 测试网**使用独立合约。钱包逐步签名，服务身份只签发布和执行声明。买家签名付款后，卖家可在订单页点「同步测试网订单」，随后依次「领取订单」「执行核准版本」「登记交付」。买家刷新链上记录，通过核验后才能查看结果和选择验收或退款。执行动作本身不广播交易。登记交付包含结果摘要和执行回执。验收须引用同一回执和摘要。交付前和交付后 24 小时内可以退款，主动验收结束退款权。超时交付退给买家，超时验收放给卖家，均须有人触发结算交易。金额按每 0.01 MEC 等于 1,000,000 umec 换算，网页当前每笔交易预览的网络费是 50,000 umec。网络费独立计算，退款只退托管款。
+**The ME testnet** uses a separate contract. The wallet signs each step, and the service identity only signs release, execution and usage statements. After the buyer signs the payment, the seller can click **Sync testnet orders** on the order page, then **Claim order**, **Run approved version** and **Record delivery** in turn. The buyer refreshes the on-chain record and can only view the result and choose to accept or refund after verification passes. Execution itself broadcasts no transaction. The delivery record contains the result digest and the execution receipt, and acceptance must reference the same receipt and digest. Refunds are possible before delivery and within 24 hours after it; accepting ends the right to a refund. If delivery times out, funds return to the buyer; if acceptance times out, funds go to the seller. Either way someone has to trigger the settlement transaction. Amounts convert at 0.01 MEC = 1,000,000 umec, and the web page currently previews a network fee of 50,000 umec per transaction. Network fees are separate, and a refund returns only the escrow.
 
-ME 上可以查询地址、金额、订单号、承诺、签名和资金去向。规则、原始输入、结果正文及随机盐保存在服务端。执行服务能接触明文，本机模拟订单在领取后也会向对应卖家显示条件。加密快照保护数据库副本，不抵御控制服务主机的人员。作者自己的普通对话记录仍在个人工作区中。
+On ME, anyone can look up addresses, amounts, order IDs, commitments, signatures and where the funds went. Rules, raw input, result text and random salts stay on the server. The execution service can read plaintext, and in local simulation the conditions are also shown to the seller after claiming. Encrypted snapshots protect copies of the database but not against someone who controls the service host. The author's ordinary chat history stays in their personal workspace.
 
-## 无需钱包核对历史订单
+## Check a historical order without a wallet
 
-打开「链上记录」，选择「填入按次示例」，再点击「核验链上订单」。也可以运行只读命令。
+Open **Testnet activity**, choose **Fill single-use example** and click **Verify order on ME**. Or run the read-only command:
 
 ```sh
 npm run me:order -- --skill-example me1vk3a5rzlux4elxyzauyg59408c7dt5xpp47zmu 1dfbfed768b94bbcace244ea009ab20a
 ```
 
-[历史部署记录](../deployments/me-testnet-skill.md)提供了实例地址、固定公钥与交易哈希。这笔 0.01 测试 MEC 的历史单先后经过 `publish`、`buy`、`claim`、`deliver`、`accept`，已向卖家放款。读取会同时核对 RPC、REST、合约代码和配置、原始交易、状态、转账事件与两类服务签名。依赖所选节点返回的链状态，未独立验证区块共识。
+The [historical deployment record](../deployments/me-testnet-skill.md) gives the instance address, pinned public key and transaction hashes. This 0.01 test MEC order went through `publish`, `buy`, `claim`, `deliver` and `accept`, and paid the seller. The check compares RPC, REST, contract code and configuration, raw transactions, state, transfer events and both kinds of service signature. It relies on the chain state returned by the chosen node and does not independently verify block consensus.
 
-## 为持久服务开通新的 ME 按次订单
+## Enabling new ME per-use orders on a persistent service
 
-历史实例在初始化时固定执行服务公钥。公开记录不能恢复服务私钥。只有已经持有与实例匹配的受保护服务身份时才可以直接使用该实例。普通文件合约不接受这类声明。没有匹配身份时，需要为新身份创建独立实例。临时沙盒和 Render 体验站不能承担这个职责。
+The historical instance pinned an execution-service public key when it was created, and public records cannot recover the service's private key. Only an operator who already holds the protected service identity that matches the instance can use it directly. The standard file contract does not accept these statements. Without a matching identity, create a separate instance for a new identity. Temporary sandboxes and the Render demo cannot play this role.
 
-1. 运营者在准备长期使用的仓库与主机上手动执行 `npm run me:service -- --init`。命令在受保护的 `.run/studio/` 下创建或复用独立的 `me-skill-service.key`，文件权限为 0600。只输出公开配置和初始化数据。该命令不会签钱包交易。妥善保管整个工作目录及受保护备份，不要把任何密钥、数据库或订单正文放入 Git。
-2. 用钱包或 `med` 在 `mechain_400-1` 核对 code 199 和输出的 Wasm SHA-256，使用命令返回的 `init` 对象作为实例化消息，空附款、`--no-admin`，在本人终端审核和签名。只在明确决定支付测试网费用后广播。等待成功入块，从实例化事件取得合约地址。新实例与历史只读示例分别维护。
-3. 在启动 Studio 的同一终端设置公开值。填写合约地址和服务公钥，不能填写任何私钥。
+1. On the repository and host meant for long-term use, the operator runs `npm run me:service -- --init` by hand. The command creates or reuses a separate `me-skill-service.key` under the protected `.run/studio/`, with 0600 permissions, and prints only the public configuration and init data. It signs no wallet transaction. Keep the whole working directory and protected backups safe, and never put any key, database or order content into Git.
+2. With a wallet or `med` on `mechain_400-1`, check code 199 and the printed Wasm SHA-256, use the `init` object returned by the command as the instantiate message, with no attached funds and `--no-admin`, and review and sign it in your own terminal. Broadcast only after you decide to pay the testnet fee. Wait until it is included and take the contract address from the instantiate event. Keep the new instance separate from the historical read-only example.
+3. In the terminal that starts Studio, set the public values: the contract address and the service public key. Never enter a private key.
 
 ```sh
-export PRAXIS_ME_SKILL_CONTRACT='<新实例的 ME 合约地址>'
-export PRAXIS_ME_SKILL_VERIFIER='<初始化输出的 init.verifier>'
+export PRAXIS_ME_SKILL_CONTRACT='<ME contract address of the new instance>'
+export PRAXIS_ME_SKILL_VERIFIER='<init.verifier from the init output>'
 npm run me:service -- --check
 ```
 
-4. `--check` 比较本机身份和公开配置，再联网核对链、区块新鲜度、合约管理员、代码和合约配置。检查成功后以同一环境启动 `npm run dev`。已有运行中的服务需要由运营者在合适的时机重新启动，避免打断正在签名的用户。不要在旧订单未结清时切换实例。
-5. 卖家使用本人测试网公开地址创建按次版本并签名上架。买家用独立账号和钱包购买。核对地址后再创建订单。按次交易导出的 ME 回执用 `npm run me:order -- --skill ./回执.json` 在具有上述公开配置的终端中验证。工具只信任配置的实例和固定节点，不访问回执指定的网址。
+4. `--check` compares the local identity with the public configuration, then checks online the chain, block freshness, the contract admin, code and contract configuration. After it passes, start `npm run dev` from the same environment. A service that is already running should be restarted by the operator at a suitable time, so users in the middle of signing are not interrupted. Never switch instances while old orders are unsettled.
+5. The seller creates a per-use version with their own testnet public address and signs the listing. The buyer buys with a separate account and wallet, checking the addresses before creating the order. Verify an exported per-use ME receipt with `npm run me:order -- --skill ./receipt.json` in a terminal with the public configuration above. The tool trusts only the configured instance and the pinned node, and never visits URLs named in the receipt.
 
-**草稿与误填**。签名前发现地址或条件有误，可由本人关闭待签名上架草稿或未付款草稿，重新填写。服务先查链。若已生成交易预览，必须等有效期结束并再核对。若已签名，优先刷新原单和核对是否入块。关闭草稿不能取消已发出的链上交易。核对草稿时若合约查询高度落后于开始检查时的区块高度，服务会要求稍后再查。
+**Drafts and mistakes.** If you notice a wrong address or condition before signing, you can close the unsigned listing draft or the unpaid order draft and fill it in again. The service checks the chain first. If a transaction preview was generated, wait until it expires and check again. If you already signed, refresh the original order and check whether it was included. Closing a draft cannot cancel a transaction already sent. If the contract query height is behind the block height at the start of the check, the service asks you to try again later.
 
-**清空前对账**。买家付款后立即关页，服务端有可能仍把订单显示为待付款。卖家清空工作区前，先在 ME 下架并确认入块，再到「订单」点「同步测试网订单」，结清仍在托管或验收中的交易。服务使用下架交易所在区块作为检查起点。尚未核对至该高度的付款草稿会阻止清空。确认未付款的草稿不会继续占用卖家的执行版本。同步每批最多核对六笔按次订单，订单较多时可重复操作。
+**Reconcile before clearing.** If a buyer closes the page right after paying, the server may still show the order as unpaid. Before clearing the workspace, the seller first delists on ME and confirms inclusion, then clicks **Sync testnet orders** under **Orders** and settles any trade still in escrow or under review. The service starts checking from the block of the delisting transaction. Payment drafts not yet checked up to that height block clearing. Drafts confirmed as unpaid no longer hold the seller's execution version. Each sync checks up to six per-use orders; repeat it for more.
 
-**浏览器核验**。ME 订单页通过 Web Crypto 对照固定公钥验证两类 Ed25519 签名，重算条款、输入和建议正文对应的摘要。买家私有核对材料只随已登录请求返回，结果盐仅在已确认交付后提供，不进入公开 ME 回执。正文核验失败会关闭放款和发送结果入口。若链上状态允许，仍可退款。浏览器须支持 Ed25519。这里仍然依赖站点所提供的应用代码及其配置，独立核对公开交易可另用上面的命令。
+**Browser verification.** The ME order page uses Web Crypto to verify both kinds of Ed25519 signature against the pinned key, and recomputes the digests of the terms, input and recommendation text. The buyer's private check material is returned only with signed-in requests; the result salt is provided only after delivery is confirmed and never enters the public ME receipt. If text verification fails, payout and result sending are disabled, though a refund is still possible if the chain state allows it. The browser must support Ed25519. This still relies on the application code and configuration the site serves; use the command above to check public transactions independently.
 
-如果没有配置，网页仍允许本机模拟并提供只读历史核验。设置 `PRAXIS_PRIVATE_SKILLS=0` 会停用新的私有执行。不要在未完成订单时关闭执行服务。链上状态暂不一致、节点不可用或已签名但页面未更新时，先刷新原单并核对交易哈希，避免重复签名。失去服务签名密钥时新执行会被拒绝，原实例的已托管订单仍按合约退款规则处理。失去订单数据库、加密密钥或原始版本时，仅靠公开承诺无法恢复正文。
+Without this configuration, the web app still allows local simulation and read-only historical verification. Setting `PRAXIS_PRIVATE_SKILLS=0` disables new private executions. Don't shut down the execution service while orders are open. If the chain state is briefly inconsistent, a node is down, or you signed but the page has not updated, refresh the original order and check the transaction hash first, to avoid signing twice. If the service signing key is lost, new executions are rejected, and orders already in escrow on the original instance still follow the contract's refund rules. If the order database, encryption keys or original version are lost, the public commitments alone cannot recover the content.
 
-## 审查代码
+## Reviewing the code
 
-- [发布入口](../../apps/studio/src/call-skills.mjs)将试算、作者确认、条款承诺和加密快照绑定到同一版本。十分钟核对票据只在本次登录有效，客户端无法自行替换价格或声明已经通过外部评审。
-- [ME 订单](../../apps/studio/src/me-call-orders.mjs)在每个写操作前核实角色、交易步骤、交付期限和链上状态。只向买家在最新核验通过后提供正文。卖家执行后、签名交付前只能看到摘要和回执。
-- [买家侧核验](../../apps/studio/web/views/me-proof.js)用固定字段顺序重建链上签名消息和本次输入、输出承诺。英文页面保留可展开的签名原文。
-- [合约核验](../../packages/exchange/testnet.mjs)检查实例与交易历史。[签名前核对](../../apps/studio/web/views/me-sign.js)根据预览重建钱包消息，检查公开字段、回执、签名账户、网络、费用与待签字节。
-- [回归测试](../../apps/studio/test/me-call.test.mjs)使用合成身份、内存节点和固定 Wasm。[浏览器测试](../../tests/e2e/pay-per-use.test.mjs)验证桌面卖家、手机买家和钱包预览。
+- The [publish entry point](../../apps/studio/src/call-skills.mjs) binds the preview, the author's confirmation, the terms commitment and the encrypted snapshot to one version. The ten-minute check ticket is valid only for the current session, so a client cannot swap the price or claim to have passed an external review.
+- [ME orders](../../apps/studio/src/me-call-orders.mjs) check the role, transaction step, delivery deadline and on-chain state before every write, and give the text only to the buyer after the latest verification passes. After execution and before the signed delivery, the seller sees only the digest and receipt.
+- [Buyer-side verification](../../apps/studio/web/views/me-proof.js) rebuilds the on-chain signed message and this order's input and output commitments in a fixed field order. The English page keeps the expandable signed text.
+- [Contract checks](../../packages/exchange/testnet.mjs) inspect the instance and transaction history. [Pre-signing checks](../../apps/studio/web/views/me-sign.js) rebuild the wallet message from the preview and check public fields, receipts, the signing account, network, fees and the bytes to be signed.
+- [Regression tests](../../apps/studio/test/me-call.test.mjs) use synthetic identities, an in-memory node and pinned Wasm. [Browser tests](../../tests/e2e/pay-per-use.test.mjs) cover the desktop seller, the mobile buyer and the wallet preview.
 
-审查时可以先看两个问题。卖家重复点击「执行核准版本」时，哪个事务保证第二次取回同一份回执？买家拿到一份已退款订单的旧回执时，客户端依据什么拒绝领取结果？
+Two good questions to start a review: when the seller clicks **Run approved version** twice, which transaction ensures the second click gets the same receipt? When a buyer holds an old receipt from a refunded order, what does the client use to refuse collection?
 
-服务签名能证明对应的服务对这个版本和这个结果作了承诺。它无法证明原创、判断正确或执行环境从未被控制。用户能复制已经见到的建议，也可能通过多次购买推断规则。对需要完全离线使用的文件，平台只做有限的同站查重。
+A service signature proves that the service committed to this version and this result. It cannot prove originality, a correct judgment or that the execution environment was never compromised. Users can copy advice they have seen and might infer the rules by buying many times. For files that must work fully offline, the platform only does limited same-site duplicate checks.

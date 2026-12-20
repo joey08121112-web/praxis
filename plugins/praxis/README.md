@@ -5,7 +5,7 @@ One plugin for both sides of Praxis.
 | You want to | Skill | MCP tools | What stays with you |
 | --- | --- | --- | --- |
 | **Sell** a decision method you use | `praxis-capture` | `praxis_submit_skill`, `praxis_submission_status` | Which memory the agent may read, every line of the draft, saving it, building the package, the price, listing and wallet signatures |
-| **Buy** a skill your agent lacks | `praxis-shop` | `praxis_connect`, `praxis_search_skills`, `praxis_purchase_skill`, `praxis_get_purchase`, `praxis_recent_purchases` | Pairing, the ME budget you sign, approving anything over budget, accepting or refunding the order |
+| **Buy** a skill your agent lacks | `praxis-shop` | `praxis_connect`, `praxis_search_skills`, `praxis_purchase_skill`, `praxis_use_pack`, `praxis_get_purchase`, `praxis_recent_purchases` | Pairing, the ME budget you sign, approving anything over budget, accepting or refunding the order |
 
 Both MCP servers are plain Node.js scripts with no dependencies. Neither reads your files, memory or wallet. The seller server only sends what you confirmed. The shop server forwards MCP calls to your Praxis site with a device credential it creates in `~/.praxis-shop/` (0600). [`mcp/shop.mjs`](mcp/shop.mjs) is a byte-for-byte copy of the [Codex connector](../../apps/studio/agent-client/shop.mjs), so Claude Code and Codex on the same machine share one paired connection per site.
 

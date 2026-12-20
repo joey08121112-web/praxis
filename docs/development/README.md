@@ -1,6 +1,8 @@
 # 开发指南
 
-需要在线演示时请看 [Render 启动与验收](../decisions/render-demo.md)。执行 `npm run demo:render` 可在本机预览独立的临时体验环境，包含 12 份示例技能。本机预览不读取智谱密钥。真实调用的准备与撤销见[智谱采访追问](../decisions/render-demo.md#可选的智谱采访追问)。
+新增技能类型或修改用量时，请参见[单次、次数套餐和私有 SKILL.md](pay-per-use.zh-CN.md)及[采购 MCP](../architecture/mcp-flow.md#agent-采购-mcp)。先跑 `node --test apps/studio/test/call-packs.test.mjs tests/e2e/pay-per-use.test.mjs`，再跑完整测试。
+
+需要在线演示时请看 [Render 启动与验收](../decisions/render-demo.md)。执行 `npm run demo:render` 可在本机预览独立的临时体验环境，包含 10 份按次示例技能。本机预览不读取智谱密钥。真实调用的准备与撤销见[智谱采访追问](../decisions/render-demo.md#可选的智谱采访追问)。
 
 改动预置技能时，运行 `node --test apps/studio/test/sample-skills.test.mjs tests/e2e/online-demo.test.mjs`，检查重复初始化、卖家标识、购买和退款。普通沙盒默认不加载这批技能。
 
@@ -70,7 +72,7 @@ node scripts/skill-lab/exchange_probe.mjs
 
 [完整操作与验收](agent-shopping.md)覆盖 Codex 配对、ME 分项限额、人工超额、自动交付、退款、失联和撤销。`npm run mcp:shop:install` 安装本机连接器。`npm run test:shop:codex` 在临时 HOME 驱动 Codex 与浏览器，`npm run test:shop:chain` 在本机单独创建 ME 链，两者均不需要用户钱包或模型调用。普通回归使用 `npm test`、`npm run test:e2e`。独立持久站点用 `npm run start:site`，免费体验版保留逐笔签名。
 
-本机 `med` 可通过[授权参数文件](agent-shopping.md#用本机-med-签署或撤销委托)签署、撤销授权。`npm run test:shop:chain` 还用临时的隔离测试密钥环对三种交易进行离线编解码和签名核对。公网购买后的独立查单与对账见 [ME 实购记录](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)。
+本机 `med` 可通过[授权参数文件](agent-shopping.zh-CN.md#用本机-med-签署或撤销委托)签署、撤销授权。`npm run test:shop:chain` 还用临时的隔离测试密钥环对三种交易进行离线编解码和签名核对。公网购买后的独立查单与对账见 [ME 实购记录](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)。
 
 ## 个人 Agent 的两个入口
 
@@ -119,9 +121,12 @@ node --test tests/unit/personal-agent.test.mjs tests/unit/codex-personal.test.mj
 - `npm run try:call` 打开临时双账号试用。附加 `-- --check` 可无界面走通发布、购买、核验和结算。
 - `node --test apps/studio/test/call-skills.test.mjs apps/studio/test/me-call.test.mjs` 覆盖逐项核准、防重、角色、离线、验签、交付、退款和逾期。临时服务公钥与合约由测试创建。实际执行 code 199 对应的本地 Wasm，无有效钱包签名或网络广播。
 - `node --test tests/e2e/pay-per-use.test.mjs` 走桌面与手机页面，含合成钱包、预览核对与公开订单查询。
+- `node --test apps/studio/test/per-use-only.test.mjs` 覆盖默认的按次专用行为：文件上架与购买返回 410，市场只列按次商品，体验版 10 份按次示例可购买并交付一次结果。
 - [按次交易指南](pay-per-use.md)说明如何只读复核一笔真实 ME 历史订单，以及如何为持久化 Studio 配置新单。首次初始化仅供运营者手动执行。
 
 ## 文件交易与测试网核对
+
+文件出售默认停用。服务端读取 `PRAXIS_FILE_SALES=1` 才开放文件上架、购买、转发到 ME 和 Agent 采购中的文件商品；`npm run dev`、`npm run sandbox` 和独立站点都沿用该变量。依赖文件流程的回归测试在 `exchange-fixture.mjs`、`sample-skills.test.mjs`、`market-site.test.mjs` 和 `tests/e2e/online-demo.test.mjs` 中显式开启。已购文件在开关关闭时仍可查看和下载。
 
 - `node --test apps/studio/test/me-file.test.mjs` 使用临时库、合成钱包和内存 Wasm。覆盖权限、错误金额、重签报价、重启、索引缺失、原始交易篡改、领取与交付、交付后退款、复购放款、下架和超时处理。
 - `node --test tests/e2e/me-file.test.mjs` 在桌面和窄屏 Chrome 走完整页面。预览中的命令、交易或手续费字节与实际请求不同，会在签名前中止。注入的钱包替身将合成交易字节交给测试适配器。测试禁止真实钱包和广播。遇到多进程 Chrome 资源冲突，可用 `node --test --test-concurrency=1 tests/e2e/*.test.mjs` 逐组执行。
