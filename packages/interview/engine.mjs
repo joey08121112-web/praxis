@@ -63,6 +63,13 @@ export function startInterview({ id, topic, language, origin = { type: 'open' },
   return ask(state, null, now, adapter)
 }
 
+// 对话外补进了内容（例如本人上传的资料）之后：接着问第一个还没聊到的环节，环节都齐了就进入整理。
+export function advance(prev, { now = new Date().toISOString(), adapter = scriptedAdapter } = {}) {
+  const state = structuredClone(prev)
+  if (state.status !== 'active') return state
+  return ask(state, null, now, adapter, undefined, true)
+}
+
 function nextSlot(state) {
   return SLOTS.find(s => !state.slots[s.key] || state.slots[s.key].status === 'partial')?.key
 }
