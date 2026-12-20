@@ -1,0 +1,11 @@
+.agent-connect { min-height: 60vh; display: grid; place-items: center; min-width: 0; }
+.agent-connect h1 { font-size: 24px; }
+.agent-connect input { letter-spacing: .16em; font-variant-numeric: tabular-nums; }
+.agent-install { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.agent-install [aria-live]:empty { display: none; }
+.agent-install .notice, .agent-install details[open] > * + * { margin-top: 6px; }
+.agent-install .notice > * + * { margin-top: 5px; }
+.agent-install summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.agent-install details { font-size: 14px; }
+.agent-install details code { display: block; background: var(--hover); padding: 6px 10px; border-radius: 6px; user-select: all; }
+.agent-install .btn { white-space: normal; }
