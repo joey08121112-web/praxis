@@ -131,7 +131,7 @@ test('体验站只对登录买家交付一次判断，作者源包不可下载�
   assert.equal(proof.state.remaining, 0)
 })
 
-test('线上采访只允许本人确认后发送固定目标与短摘录，网页与导出不携带配置或推理内容', async t => {
+test('线上采访只允许本人确认并带对话凭证后发送最近对话与本轮目标，网页与导出不携带配置或推理内容', async t => {
   const marker = randomUUID(), reasoning = randomUUID()
   const seen = []
   const ask = openGlm({ ZHIPU_API_KEY: marker }, { request: async (url, options) => {
@@ -144,11 +144,17 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   const opening = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。' + '甲'.repeat(300) + '未发送的结尾'
   const iv = await alice('interviews', { type: 'open', opening })
   const path = 'interviews/' + iv.id + '/question'
-  const body = { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM }
+  const body = { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM, conversation: iv.conversation }
+  assert.match(iv.conversation, /^[\w-]{43}$/)
+  assert.equal(iv.thread, undefined, '线程编号不下发')
   assert.deepEqual(iv.cloudAI, { available: true, eligible: true, engine: GLM })
   assert.equal(iv.localAI, undefined)
   await bob(path, body, 404)
-  await alice(path, { confirmed: true, turnVersion: iv.turnVersion }, 400)
+  await alice(path, { confirmed: true, turnVersion: iv.turnVersion, conversation: iv.conversation }, 400)
+  await alice(path, { ...body, conversation: undefined }, 400)
+  const other = await alice('interviews', { type: 'open', opening: '另一次对话：我审核过一笔小额退货。' })
+  await alice(path, { ...body, conversation: other.conversation }, 409)
+  await alice('interviews/' + iv.id + '/answer', { type: 'text', text: '串到别的对话', turnVersion: iv.turnVersion, conversation: other.conversation }, 409)
   await alice(path, { ...body, confirmed: false }, 400)
   await alice(path, { ...body, model: GLM }, 400)
   await alice(path, { ...body, turnVersion: iv.turnVersion + 1 }, 409)
@@ -156,12 +162,12 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   for (const text of [opening + ' contact@example.invalid', opening + ' 这是秘钥', opening + ' 这是我的电话：13000000000']) {
     const item = await alice('interviews', { type: 'open', opening: text })
     assert.equal(item.cloudAI.eligible, false)
-    await alice('interviews/' + item.id + '/question', { ...body, turnVersion: item.turnVersion }, 409)
+    await alice('interviews/' + item.id + '/question', { ...body, turnVersion: item.turnVersion, conversation: item.conversation }, 409)
   }
   const memo = await alice('memories', { text: '遇到报表需求，我会先看有没有真正使用的人。', confirmed: true })
   const privateIv = await alice('interviews', { type: 'memory', memoryId: memo.id })
   assert.equal(privateIv.cloudAI, undefined)
-  await alice('interviews/' + privateIv.id + '/question', { ...body, turnVersion: privateIv.turnVersion }, 409)
+  await alice('interviews/' + privateIv.id + '/question', { ...body, turnVersion: privateIv.turnVersion, conversation: privateIv.conversation }, 409)
   assert.equal(seen.length, 0)
   const answer = await alice(path, body)
   assert.ok(answer.changed)
@@ -177,7 +183,8 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   const payload = JSON.parse(options.body)
   assert.equal(payload.model, 'glm-5.3-flash')
   assert.equal(payload.messages.length, 2)
-  assert.deepEqual(JSON.parse(payload.messages[1].content), { 目标: '了解最先注意到的事实或信号', 回答摘录: opening.slice(0, 300) })
+  assert.match(payload.messages[0].content, /本轮目标：了解最先注意到的事实或信号/)
+  assert.deepEqual(payload.messages[1], { role: 'user', content: opening })
   assert.equal(payload.thinking.type, 'enabled')
   assert.equal(payload.reasoning_effort, 'low')
   assert.equal(payload.max_tokens, 1024)
@@ -187,26 +194,29 @@ test('线上采访只允许本人确认后发送固定目标与短摘录，网�
   }
 })
 
-test('英文智谱只发送目标与短摘录，不合规回应保留英文规则问题', async t => {
+test('英文开场识别为英文对话，智谱只用英文回复，夹带中文时重写一次仍不合规则保留英文规则问题', async t => {
   const opening = 'I reviewed a refund request when the customer called about a duplicate charge.'
   const reply = 'You mentioned "a duplicate charge". What did you notice first?'
   const sent = []
   const ask = openGlm({ ZHIPU_API_KEY: randomUUID() }, { request: async (_, options) => {
     sent.push(JSON.parse(options.body).messages)
-    const content = sent.length === 1 ? reply : 'You mentioned "invented evidence". What did you notice first?'
+    const content = sent.length === 1 ? reply : '你提到 duplicate charge. What did you notice first?'
     return Response.json({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] })
   } })
   const { account } = await instance(t, ask)
   const alice = await account()
-  const chat = { type: 'open', opening, language: 'en' }
+  const chat = { type: 'open', opening, language: 'zh' }
   const turn = async () => {
     const iv = await alice('interviews', chat)
-    return alice('interviews/' + iv.id + '/question', { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM })
+    assert.equal(iv.language, 'en', '按开场这句话识别语言，不按界面语言')
+    return alice('interviews/' + iv.id + '/question', { confirmed: true, turnVersion: iv.turnVersion, cloudConsent: GLM, conversation: iv.conversation })
   }
   assert.equal((await turn()).interview.turns.at(-1).text, reply)
-  assert.match(sent[0][0].content, /in English/)
-  assert.deepEqual(JSON.parse(sent[0][1].content), { 目标: 'Ask what detail or signal they noticed first', 回答摘录: opening })
+  assert.match(sent[0][0].content, /Goal for this turn: Ask what detail or signal they noticed first/)
+  assert.match(sent[0][0].content, /Reply in English only/)
+  assert.deepEqual(sent[0][1], { role: 'user', content: opening })
   const fallback = await turn()
+  assert.equal(sent.length, 3, '夹带中文时重写一次')
   assert.equal(fallback.changed, false)
   assert.match(fallback.interview.turns.at(-1).text, /What did you notice first\?$/)
   assert.equal((await alice('interviews', { ...chat, opening: opening + ' My password is private.' })).cloudAI.eligible, false)

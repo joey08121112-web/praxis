@@ -37,7 +37,7 @@ function buildFor(store, input) {
       !draft.capabilityId && pkg && pkg.turnVersion === draft.turnVersion && pkg.digest === s.digest, expired)
     // 只读取本人已确认的编译字段。市场 ZIP 不能直接作为可执行的私有版本。
     const criteria = JSON.parse(pkg.files['references/criteria.json'])
-    const original = compile(criteria, { market: true, language: draft.language })
+    const original = compile(criteria, { market: true, language: draft.language, conversation: pkg.conversation })
     must(original.digest === s.digest && equal(pkg.files, original.files), expired)
     const build = compile(criteria)
     must(build.files['references/policy.json'] || criteria.steps?.length,

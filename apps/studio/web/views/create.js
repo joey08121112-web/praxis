@@ -97,7 +97,7 @@ export default async function create(id) {
     }
   }
 
-  // 智谱只在云端服务中可用。开启时每轮把上一条回答的前 300 字和本轮目标发给智谱，失败时保留规则回应。
+  // 智谱只在云端服务中可用。开启时每轮把最近 50 轮对话和本轮目标发给智谱，回复经过语言与内容过滤，失败时保留规则回应。
   const cloud = () => onlineDemo && cloudAI?.engine === GLM && cloudChoice
   const stop = () => pending?.abort()
   window.addEventListener('hashchange', stop, { once: true })
@@ -107,7 +107,7 @@ export default async function create(id) {
     const request = new AbortController()
     pending = request
     try {
-      const r = await api('interviews/' + next.id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM }, { signal: request.signal })
+      const r = await api('interviews/' + next.id + '/question', { turnVersion: next.turnVersion, confirmed: true, cloudConsent: GLM, conversation: next.conversation }, { signal: request.signal })
       return request.signal.aborted ? next : r.interview
     } catch {
       return request.signal.aborted ? next : await api('interviews/' + next.id).catch(() => next)
@@ -201,7 +201,7 @@ export default async function create(id) {
   }
   function send(input, text) {
     return run({ text, meta: !['text', 'choice'].includes(input.type) }, async () => {
-      if (iv) return api('interviews/' + iv.id + '/answer', { ...input, turnVersion: iv.turnVersion })
+      if (iv) return api('interviews/' + iv.id + '/answer', { ...input, turnVersion: iv.turnVersion, ...(iv.conversation ? { conversation: iv.conversation } : {}) })
       // 第一句话就是这次的真实经历：此时才创建对话，地址换成对话编号，刷新后还能回来。
       const created = await api('interviews', { type: 'open', opening: input.text, language: t('en', 'zh') })
       if (root.isConnected) {
@@ -259,8 +259,8 @@ export default async function create(id) {
             onclick: () => revise({ field: k, mode: 'remove', ...(list ? { index: i } : {}) }, null) }, '×'))))))
     const out = [ai(h('p', {}, t('Here’s what I took away from our chat. Did I get it right?', '谢谢你，我把刚才聊的整理了一下。看看我理解得对不对：')), h('div', { class: 'sum' }, items),
       iv.package || iv.listedSkill ? null : h('p', { class: 'hint' }, iv.attachments?.length
-        ? t('I’ve used only your answers and the files you attached. Click × to remove an item or tell me what to add.', '只记了你说过的话和你上传的资料。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。')
-        : t('I’ve used only your answers. Click × to remove an item or tell me what to add.', '只记了你自己说过的话。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。')))]
+        ? t(`I’ve used only your answers and the files you attached. Click × to remove an item or tell me what to add. The package will also include all ${doc.answers ?? 0} of your answers as a full transcript.`, '只记了你说过的话和你上传的资料。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。技能包还会附上这次对话的全部 ' + (doc.answers ?? 0) + ' 次回答。')
+        : t(`I’ve used only your answers. Click × to remove an item or tell me what to add. The package will also include all ${doc.answers ?? 0} of your answers as a full transcript.`, '只记了你自己说过的话。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。技能包还会附上这次对话的全部 ' + (doc.answers ?? 0) + ' 次回答。')))]
     const missing = lacking(doc.fields)
     if (iv.listedSkill) out.push(ai(t('This skill is already listed.', '这份技能已经上架了。'), h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, t('View skill', '查看技能')))))
     else if (iv.package) out.push(packageCard(iv.package, doc))
@@ -373,7 +373,7 @@ export default async function create(id) {
     const consent = onlineDemo && cloudAI?.engine === GLM && !reviewing
       ? h('label', { class: 'consent' },
         h('input', { type: 'checkbox', checked: cloudChoice, onchange: e => { cloudChoice = e.currentTarget.checked; if (!cloudChoice) stop() } }),
-        h('span', {}, t('Use Zhipu AI for more natural follow-ups. Each turn sends the first 300 characters of your last answer and the next question’s goal to Zhipu GLM-5.3-Flash. When you attach a file, the first 12,000 characters of its text are sent to Zhipu to pick out key points. Keep personal and confidential information out of your answers and files. Turn this off to use preset questions and rule-based reading.', '用智谱 AI 让对话更自然。开启时，每轮把你上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5.3-Flash；添加附件时把资料正文的前 12,000 字发给智谱摘取要点。请勿输入或上传个人信息、机密内容；关掉后按规则提问和读取资料。')))
+        h('span', {}, t('Use Zhipu AI for guided follow-ups. Each turn sends up to the last 50 rounds of this chat and the next question’s goal to Zhipu GLM-5.3-Flash. Answers that look personal or sensitive are left out. When you attach a file, the first 12,000 characters of its text are sent to Zhipu to pick out key points. Keep personal and confidential information out of your answers and files. Turn this off to use preset questions and rule-based reading.', '用智谱 AI 引导对话。开启时，每轮把这次对话最近 50 轮内容和本轮提问目标发给智谱 GLM-5.3-Flash，疑似含个人或敏感信息的回答不会发送；添加附件时把资料正文的前 12,000 字发给智谱摘取要点。请勿输入或上传个人信息、机密内容，关掉后按规则提问和读取资料。')))
       : null
     const clip = h('button', { type: 'button', class: 'attach', disabled: !canAttach(), 'aria-label': t('Attach a file (PDF, Word, Markdown, TXT)', '添加附件（PDF、Word、Markdown、TXT）'),
       title: t('Attach a file (PDF, Word, Markdown, TXT)', '添加附件（PDF、Word、Markdown、TXT）'), onclick: () => picker.click() }, svg('clip'))

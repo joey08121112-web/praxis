@@ -9,7 +9,8 @@ import { versioned, revise, calibration } from './revisions.mjs'
 import { privateSkills } from './private-skills.mjs'
 import { skillSale } from './skill-sale.mjs'
 import { GLM } from './glm.mjs'
-import { followUp, excerpt } from './local-questions.mjs'
+import { followUp, excerpt, cloudEligible } from './local-questions.mjs'
+import { ensureThread, conversationToken, verifyConversation, detectLanguage } from './dialog.mjs'
 import { sampleDiscoveries, sampleCatalog } from './samples.mjs'
 import { createTrade, PRICE_MIN, PRICE_MAX } from './trade.mjs'
 import { CHAIN, localIdentity, sampleDid, passport } from './ledger.mjs'
@@ -166,14 +167,16 @@ export function createService(store, links, clock = () => new Date().toISOString
 
   // ───────── 采访 ─────────
   // 技能包只回传清单和摘要，ZIP 留在服务端，上架时原样使用。
-  const packageView = p => ({ name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at, perCall: enabled })
+  const packageView = p => ({ answers: p.conversation?.length ?? 0, name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at, perCall: enabled })
   function view(state) {
     const { package: pkg, ...rest } = state
-    const out = { ...rest, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
+    const { thread, ...shown } = rest
+    // 对话凭证：绑定当前账号、这次对话和它的线程。之后的回答与 AI 追问都要带上。
+    const out = { ...shown, conversation: thread ? conversationToken(scope.user().id, state) : undefined, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
     if (pkg && pkg.turnVersion === state.turnVersion) out.package = packageView(pkg)
     if (scope.model && ['open', 'topic', 'discovery', 'document'].includes(state.origin.type)) {
       const cloud = scope.model.engine === GLM
-      const ai = { available: true, eligible: !!excerpt(state, cloud) }
+      const ai = { available: true, eligible: cloud ? cloudEligible(state) : !!excerpt(state, false) }
       if (cloud) out.cloudAI = { ...ai, engine: GLM }
       else out.localAI = ai
     }
@@ -190,7 +193,9 @@ export function createService(store, links, clock = () => new Date().toISOString
     let args
     if (from.type === 'open') {
       must(String(from.opening || '').trim(), '先说一句你的经历吧', 400)
-      args = { topic: {}, language: from.language, opening: String(from.opening).slice(0, 2000) }
+      // 识别本人用的语言：能判断时以开场这句话为准，判断不了才用界面语言。
+      const opening = String(from.opening).slice(0, 2000)
+      args = { topic: {}, language: detectLanguage(opening) ?? from.language, opening }
     } else if (from.type === 'discovery') {
       const d = store.get('discovery', from.id)
       must(d, '这条发现不存在', 404)
@@ -237,6 +242,7 @@ export function createService(store, links, clock = () => new Date().toISOString
     const state = startInterview({ id, now, origin: { type: from.type }, ...args })
     state.agentId = scope.user().agent.id
     state.turnVersion = 1
+    ensureThread(state)
     store.put('interview', id, state)
     log('开始了一次采访：' + state.topic.title, '#/interview/' + id)
     return view(state)
@@ -278,6 +284,8 @@ export function createService(store, links, clock = () => new Date().toISOString
     const s = store.get('interview', id)
     must(s, '采访不存在', 404)
     s.turnVersion ??= 1
+    // 旧对话补一个线程编号，之后凭证固定。
+    if (!s.thread) { ensureThread(s); store.put('interview', id, s) }
     return s
   }
   async function localQuestion(id, body, { active, signal }) {
@@ -303,6 +311,9 @@ export function createService(store, links, clock = () => new Date().toISOString
     return view(next)
   }
   const answer = (id, input) => step(id, s => {
+    if (input?.conversation !== undefined) must(verifyConversation(scope.user().id, s, input.conversation), '对话凭证不匹配，请刷新后继续', 409)
+    const { conversation, ...rest } = input
+    input = rest
     must(['text', 'choice', 'skip', 'stuck', 'rephrase'].includes(input?.type), '无效的回答', 400)
     if (input.type === 'choice') {
       const question = s.turns.at(-1)
@@ -873,8 +884,8 @@ export function createService(store, links, clock = () => new Date().toISOString
       must(!s.listedSkill, '这次对话已经上架', 409)
       const result = buildPackage(s, body, clock())
       if (result.issues) return { issues: result.issues }
-      const { build, zip } = result
-      const pkg = { name: build.name, digest: build.digest, compiler: build.compiler, files: build.files,
+      const { build, zip, conversation } = result
+      const pkg = { name: build.name, digest: build.digest, compiler: build.compiler, files: build.files, conversation,
         zip: zip.toString('base64'), size: zip.length, turnVersion: s.turnVersion, at: clock() }
       store.put('interview', id, { ...s, package: pkg, updatedAt: pkg.at })
       return { issues: [], package: packageView(pkg) }

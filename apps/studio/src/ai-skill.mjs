@@ -18,6 +18,20 @@ const empty = v => Array.isArray(v) ? !v.length : !v
 
 export const LABELS = { scenario: '适用场景', signals: '关键信号', logic: '决策逻辑', exceptions: '例外情况', steps: '执行步骤', basis: '判断依据' }
 
+// 本人在这次对话中的每一次回答（连同当时的问题），按顺序收进技能包的完整对话。
+export function transcript(interview) {
+  const rows = []
+  let question = ''
+  for (const t of interview.turns) {
+    if (t.role === 'ai' && t.kind === 'question') question = t.text
+    else if (t.role === 'user' && ['text', 'choice', 'revise'].includes(t.kind) && String(t.text || '').trim()) {
+      rows.push({ question, answer: t.text })
+      question = ''
+    }
+  }
+  return rows
+}
+
 export function skillDraft(interview, now) {
   const d = draftFromInterview(interview, now)
   const named = d.name && d.name !== PLACEHOLDER ? d.name : interview.topic.title || PLACEHOLDER
@@ -32,7 +46,8 @@ export function skillDraft(interview, now) {
     summary: en ? clip(tidy(summary), 499) : clip(tidy(d.description), 500),
     fields,
     provenance: Object.fromEntries(FIELD_KEYS.filter(k => d.provenance?.[k]).map(k => [k, d.provenance[k]])),
-    missing: REQUIRED.filter(k => empty(fields[k]))
+    missing: REQUIRED.filter(k => empty(fields[k])),
+    answers: transcript(interview).length
   }
 }
 
@@ -96,6 +111,7 @@ export function buildPackage(interview, body, now) {
   }
   const { criteria, issues } = selection(cap, { includeSteps: cap.steps.length > 0, includeBasis: !!cap.basis })
   if (issues.length) return { issues }
-  const build = compile(criteria, { market: true, language: interview.language })
-  return { build, zip: archive(build) }
+  const conversation = transcript(interview)
+  const build = compile(criteria, { market: true, language: interview.language, conversation })
+  return { build, zip: archive(build), conversation }
 }

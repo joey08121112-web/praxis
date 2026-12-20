@@ -1,7 +1,7 @@
 // 只为已校验的构建生成小型 ZIP。固定日期、只存储、不解包，不接触磁盘或用户提供的文件路径。
 import { crc32 } from 'node:zlib'
 
-const paths = new Set(['SKILL.md', 'references/criteria.json', 'references/policy.json'])
+const paths = new Set(['SKILL.md', 'references/criteria.json', 'references/policy.json', 'references/conversation.md'])
 export function archive({ name, files }) {
   if (!/^praxis-(?:guide|choice|qa|returns)-[a-f0-9]{12}$/.test(name)) throw Error('无效的包名')
   return zip(name, files, paths)

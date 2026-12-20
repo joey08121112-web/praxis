@@ -6,6 +6,8 @@ import { parse } from './errors.mjs'
 const line = max => z.string().trim().max(max).refine(s => s.isWellFormed())
 const required = max => line(max).refine(Boolean)
 const turnVersion = z.int().positive().optional()
+// 对话凭证（服务端签发，绑定账号、对话与线程），回答时一并提交。
+const conversation = z.string().length(43).optional()
 const contentRevision = z.int().positive().optional()
 const fieldTypes = Object.fromEntries(FIELDS.filter(f => f.key !== 'cases').map(f =>
   [f.key, f.list ? z.union([line(2000), z.array(line(2000)).max(12)]) : line(600)]))
@@ -18,10 +20,10 @@ const start = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('topic'), title: required(60) })
 ])
 const response = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('text'), text: required(2000), turnVersion }),
-  z.strictObject({ type: z.literal('choice'), turnVersion, other: line(600).optional(),
+  z.strictObject({ type: z.literal('text'), text: required(2000), turnVersion, conversation }),
+  z.strictObject({ type: z.literal('choice'), turnVersion, conversation, other: line(600).optional(),
     choices: z.array(z.union([required(600), z.int().nonnegative()])).min(1).max(12) }),
-  z.strictObject({ type: z.enum(['skip', 'stuck', 'rephrase']), turnVersion })
+  z.strictObject({ type: z.enum(['skip', 'stuck', 'rephrase']), turnVersion, conversation })
 ])
 const save = z.strictObject({ verdict: z.enum(['accurate', 'wrong']), turnVersion, note: line(400).optional(),
   edits: z.strictObject(fieldTypes).partial().optional() })
