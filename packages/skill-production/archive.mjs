@@ -4,6 +4,18 @@ import { crc32 } from 'node:zlib'
 const paths = new Set(['SKILL.md', 'references/criteria.json', 'references/policy.json'])
 export function archive({ name, files }) {
   if (!/^praxis-(?:guide|choice|qa|returns)-[a-f0-9]{12}$/.test(name)) throw Error('无效的包名')
+  return zip(name, files, paths)
+}
+
+// 按次客户端单独限定目录和文件，不能借此把卖家的规则、示例或自定义脚本带入安装包。
+const clientPaths = new Set(['SKILL.md', 'manifest.json', 'scripts/invoke.mjs'])
+export function clientArchive({ name, files }) {
+  if (!/^praxis-call-(?:guide|choice|qa|returns)-[a-f0-9]{16}$/.test(name) ||
+      Object.keys(files).length !== clientPaths.size) throw Error('无效的客户端包')
+  return zip(name, files, clientPaths)
+}
+
+function zip(name, files, paths) {
   const local = [], index = []
   let offset = 0
   for (const path of Object.keys(files).sort()) {
