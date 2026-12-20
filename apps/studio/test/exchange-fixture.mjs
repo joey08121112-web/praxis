@@ -60,7 +60,8 @@ export async function publishExample(seller, execution = { mode: 'manual' }, pri
   return { path, itemId: 'cap-' + approved.id, passport: submitted.passport.hash, price }
 }
 export async function environment(t, opts = {}) {
-  const env = await sandbox({ seed: false, quiet: true, fixture: false, ...opts })
+  // 这些回归测试仍覆盖旧的文件上架和下载流程，需显式开启。默认关闭的行为见 per-use-only.test.mjs。
+  const env = await sandbox({ seed: false, quiet: true, fixture: false, fileSales: true, ...opts })
   t.after(() => env.close())
   const [seller, buyer, third] = await Promise.all([1, 2, 3].map(() => register(env.origin)))
   return { ...env, seller, buyer, third }

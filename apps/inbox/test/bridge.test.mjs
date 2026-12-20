@@ -6,7 +6,7 @@ import { existsSync, chmodSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sample, example } from '../examples/sample.mjs'
 import { setup } from './harness.mjs'
-import { validate, exportText } from '../src/drafts.mjs'
+import { draftInput, evidenceInput, validate, exportText } from '../src/drafts.mjs'
 
 test('stdio 私有授权文件可用，缺少授权、旧通道名、权限过宽、链接或凭证冲突均拒绝', async t => {
   const { dir, key, connect } = await setup(t)
@@ -123,5 +123,15 @@ test('只读调用 Field 原件 · 读取文件、选句、提炼、两种上限
     assert.deepEqual(results.map(a=>a.action), ['CHECK','CHECK','CHECK','STOP','RETRY','RETRY'])
     assert.deepEqual(results.map(a=>a.maxExtra), [0,0,0,0,1,cap])
     assert(results.every(a=>a.writes===1))
+  }
+})
+
+test('Inbox 私有草稿和证据均拒绝套餐请求、扣次授权与源文件字段', () => {
+  for (const [schema, valid] of [[draftInput,sample], [evidenceInput,{ ...example, draftId:randomUUID() }]]) {
+    assert(schema.safeParse(valid).success)
+    for (const field of [{permission:'use_pack'},{purchaseId:randomUUID()},{passport:'a'.repeat(64)},
+      {facts:{task:'写一份通知'}},{markdown:'# 仅供服务端使用的私有方法'},{uses:3}]) {
+      assert.equal(schema.safeParse({...valid,...field}).success,false)
+    }
   }
 })

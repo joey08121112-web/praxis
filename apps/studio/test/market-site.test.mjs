@@ -21,8 +21,8 @@ test('ME site · only a fixed HTTPS origin and a separate port range',()=>{
 test('ME site · restart retains the pair, authorized purchase and receipt. Only the site routes are exposed',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'praxis-site-test-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
-  const backend=shopNetworks(t)
-  const env={PRAXIS_SITE_ORIGIN:origin,PRAXIS_SITE_PORT:randomInt(24000,45000)}
+  const backend={...shopNetworks(t),skillModel:null}
+  const env={PRAXIS_SITE_ORIGIN:origin,PRAXIS_SITE_PORT:randomInt(24000,45000),PRAXIS_FILE_SALES:'1'}
   let site=await marketSite(env,dir,backend)
   t.after(()=>site.close())
   async function http(path,data,authorization,expected=200,patch={}) {

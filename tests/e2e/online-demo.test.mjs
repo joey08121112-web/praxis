@@ -15,7 +15,8 @@ try { ({ chromium } = require('playwright')) } catch {
   ;({ chromium } = createRequire(join(global, 'index.js'))('playwright'))
 }
 
-async function openDemo(t, { questionModel, sampleSkills = false, startInChinese = true } = {}) {
+// 这些用例覆盖旧的文件上架与文件示例，需显式开启文件出售。默认的按次专用行为见 apps/studio/test/per-use-only.test.mjs。
+async function openDemo(t, { questionModel, sampleSkills = false, startInChinese = true, fileSales = true } = {}) {
   // 暂时保留端口，避免与沙盒内的 Studio、Inbox 争用。
   const host = '127.0.0.1'
   const reserved = createServer().listen(0, host)
@@ -23,7 +24,7 @@ async function openDemo(t, { questionModel, sampleSkills = false, startInChinese
   await once(reserved, 'listening')
   const port = reserved.address().port
   const demoOrigin = 'http://' + host + ':' + port
-  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false, questionModel, sampleSkills })
+  const env = await sandbox({ demoOrigin, quiet: true, fixture: false, seed: false, questionModel, sampleSkills, fileSales })
   t.after(env.close)
   reserved.close()
   await once(reserved, 'close')
@@ -268,10 +269,10 @@ test('Chrome 智谱对话：对话里默认勾选并说明发送内容，智谱�
   const { page, button, check, errors } = await openDemo(t, { questionModel: model })
   await page.getByRole('link', { name: '我的技能' }).click()
   await button('和 AI 对话生成技能').first().click()
-  const consent = page.getByRole('checkbox', { name: /用智谱 AI 让对话更自然/ })
+  const consent = page.getByRole('checkbox', { name: /用智谱 AI 引导对话/ })
   await consent.waitFor()
   assert.equal(await consent.isChecked(), true, '默认勾选')
-  assert.match(await page.locator('.consent').innerText(), /上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5\.3-Flash/)
+  assert.match(await page.locator('.consent').innerText(), /最近 50 轮内容和本轮提问目标发给智谱 GLM-5\.3-Flash/)
   await check('智谱对话')
   const input = page.getByLabel('你的回答')
   const send = async text => {
@@ -283,7 +284,8 @@ test('Chrome 智谱对话：对话里默认勾选并说明发送内容，智谱�
   const answer = '上周我审核一笔退货申请，顾客希望尽快处理小额商品退货。'
   await send(answer)
   await page.getByText('你提到小额商品退货。审核这笔退货申请时，最先引起你注意的是什么？').waitFor()
-  assert.equal(calls[0].excerpt.回答摘录, answer)
+  assert.deepEqual(calls[0].excerpt.messages.at(-1), { role: 'user', content: answer })
+  assert.equal(calls[0].excerpt.task.goal, '了解最先注意到的事实或信号')
   assert.equal(await page.locator('.msg.ai .layer', { hasText: '智谱' }).count(), 1)
 
   // 等待时取消勾选：请求被取消，保留规则回应

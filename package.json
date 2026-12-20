@@ -29,6 +29,7 @@
     "demo:skill": "node scripts/demo-skill-exchange.mjs",
     "start:site": "node scripts/market-site.mjs",
     "mcp:shop:install": "node apps/studio/agent-client/shop.mjs install",
+    "test:skill-model": "node --test scripts/test-skill-model.mjs",
     "test:shop:chain": "node scripts/test-shop-chain.mjs",
     "test:shop:codex": "PRAXIS_SHOP_CODEX_TEST=1 node --test tests/e2e/shop.test.mjs",
     "mcp:buyer": "node apps/studio/scripts/buyer-mcp.mjs",

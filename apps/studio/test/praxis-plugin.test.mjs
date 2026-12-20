@@ -61,7 +61,7 @@ test('从插件目录启动采购连接器：列出五个采购工具，首次�
   proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
   const { tools } = (await rpc('tools/list', {})).result
   assert.deepEqual(tools.map(x => x.name).sort(),
-    ['praxis_connect', 'praxis_get_purchase', 'praxis_purchase_skill', 'praxis_recent_purchases', 'praxis_search_skills'])
+    ['praxis_connect', 'praxis_get_purchase', 'praxis_purchase_skill', 'praxis_recent_purchases', 'praxis_search_skills', 'praxis_use_pack'])
   const connect = (await rpc('tools/call', { name: 'praxis_connect', arguments: {} })).result.structuredContent
   assert.equal(connect.status, 'pairing')
   assert.match(connect.code, /^[A-F0-9]{12}$/)

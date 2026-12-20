@@ -16,7 +16,7 @@ export async function client(t, origin, token = 'shop_' + randomBytes(32).toStri
   await c.connect(new StreamableHTTPClientTransport(new URL('/mcp/shop',origin), {
     requestInit: {headers:{Authorization:'Bearer ' + token},redirect:'error'}
   }))
-  assert.deepEqual((await c.listTools()).tools.map(x => x.name).sort(),['praxis_connect','praxis_get_purchase','praxis_purchase_skill','praxis_recent_purchases','praxis_search_skills'])
+  assert.deepEqual((await c.listTools()).tools.map(x => x.name).sort(),['praxis_connect','praxis_get_purchase','praxis_purchase_skill','praxis_recent_purchases','praxis_search_skills','praxis_use_pack'])
   return async (name,args={},fail=false) => {
     const x = await c.callTool({name:'praxis_' + name,arguments:args})
     assert.equal(!!x.isError,fail, name + ' ' + (x.isError ? x.content[0].text : ''))

@@ -35,7 +35,7 @@ async function demo(t, opts) {
   const { port } = reserved.address()
   reserved.close(); await once(reserved, 'close')
   const origin = 'http://127.0.0.1:' + port
-  const env = await sandbox({ demoOrigin: origin, quiet: true, fixture: false, seed: false, ...opts })
+  const env = await sandbox({ demoOrigin: origin, quiet: true, fixture: false, seed: false, fileSales: true, ...opts })
   t.after(() => env.close())
   env.demo.listen(port, '127.0.0.1')
   await once(env.demo, 'listening')

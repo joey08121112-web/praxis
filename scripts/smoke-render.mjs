@@ -27,7 +27,7 @@ async function smoke() {
   check(local || origin.origin === base.origin, '仅本地测试可以覆盖来源')
   const request = base.protocol === 'https:' ? https : http
   let token
-  async function call(path, data) {
+  async function call(path, data, expected = 200) {
     // fetch 会忽略自定义 Host。使用原生 HTTP 请求模拟代理到回环端口，始终不跟随重定向。
     const headers = { Host: origin.host, Origin: origin.origin }
     if (token) headers.Authorization = 'Bearer ' + token
@@ -39,7 +39,7 @@ async function smoke() {
       req.on('error', reject)
       req.end(JSON.stringify(data))
     })
-    if (response.statusCode !== 200) {
+    if (response.statusCode !== expected) {
       response.destroy()
       throw new SmokeError(path.split('/')[0] + ' HTTP ' + response.statusCode)
     }
@@ -63,44 +63,70 @@ async function smoke() {
       const engine = 'glm-5.3-flash'
       check(demo.cloudAI?.engine === engine && demo.cloudAI.eligible, '当前部署尚未启用智谱追问')
       const result = await call('interviews/' + demo.id + '/question', {
-        confirmed: true, cloudConsent: engine, turnVersion: demo.turnVersion
+        confirmed: true, cloudConsent: engine, turnVersion: demo.turnVersion, conversation: demo.conversation
       })
       check(result.changed && result.interview.turns.at(-1).engine === engine, '本轮沿用规则问题，尚未证实智谱追问可用')
       console.log('已确认采用 GLM-5.3-Flash 的追问')
     }
-    // 主流程：和 AI 对话 → 确认字段 → 编译技能包 → 上架 → 另一个账号托管购买 → 核验合约 → 确认收货 → 下架
-    const chat = await call('interviews', { type: 'topic', title: '冒烟测试：需求是否值得做' })
-    for (const text of answers.slice(0, 3)) await call('interviews/' + chat.id + '/answer', { type: 'text', text })
-    check((await call('interviews/' + chat.id + '/finish', {})).status === 'review', 'AI 对话未能结束')
-    const doc = await call('interviews/' + chat.id + '/skill')
-    const f = doc.fields
-    const fields = { ...f, scenario: f.scenario || '小团队评估新需求', signals: f.signals.length ? f.signals : ['是否有真实用户反复提出'],
-      logic: f.logic.length ? f.logic : [answers[0]], exceptions: f.exceptions.length ? f.exceptions : ['合规要求必须先做'] }
-    const built = await call('interviews/' + chat.id + '/package', { fields })
-    check(!built.issues.length && /^praxis-guide-[a-f0-9]{12}$/.test(built.package.name) && built.package.compiler === 'praxis-market/1', '编译器未生成技能包')
-    check(built.package.files['SKILL.md'].includes('作者的判断方法') && !('zip' in built.package), '技能包内容不符合预期')
-    const skill = await call('skills', { title: '冒烟测试 · ' + doc.title.slice(0, 40), summary: doc.summary, price: 1, category: '其他', interview: chat.id })
-    check(skill.file.name === built.package.name + '.zip' && skill.build?.digest === built.package.digest, '上架版本未承诺编译摘要')
+    const market = await call('skills')
+    check(market.perCall && !market.fileSales && market.items.every(x => x.call && !x.file), '体验站未启用按次市场')
+    check(market.items.filter(x => x.sample).length === 10, '预置的按次商品数量不符')
+    // 用当前轮次和对话凭证提交，不把对话材料交给模型。这里只核对模拟订单。
+    const answer = (iv, text) => call('interviews/' + iv.id + '/answer',
+      { type: 'text', text, turnVersion: iv.turnVersion, conversation: iv.conversation })
+    let chat = await call('interviews', { type: 'topic', title: '冒烟测试：需求是否值得做' })
+    for (const text of answers.slice(0, 3)) chat = await answer(chat, text)
+    const basePath = 'interviews/' + chat.id
+    check((await call(basePath + '/finish', {})).status === 'review', 'AI 对话未能结束')
+    const doc = await call(basePath + '/skill')
+    const fields = { ...doc.fields, scenario: '小团队评估新需求', signals: ['是否有用户反复提出需求', '是否核实过实际使用频率'],
+      logic: ['结合用户数量与每周耗时安排优先级'], exceptions: ['合规要求必须先做'], steps: ['访谈实际使用者', '私有后续核查步骤'] }
+    const built = await call(basePath + '/package', { fields })
+    check(!built.issues.length && /^praxis-guide-[a-f0-9]{12}$/.test(built.package.name) &&
+      built.package.compiler === 'praxis-market/1' && !('zip' in built.package), '编译器未生成私有技能包')
+    const preview = await call('skills/call-preview', { title: '冒烟测试 · 需求核查', summary: '评估团队收到的新需求',
+      limits: '不适用于紧急修复', category: '产品', price: 1, uses: 2,
+      source: { kind: 'interview', id: chat.id, digest: built.package.digest } })
+    check(preview.kind === 'guide' && preview.runs.length === 2 && preview.uses === 2 &&
+      preview.runs.some(x => x.text.includes(fields.steps[0])), '试算结果不符')
+    const skill = await call('skills/call-publish', { reviewId: preview.reviewId, build: preview.build,
+      checked: preview.runs.map(x => x.checkId), authorizeSale: true })
     const seller = token
+    const listing = 'skills/' + skill.id
     try {
       token = (await call('auth/register', { username: 'smoke-' + randomUUID().slice(0, 16), password: randomUUID() })).token
-      const bought = await call('skills/' + skill.id + '/buy', { confirmed: true, price: 1 })
-      check(bought.status === 'delivered' && bought.escrow.phase === 'delivered', '购买未进入托管交付')
-      const proof = await call('skill-orders/' + bought.id + '/verify')
-      check(proof.verified && proof.deployed && proof.steps.join() === 'publish,buy,claim,deliver', '合约重放不一致')
-      const accepted = await call('skill-orders/' + bought.id + '/accept', { confirmed: true, report: bought.delivery.hash })
-      check(accepted.status === 'completed', '确认收货未放款')
+      const { item, balance } = await call(listing)
+      check(!item.me && item.canExecute && item.call.uses === 2 && item.price === 1 && !item.file, '仅允许模拟按次套餐')
+      const quote = await call('market/cap-' + skill.id + '/quote', { passport: skill.passport, maxPrice: 1 })
+      check(quote.settlement === 'local' && quote.calls === 2, '报价不符')
+      const facts = { applies: true, exception: 'none', known: item.call.questions.map(() => true) }
+      const bought = await call(listing + '/buy', { confirmed: true, quoteId: quote.id, passport: skill.passport,
+        problem: item.summary, facts })
+      check(bought.status === 'delivered' && bought.pack.remaining === 1 && bought.delivery.text.includes(fields.steps[0]), '首次执行未交付')
+      const orderPath = 'skill-orders/' + bought.id
+      const proof = await call(orderPath + '/verify')
+      check(proof.releaseVerified && proof.executionVerified && proof.steps.join() === 'publish,buy,claim,deliver', '合约重放不一致')
+      const more = { requestId: randomUUID(), passport: skill.passport, confirmed: true, facts }
+      const used = await call(orderPath + '/uses', more)
+      const retry = await call(orderPath + '/uses', more)
+      check(used.run.index === 2 && !used.replay && used.pack.remaining === 0 && retry.replay &&
+        retry.run.signature === used.run.signature, '复用次数或重试回执不符')
+      await call(orderPath + '/uses', { ...more, requestId: randomUUID() }, 409)
+      await call(listing + '/file', undefined, 403)
+      check(!JSON.stringify([item, bought, used]).includes(fields.steps[1]), '买家收到了私有后续步骤')
+      const accepted = await call(orderPath + '/accept', { confirmed: true, reportHash: bought.delivery.hash, receipt: bought.delivery.receipt })
+      check(accepted.status === 'completed' && (await call('skills')).balance === balance - 1, '套餐结算不一致')
       await call('auth/logout', {})
     } finally {
       token = seller
-      await call('skills/' + skill.id + '/unlist', {})
+      await call(listing + '/unlist', { passport: skill.passport })
     }
     const chain = await call('chain')
     check(chain.contract.codeId === 199 && chain.local.wasmSha256 === chain.contract.checksum, '本机 Wasm 与测试网 code 199 不一致')
 
-    const iv = await call('interviews', { type: 'discovery', id: 'sample-product-demand' })
+    let iv = await call('interviews', { type: 'discovery', id: 'sample-product-demand' })
     const path = 'interviews/' + iv.id
-    for (const text of answers) await call(path + '/answer', { type: 'text', text })
+    for (const text of answers) iv = await answer(iv, text)
     const cap = await call(path + '/save', { verdict: 'accurate' })
     check(cap.status === 'confirmed' && cap.scope === 'private', '采访未保存为私有能力')
 
@@ -120,7 +146,7 @@ async function smoke() {
 
 try {
   await smoke()
-  console.log('通过：注册、退出、登录、草稿箱、AI 对话确认字段、编译技能包并上架、托管购买、合约核验、确认收货、下架、ME 测试网记录、采访确认、示例商品购买、签收和模拟余额核对')
+  console.log('通过：注册、退出、登录、草稿箱、AI 对话确认字段、私有版本试算上架、套餐购买、合约核验、重试、拒绝超用和下载、验收、下架、ME 测试网记录、采访确认、示例商品购买、签收和模拟余额核对')
 } catch (error) {
   // 网络错误和响应正文可能含敏感信息。仅打印脚本自身的检查结果。
   console.error('体验环境检查失败', error instanceof SmokeError ? error.message : '请核对服务状态及命令 node scripts/smoke-render.mjs <base-url>')
