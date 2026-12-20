@@ -113,6 +113,7 @@ export function permissions({ db, accounts, cfg, net, meCalls, clock, relay }) {
   }
   function attach(actor, body) {
     const { confirmed, code, ...x } = parse(consent, body)
+    must(!x.files || cfg.fileSales === true, '本站已关闭文件销售，请把授权用于按次服务', 400)
     const buyer = x.role === 'buyer', auto = x.files + x.calls > 0
     must(!x.instantOnly || (buyer && auto), '请核对预算、合约与手续费次数', 400)
     must(buyer ? !!code : !x.openApproval && code === undefined && auto && x.files <= 100 && x.calls <= 100, '请核对设备码或交付次数', 400)
@@ -255,5 +256,5 @@ export function permissions({ db, accounts, cfg, net, meCalls, clock, relay }) {
       })
   }
   return { connect, attach, list, get, valid, summary, remaining, disable, cleanup, prepare, allowance, serial, submit, submitted, seller, canDeliver,
-    settings: { automatic: live, skillContract, fileContract: PLAIN } }
+    settings: { automatic: live, skillContract, fileContract: cfg.fileSales === true ? PLAIN : null } }
 }

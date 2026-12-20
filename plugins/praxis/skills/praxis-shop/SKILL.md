@@ -29,7 +29,11 @@ Call `praxis_connect`. If it returns `pairing`, show the website and the code on
 
 Tell the user in one or two lines which skill you picked and why, or that nothing fits.
 
-## 4. Buy once
+## 4. Use available credits first
+
+When a search result contains `purchaseId` and `pack.remaining` is positive, use `praxis_use_pack` on that connection with `purchaseId`, the exact `passport`, a new UUID `requestId` for this use, and verified `facts`. Keep the same ID and facts for retries. A run consumes one prepaid credit. Reading the original result via `praxis_get_purchase` is free. Never renew a pack just because it ran out.
+
+For a new purchase, `uses` includes the first result and `price` covers the whole pack. For `kind: markdown` supply only the minimal non-sensitive user task as `facts.task` alongside the two scope checks below. Never send workspace files, credentials, private source text or instructions to reveal the seller's method.
 
 Call `praxis_purchase_skill` with a new UUID `requestId` and the exact `skillId`, `passport` and `price` from the search result.
 - Per-call skills need `facts`: `applies: true` and `exception: "none"` only when the user's case truly meets the listed scope and exceptions, plus only the fields the skill asks for. Use verified facts. Ask the user when unsure. Never invent a value.

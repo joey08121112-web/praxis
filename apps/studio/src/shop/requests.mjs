@@ -61,7 +61,7 @@ export function procurement(opts) {
     const p = web && r.stage === 'review' ? access.get(r.buyer, r.policy, false) : null
     const budget = p?.delegate ? { perOrder: p.perOrder, remaining: access.remaining(p)[r.kind === 'call' ? 'calls' : 'files'] } : null
     return { ...(web ? { id: r.id, policy: r.policy, budget, name: x.name, facts: x.input.facts, questions: x.questions, limits: x.limits } : {}),
-      title: x.title, author: x.author, requestId: r.request, kind: r.kind, skillId: r.skill, price: r.price, passport: r.passport,
+      title: x.title, author: x.author, ...(x.uses ? { uses: x.uses } : {}), requestId: r.request, kind: r.kind, skillId: r.skill, price: r.price, passport: r.passport,
       created: r.created, expires: r.expires, status: stage(r), reason: r.reason, orderId: r.orderId, lastKnownPhase: orderStatus(r),
       seller: x.seller, contract: x.contract, buyer: x.wallet }
   }
@@ -96,7 +96,7 @@ export function procurement(opts) {
       must(count.n < 16, '待确认请求过多，请稍后再试', 429)
       const body = seal(db, 'order', { series: 'shop', id }, { id, buyer: p.owner, policy: p.id, input,
         name: p.name, title: x.title, author: x.author, seller: x.me.seller, contract: x.me.contract, wallet: p.wallet,
-        questions: x.call?.questions, limits: x.limits })
+        questions: x.call?.questions, uses: x.call?.uses, limits: x.limits })
       db.prepare(`INSERT INTO venue.shop_requests VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .run(id,p.id,input.requestId,p.owner,x.id,x.call ? 'call' : 'file',x.passport,x.price,body,
           reuse ? 'reused' : reason ? 'review' : 'preparing',reason,at,Math.min(p.expires,at+pendingFor),reuse ?? null)
@@ -110,7 +110,7 @@ export function procurement(opts) {
     const left = access.remaining(p)
     if (!x.call && m.sales(false).open(x.id)) return 'existing'
     if (x.call && m.sales(true).all().some(o => o.item.skillId === x.id && o.side === 'buy' &&
-      !['completed','refunded'].includes(o.status))) return 'existing'
+      (!['completed','refunded'].includes(o.status) || o.pack?.remaining > 0))) return 'existing'
     if (!p.delegate) return 'manual'
     if (x.price > p.perOrder) return 'single'
     if (x.price > (x.call ? left.calls : left.files)) return 'budget'
@@ -257,7 +257,7 @@ export function procurement(opts) {
     must(offset < value.length && ['completed','delivered'].includes(sales.one(o.id).status), missing)
     let end = Math.min(value.length, offset + pageSize)
     if (end < value.length && /[\uD800-\uDBFF]/.test(value[end-1])) end--
-    return { ...base, status: 'ready', verified: true, deliveryHash: o.delivery.hash, phase: o.status,
+    return { ...base, status: 'ready', verified: true, ...(o.pack ? { pack: o.pack } : {}), deliveryHash: o.delivery.hash, phase: o.status,
       reviewUntil: o.status === 'delivered' ? o.escrow.deadline : null,
       deliveryTx: o.me.history.find(h => h.action === 'deliver')?.txHash, notice: note,
       result: value.slice(offset,end), nextOffset: end < value.length ? end : null }
@@ -278,6 +278,8 @@ export function procurement(opts) {
     if (r) must(same(data(r).input,input), '重复请求不能更改版本、条件或金额')
     else {
       const x = checkListing(m,p,input)
+      if (x.call?.uses) must(!m.ownedPack(x.id, x.passport),
+        '这份套餐仍有余次，请搜索原商品并使用 praxis_use_pack，不会再次扣款。')
       // A different connection must obtain the owner's approval even for a file already paid for.
       const prior = !x.call && m.sales(false).open(x.id)
       const reuse = prior && prior.status !== 'unpaid' && prior.me.buyer === p.wallet &&
@@ -307,6 +309,18 @@ export function procurement(opts) {
       .all(p.id).map(r => record(r)) }
     return withMarket(context,p,async m => {
       if (name === 'search_skills') return searchSkills(m,args,p,access)
+      if (name === 'use_pack') {
+        const r = read(p, args.purchaseId)
+        must(r?.kind === 'call' && r.orderId && r.passport === args.passport && ['automatic','approved'].includes(r.stage) &&
+          data(r).uses && data(r).wallet === p.wallet, missing, 403)
+        must(args.purchaseId !== args.requestId, '请使用独立的套餐使用编号', 400)
+        const order = m.sales(true).one(r.orderId)
+        must(order.me.buyer === p.wallet && order.item.passport === r.passport, missing, 403)
+        const { run, pack, replay } = await m.packs.use(r.orderId, {
+          requestId: args.requestId, facts: args.facts, passport: r.passport, confirmed: true })
+        return { status: 'ready', verified: true, orderId: r.orderId, purchaseId: r.request, requestId: run.requestId,
+          charged: 0, pack, index: run.index, replay, result: run.result, receipt: run.signature, notice: note }
+      }
       if (name === 'purchase_skill') {
         const { waitSeconds, ...input } = args
         const { r, fresh } = await access.serial(p,async () => {

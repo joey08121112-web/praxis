@@ -18,7 +18,7 @@ function configuration() {
   const { version, skillId, passport, origin, kind, name } = m
   const scope = digest(JSON.stringify([origin, skillId, passport]))
   if (version !== 1 || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(skillId) ||
-      !secretPattern.test(passport) || !['choice', 'qa', 'returns', 'guide'].includes(kind) ||
+      !secretPattern.test(passport) || !['choice', 'qa', 'returns', 'guide', 'markdown'].includes(kind) ||
       name !== 'praxis-call-' + kind + '-' + scope.slice(0, 16) ||
       new URL(origin).origin !== origin ||
       !(origin.startsWith('https://') || /^http:\/\/127\.0\.0\.1:\d+$/.test(origin))) fail('Invalid Praxis client manifest.')
@@ -104,7 +104,7 @@ function pendingDirectory() {
 }
 
 async function readSuggestion(kind) {
-  if (kind === 'guide' || process.stdin.isTTY) fail('Use start without --facts or pipe only the supported JSON fields.')
+  if (kind === 'guide' || kind === 'markdown' || process.stdin.isTTY) fail('Use start without --facts or pipe only the supported JSON fields.')
   let data = ''
   process.stdin.setEncoding('utf8')
   for await (const part of process.stdin) {

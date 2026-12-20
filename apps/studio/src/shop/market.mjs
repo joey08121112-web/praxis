@@ -6,10 +6,10 @@ import { openStore } from '../store.mjs'
 import { fileSkills } from '../file-skills.mjs'
 import { callSkills } from '../call-skills.mjs'
 import { meCallOrders } from '../me-call-orders.mjs'
-import { marketFacts } from '../exchange/skill-runtime.mjs'
+import { marketFacts } from '../exchange/call-runtime.mjs'
 import { must, Refused } from '../errors.mjs'
 
-export async function withMarket({ cfg, net, meCalls, clock, access }, p, work) {
+export async function withMarket({ cfg, net, meCalls, clock, access, skillModel }, p, work) {
   const validate = () => must(access.valid(p), '请重新配对', 403)
   validate()
   const user = { id: p.owner }
@@ -17,10 +17,25 @@ export async function withMarket({ cfg, net, meCalls, clock, access }, p, work) 
   try {
     const enabled = cfg.privateSkills !== false
     const files = fileSkills(store.exchange, user, null, clock, net)
-    const live = meCallOrders(store, p.owner, clock, { meCalls, privateSkills: enabled, validate })
-    const calls = callSkills({ store, user, clock, enabled, live })
+    const scope = { meCalls, privateSkills: enabled, validate, data: cfg.data, skillModel }
+    const live = meCallOrders(store, p.owner, clock, scope)
+    const calls = callSkills({ store, user, clock, enabled, live, scope })
     const market = {
-      items: () => [...files.list(), ...calls.list()].filter(x => !x.mine),
+      packs: calls.packs,
+      ownedPack: (id, passport) => {
+        const refs = store.exchange.prepare(`SELECT r.request, r.orderId FROM venue.shop_requests r
+          JOIN venue.me_call_orders o ON o.id=r.orderId AND o.buyer=r.buyer AND o.skill=r.skill
+          WHERE r.policy=? AND r.buyer=? AND r.skill=? AND r.passport=? AND r.stage IN ('automatic','approved')
+          AND o.status IN ('delivered','completed') ORDER BY r.created DESC`).all(p.id, p.owner, id, passport)
+        for (const ref of refs) {
+          const o = live.one(ref.orderId)
+          if (o.pack?.remaining && o.me.buyer === p.wallet && o.item.passport === passport) {
+            return { purchaseId: ref.request, orderId: ref.orderId, pack: o.pack }
+          }
+        }
+      },
+      // 文件出售默认停用：Agent 只能搜索和购买按次商品。
+      items: () => [...(cfg.fileSales === true ? files.list() : []), ...calls.list()].filter(x => !x.mine),
       sales: call => call ? live : files.me,
       file: id => files.me.listing(id),
       owned: id => !!store.exchange.prepare(`SELECT 1 FROM venue.shop_requests r JOIN venue.me_orders o ON o.id=r.orderId
@@ -119,16 +134,17 @@ export async function searchSkills(market, { query, maxPrice, offset, limit, inc
     if (!x.me && !includeLocal) { previews++; continue }
     const call = !!x.call
     const readable = call ? x.canExecute : /\.zip$/i.test(x.file.name) || textFile.test(x.file.name) && x.file.size <= max
+    const prepaid = x.me && x.call?.uses ? market.ownedPack(x.id, x.passport) : undefined
     const skill = { skillId: x.id, passport: x.passport, price: x.price, title: x.title, author: x.author, category: x.category,
-      summary: x.summary, sales: x.sales, settlement: x.me ? 'me-testnet' : 'local-preview', owned: !!(x.owned && !x.call && x.me && market.owned(x.id)),
-      ...(call ? { type: 'call', limits: x.limits, kind: x.call.kind, questions: x.call.questions } :
+      summary: x.summary, sales: x.sales, settlement: x.me ? 'me-testnet' : 'local-preview', owned: !!prepaid || !!(x.owned && !x.call && x.me && market.owned(x.id)), ...prepaid,
+      ...(call ? { type: 'call', limits: x.limits, kind: x.call.kind, questions: x.call.questions, uses: x.call.uses ?? 1 } :
         { type: 'file', file: x.file }),
       purchasable: !!(readable && x.me?.status === 'listed' && x.me.seller !== p.wallet),
       withinLimit: !!(x.me && x.price <= p.perOrder && x.price <= (call ? left.calls : left.files) && left.feeCount > 0),
       ...(x.me ? { contract: x.me.contract, seller: x.me.seller } : {}) }
     hits.push({ skill, score: words.filter(w => title.includes(w)).length })
   }
-  hits.sort((a,b) => Number(b.skill.purchasable) - Number(a.skill.purchasable) || b.score - a.score ||
+  hits.sort((a,b) => Number(!!b.skill.pack) - Number(!!a.skill.pack) || Number(b.skill.purchasable) - Number(a.skill.purchasable) || b.score - a.score ||
     Number(b.skill.owned) - Number(a.skill.owned) || a.skill.price - b.skill.price || a.skill.skillId.localeCompare(b.skill.skillId))
   const items = hits.slice(offset, offset + limit).map(x => x.skill)
   const checks = new Map()

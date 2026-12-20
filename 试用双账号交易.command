@@ -6,4 +6,5 @@ if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versio
   echo "请先安装 Node.js 24 或更新版本。"
   exit 1
 fi
-exec node scripts/try-exchange.mjs "$@"
+# 本站默认只提供按次使用。旧的文件交易演示请运行 npm run try:a2a。
+exec node scripts/try-exchange.mjs --per-use "$@"

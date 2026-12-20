@@ -36,7 +36,8 @@ async function check() {
   console.log('Checked against ME RPC and REST at height ' + current.height + '. This checks public order data only.')
   if (target) {
     console.log('Release signature verified. ' + (current.executionVerified ? 'Execution signature verified.' : 'No execution receipt.'))
-    console.log('Uses remaining · ' + current.state.remaining + '. This does not verify the private rules or the quality of the advice.')
+    console.log('On-chain uses remaining · ' + current.state.remaining + '. Check your Praxis order for any prepaid pack balance.')
+    console.log('This check does not verify the private rules or the quality of the advice.')
   } else console.log('File contents, file SHA-256 and local account ownership are outside this check.')
 }
 check().catch(error => {

@@ -9,7 +9,7 @@ const requireTrue = (condition, message) => { if (!condition) throw new Refused(
 const short = (max) => z.string().trim().min(1).max(max)
   .refine(draftTextAllowed, '请移除疑似隐私、密钥、网址或控制字符')
 // 交易权限单独在 market-access.mjs 校验。禁止用买卖双方的授权或令牌提交私有草稿。
-const permission = z.literal('draft_only').describe('仅限作者确认的脱敏草稿。买卖授权不能写入草稿箱，草稿确认不授权 Skill 出售或执行')
+const permission = z.literal('draft_only').describe('仅限作者确认的脱敏草稿。购买和套餐授权不能写入草稿箱，草稿确认不授权 Skill 出售、执行或扣次')
 export const ref = z.strictObject({ draftId: z.uuid() })
 export const draftInput = z.strictObject({
   requestId: z.uuid().describe('重试时沿用同一个 UUID'),

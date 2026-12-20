@@ -9,6 +9,7 @@ import { must, parse, Refused } from './errors.mjs'
 const script = readFileSync(new URL('../agent-client/invoke.mjs', import.meta.url))
 const digest = data => createHash('sha256').update(data).digest('hex')
 const descriptions = {
+  markdown: 'running a private text task',
   returns: 'reviewing a return', qa: 'reviewing a quality check',
   choice: 'making a conditional decision', guide: 'checking a procedure'
 }
@@ -19,6 +20,7 @@ const fields = {
 }
 
 function suggestionHelp(kind) {
+  if (kind === 'markdown') return 'Enter only a non-sensitive task on the website. The private method never goes into this client.'
   if (kind === 'guide') return 'The buyer must review each checklist item on the website.'
   const example = kind === 'choice' ? '{"condition":true}' : '{"gate":true,"value":12} or {"gate":false,"value":null}'
   return 'Optional prefill only with user permission. For this listing, ' + fields[kind] +

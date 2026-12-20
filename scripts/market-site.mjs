@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { privateDir } from '../apps/inbox/src/accounts.mjs'
 import { start } from '../apps/studio/src/server.mjs'
+import { probeSkillModel } from '../apps/studio/local-ai/model.mjs'
 
 const repo = fileURLToPath(new URL('..',import.meta.url))
 export function siteConfig(env) {
@@ -16,12 +17,14 @@ export function siteConfig(env) {
   if (!Number.isInteger(port) || port < 1024 || port > 65533 || (port <= 18762 && port + 2 >= 18760)) {
     throw Error('请为独立站点选择三个连续空闲端口，避开桌面应用')
   }
-  return { siteOrigin, port, meCallContract:env.PRAXIS_ME_SKILL_CONTRACT, meCallVerifier:env.PRAXIS_ME_SKILL_VERIFIER }
+  return { siteOrigin, port, meCallContract:env.PRAXIS_ME_SKILL_CONTRACT, meCallVerifier:env.PRAXIS_ME_SKILL_VERIFIER,
+    fileSales:env.PRAXIS_FILE_SALES === '1' }
 }
 
 export async function marketSite(env, run = join(repo,'.run'), options = {}) {
   process.umask(0o077)
   const {port,...cfg} = siteConfig(env)
+  const skillModel = options.skillModel === undefined ? await probeSkillModel() : options.skillModel
   const dir = privateDir(join(privateDir(resolve(run)),'market-site'))
   const data = privateDir(join(dir,'studio')), inboxData = privateDir(join(dir,'inbox'))
   const inboxUrl = 'http://127.0.0.1:'+(port+2)
@@ -53,7 +56,7 @@ export async function marketSite(env, run = join(repo,'.run'), options = {}) {
         if (output.includes('Praxis 私有草稿箱已启动 '+inboxUrl)) { clearTimeout(timer); resolve() }
       })
     })
-    app=start({...cfg,data,inboxData,inboxUrl,port:port+1,localInterview:false,privateSkills:true}, { ...options,quiet:true })
+    app=start({...cfg,data,inboxData,inboxUrl,port:port+1,localInterview:false,privateSkills:true}, { ...options,skillModel,quiet:true })
     await once(app.server,'listening')
     app.demo.listen(port,'127.0.0.1')
     await once(app.demo,'listening')

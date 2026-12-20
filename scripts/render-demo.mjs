@@ -18,7 +18,7 @@ async function run() {
   const questionModel = process.env.RENDER === 'true' ? openGlm(process.env) : null
   // 适配器已独占所需配置，避免后续子进程意外继承。此操作不影响 Render 的下次启动。
   delete process.env.ZHIPU_API_KEY
-  const app = await sandbox({ demoOrigin: origin, questionModel, quiet: true, seed: false, fixture: false, localInterview: false, sampleSkills: true })
+  const app = await sandbox({ demoOrigin: origin, questionModel, quiet: true, seed: false, fixture: false, localInterview: false, skillModel: null, sampleSkills: true })
   try {
     app.demo.listen(port, host)
     await once(app.demo, 'listening')

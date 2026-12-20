@@ -126,6 +126,7 @@ async function startStudio() {
       PRAXIS_ME_SKILL_CONTRACT: process.env.PRAXIS_ME_SKILL_CONTRACT,
       PRAXIS_ME_SKILL_VERIFIER: process.env.PRAXIS_ME_SKILL_VERIFIER,
       PRAXIS_PRIVATE_SKILLS: process.env.PRAXIS_PRIVATE_SKILLS === '0' ? '0' : '1',
+      PRAXIS_FILE_SALES: process.env.PRAXIS_FILE_SALES === '1' ? '1' : '0',
       PRAXIS_LOCAL_INTERVIEW: process.env.PRAXIS_LOCAL_INTERVIEW === '1' ? '1' : '0',
       PRAXIS_STUDIO_DATA: data,
       PRAXIS_DATA: inboxDataDir(),
