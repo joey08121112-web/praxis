@@ -115,4 +115,3 @@ export async function chainBrowser(t,origin,send) {
   }
   return authorize
 }
-

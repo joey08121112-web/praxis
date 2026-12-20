@@ -332,4 +332,3 @@ async function run() {
   console.log('PASS · Over-budget stopped → one-off approval → owner signature → delivery → refund. Buyer and seller grants revoked.')
 }
 try { await run() } finally { for(const clean of after) await clean() }
-

@@ -55,4 +55,3 @@ test('ME shop · stdio never opens seller links, other domains, altered request 
   assert.equal(lstatSync(privateDir).mode&0o777,0o700)
   assert.equal(lstatSync(join(privateDir,files[0])).mode&0o777,0o600)
 })
-
