@@ -10,7 +10,7 @@ export function archive({ name, files }) {
 // 按次客户端单独限定目录和文件，不能借此把卖家的规则、示例或自定义脚本带入安装包。
 const clientPaths = new Set(['SKILL.md', 'manifest.json', 'scripts/invoke.mjs'])
 export function clientArchive({ name, files }) {
-  if (!/^praxis-call-(?:guide|choice|qa|returns)-[a-f0-9]{16}$/.test(name) ||
+  if (!/^praxis-call-(?:guide|choice|qa|returns|markdown)-[a-f0-9]{16}$/.test(name) ||
       Object.keys(files).length !== clientPaths.size) throw Error('无效的客户端包')
   return zip(name, files, clientPaths)
 }

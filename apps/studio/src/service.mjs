@@ -167,7 +167,7 @@ export function createService(store, links, clock = () => new Date().toISOString
 
   // ───────── 采访 ─────────
   // 技能包只回传清单和摘要，ZIP 留在服务端，上架时原样使用。
-  const packageView = p => ({ answers: p.conversation?.length ?? 0, name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at, perCall: enabled })
+  const packageView = p => ({ answers: p.conversation?.length ?? 0, name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at, perCall: enabled, markdown: enabled && !!scope.skillModel, fileSales: scope.fileSales === true })
   function view(state) {
     const { package: pkg, ...rest } = state
     const { thread, ...shown } = rest
@@ -398,11 +398,14 @@ export function createService(store, links, clock = () => new Date().toISOString
   // 本机按次交易。手工交付需逐单确认，自动执行仅使用作者按版授权的答案。
   const me = localIdentity(store, clock)
   const uid = scope.user().id
-  const shared = exchangeOrders(store, uid, me.did, clock, scope.validGrant, enabled, id => calls?.has(id))
+  const shared = exchangeOrders(store, uid, me.did, clock, scope.validGrant, enabled, id => calls?.has(id), scope.skillModel)
   const sale = skillSale({ skills, clock, db: store.exchange, did: me.did, grantVersion, settings, submit })
   const files = fileSkills(store.exchange, scope.user(), me.did, clock, scope.meNetwork)
   const live = store.exchange && meCallOrders(store, uid, clock, scope)
-  const calls = store.exchange && callSkills({ store, user: scope.user(), clock, did: me.did, shared, enabled, live })
+  const calls = store.exchange && callSkills({ store, user: scope.user(), clock, did: me.did, shared, enabled, live, scope })
+  // 文件一经下载即可转发，按次计费无法约束。默认停用文件上架与购买，只保留按次出售。
+  const fileSales = scope.fileSales === true
+  const fileSalesOpen = () => must(fileSales, '本站只提供按次使用：卖家规则留在服务端，可购买单次或次数套餐。请使用「按次出售」。', 410)
   const trade = createTrade(store, clock, {
     shared, files,
     Refused, findItem: id => findItem(id), capability: id => capability(id),
@@ -798,11 +801,12 @@ export function createService(store, links, clock = () => new Date().toISOString
           return { updated: a.updated + c.updated, failed: a.failed + c.failed }
         }
       },
-      copyToMe: files.copyToMe,
+      copyToMe: (id, b) => { fileSalesOpen(); return files.copyToMe(id, b) },
+      // 默认只展示按次商品。已买到的文件仍可在订单和「我的技能」里查看与下载。
       market: () => {
         files.sweep()
-        const items = [...files.list(), ...calls.list()].sort((a,b) => b.listedAt.localeCompare(a.listedAt))
-        return { items, balance: trade.wallet().available, categories: CATEGORIES, perCall: enabled }
+        const items = [...(fileSales ? files.list() : []), ...calls.list()].sort((a,b) => b.listedAt.localeCompare(a.listedAt))
+        return { items, balance: trade.wallet().available, categories: CATEGORIES, perCall: enabled, markdown: enabled && !!scope.skillModel, fileSales }
       },
       one: id => {
         files.sweep()
@@ -812,11 +816,12 @@ export function createService(store, links, clock = () => new Date().toISOString
         files.sweep()
         const a = files.mine(), c = calls.mine()
         return { selling: [...a.selling, ...c.selling].sort((a,b) => b.listedAt.localeCompare(a.listedAt)),
-          bought: [...a.bought, ...c.bought].sort((a,b) => b.createdAt.localeCompare(a.createdAt)), wallet: trade.wallet(), perCall: enabled }
+          bought: [...a.bought, ...c.bought].sort((a,b) => b.createdAt.localeCompare(a.createdAt)), wallet: trade.wallet(), perCall: enabled, markdown: enabled && !!scope.skillModel, fileSales }
       },
       // 从 AI 对话上架时，服务端原样使用编译好的技能包，不接受浏览器另传的文件或正文。
       // 编译摘要随文件指纹一起承诺进版本号；上架后对话记下技能编号，草稿列表不再提示上架。
       upload: body => {
+        fileSalesOpen()
         const { interview: from, ...rest } = body ?? {}
         if (from === undefined) return files.upload(rest)
         const source = z.uuid().safeParse(from).success ? store.get('interview', from) : null
@@ -832,7 +837,7 @@ export function createService(store, links, clock = () => new Date().toISOString
       unlist: (id, b) => calls.has(id) ? calls.unlist(id, b) : files.unlist(id),
       download: files.download,
       buy: (id, body) => {
-        if (!calls.has(id)) return files.buy(id, body, () => trade.wallet().available, me.did)
+        if (!calls.has(id)) { fileSalesOpen(); return files.buy(id, body, () => trade.wallet().available, me.did) }
         if (calls.isLive(id)) return live.buy(id, body)
         return shared.buy('cap-' + id, body, () => trade.wallet().available)
       },

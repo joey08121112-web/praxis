@@ -28,7 +28,7 @@ function budget() {
     }
     if (url === '/api/auth/register' && --signups < 0) return false
     if (['/api/skills/agent-start', '/api/skills/agent-submit', '/api/shop/connect'].includes(url) && --pairings < 0) return false
-    if (/\/(?:buy|dispatch|execute|call-preview|call-publish)$/.test(url) && --jobs < 0) return false
+    if (/\/(?:buy|dispatch|execute|uses|call-preview|call-publish)$/.test(url) && --jobs < 0) return false
     if ((url === '/mcp/shop' || /\/(?:check|prepare|decide)$/.test(url)) && --queries < 0) return false
     if (/\/(?:me-sync|me-prepare|me-lookup|call-lookup|call-close|verify|receipt|file|me-copy|agent-share|agent-result|agent-submit-status|client)$/.test(url) && --queries < 0) return false
     return --requests >= 0
@@ -76,7 +76,7 @@ export function demoServer({ origin, web, cloud, internal, serve, persistent = f
       }
       if (!take(url, Date.now())) return reject(429, '请求过于频繁，请稍后再试')
     }
-    const job = method === 'POST' && /\/(?:buy|dispatch|execute|call-preview|call-publish)$/.test(url)
+    const job = method === 'POST' && /\/(?:buy|dispatch|execute|uses|call-preview|call-publish)$/.test(url)
     if (job && activeJobs >= 2) return reject(429, '交付繁忙，请稍后再试')
     const mcp = url === '/mcp/shop'
     if (mcp && activeMcp >= 8) return reject(429, '交付繁忙，请稍后再试')

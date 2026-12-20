@@ -7,7 +7,7 @@ import { createService, Refused } from './service.mjs'
 import { connect } from './links.mjs'
 import { personalAgent } from './personal.mjs'
 
-export function workspaces(cfg, accounts, { clock, patternSource, model, meNetwork, meCalls }) {
+export function workspaces(cfg, accounts, { clock, patternSource, model, skillModel, meNetwork, meCalls }) {
   const contexts = new Map()
   // 注入源只用于有独立临时库的合成测试，正式启动只接受已绑定的本机来源。
   const binding = id => accounts.binding(id) ?? (patternSource ? { id: 'test-' + id } : null)
@@ -17,9 +17,10 @@ export function workspaces(cfg, accounts, { clock, patternSource, model, meNetwo
     const links = connect(cfg, accounts, actor)
     const scope = {
       privateSkills: cfg.privateSkills,
+      fileSales: cfg.fileSales === true,
       onlineDemo: !!(cfg.demoOrigin || cfg.siteOrigin),
-      meNetwork, meCalls,
-      model,
+      meNetwork, meCalls, data: cfg.data,
+      model, skillModel,
       user: () => actor.user,
       validate: () => accounts.withStudio(actor, () => true),
       validGrant: grant => accounts.market.buyerValid(id, grant),

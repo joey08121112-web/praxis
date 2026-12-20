@@ -5,14 +5,20 @@ import { z } from 'zod'
 import { compile, digest, selection } from '../../../packages/skill-production/compile.mjs'
 import { nonce, privateVersion, termsDigest, verifyPublication } from '../../../packages/exchange/commitments.mjs'
 import { text, hash, withdraw } from './exchange/catalog.mjs'
-import { bindSkill, buildCommitment, inspectBuild, supportsSkill } from './exchange/skill-runtime.mjs'
+import { buildCommitment } from './exchange/skill-runtime.mjs'
+import { bindSkill, markdownBuild, markdownSource, trialBuild, supportsSkill } from './exchange/call-runtime.mjs'
 import { certifyRelease, ensureAttestor } from './exchange/attestor.mjs'
 import { registerVersion, verifierFor } from './exchange/settlement.mjs'
+import { callPacks, packInfo } from './call-packs.mjs'
 import { meListing } from './me-file-orders.mjs'
 import { CATEGORIES } from './file-skills.mjs'
 import { must, parse } from './errors.mjs'
 
+// 真实账号名不能含「·」，以「·示例」结尾的只可能是内置示例卖家。
+const SAMPLE_MARK = /·示例$/
+
 const source = z.discriminatedUnion('kind', [
+  markdownSource,
   z.strictObject({ kind: z.literal('interview'), id: z.uuid(), digest: hash }),
   z.strictObject({ kind: z.literal('returns'), limit: z.int().min(1).max(9999) }),
   z.strictObject({ kind: z.literal('qa'), limit: z.int().min(0).max(99) }),
@@ -20,7 +26,7 @@ const source = z.discriminatedUnion('kind', [
 ])
 const previewInput = z.strictObject({
   source, title: text(2, 60), summary: text(4, 400), limits: text(2, 300),
-  category: z.enum(CATEGORIES), price: z.int().min(1).max(1000), me: meListing.optional()
+  uses: z.int().min(1).max(100).default(1), category: z.enum(CATEGORIES), price: z.int().min(1).max(1000), me: meListing.optional()
 })
 const approval = z.strictObject({
   reviewId: z.uuid(), build: hash, checked: z.array(z.uuid()).min(2).max(3), authorizeSale: z.literal(true)
@@ -30,6 +36,7 @@ const recent = (a, b) => b.updatedAt.localeCompare(a.updatedAt)
 
 function buildFor(store, input) {
   const { source: s, summary, limits } = input
+  if (s.kind === 'markdown') return markdownBuild(s)
   if (s.kind === 'interview') {
     const draft = store.get('interview', s.id)
     const pkg = draft?.package
@@ -62,7 +69,7 @@ function buildFor(store, input) {
   return build
 }
 
-export function callSkills({ store, user, clock, did, shared, enabled, live }) {
+export function callSkills({ store, user, clock, did, shared, enabled, live, scope = {} }) {
   const db = store.exchange, uid = user.id
   const tickets = new Map()
   db.exec(`CREATE TABLE IF NOT EXISTS venue.call_skills (
@@ -78,7 +85,8 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
     available()
     const input = parse(previewInput, body, '请核对公开说明、适用限制、价格和判断条件')
     const build = buildFor(store, input)
-    const review = inspectBuild(build)
+    const review = await trialBuild(build, scope.skillModel)
+    scope.validate?.()
     const verifier = input.me ? await live.ready() : verifierFor(db)
     if (!input.me) ensureAttestor(db, verifier)
     const versionId = randomUUID(), reviewId = randomUUID()
@@ -87,7 +95,7 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
     const expires = Date.parse(clock()) + 600_000
     if (tickets.size >= 16) tickets.delete(tickets.keys().next().value)
     const revision = input.source.kind === 'interview' ? store.get('interview', input.source.id).turnVersion : undefined
-    tickets.set(reviewId, { input, binding, checks, verifier, versionId, expires, revision })
+    tickets.set(reviewId, { input, binding, checks, verifier, versionId, expires, revision, review })
     const { source, ...listing } = input
     return { ...listing, reviewId, expires, build: binding, kind: review.kind, questions: review.questions,
       runs: review.runs.map((r, i) => ({ ...r, checkId: checks[i] })) }
@@ -98,7 +106,7 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
     const x = parse(approval, body, '请逐项核对试算并授权本版按次出售')
     const ticket = tickets.get(x.reviewId)
     must(ticket && ticket.binding === x.build && ticket.expires > Date.parse(clock()), expired)
-    const { input, verifier, versionId, checks } = ticket
+    const { input, verifier, versionId, checks, review } = ticket
     must(equal(checks, x.checked), '请逐项核对试算并授权本版按次出售', 400)
     const { source, title, summary, limits, price, category, me } = input
     if (me) must(await live.ready() === verifier, expired)
@@ -106,11 +114,12 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
       const at = clock(), id = randomUUID(), item = 'cap-' + id
       must(tickets.get(x.reviewId) === ticket && ticket.expires > Date.parse(at), expired)
       if (source.kind === 'interview') must(store.get('interview', source.id)?.turnVersion === ticket.revision, expired)
-      const build = buildFor(store, input), review = inspectBuild(build)
+      const build = buildFor(store, input)
       must(buildCommitment(versionId, 1, build) === x.build && checks.length === review.runs.length, expired)
       const author = me?.address ?? did
       // 对比的是作者逐项核准的分支样例。不能视为第三方评审或成效保证。
-      const consent = { purpose: 'single_use', item, author, versionId, at, build: x.build, review, checks: checks.length,
+      const consent = { purpose: 'single_use', item, author, versionId, at, build: x.build, review,
+        ...(input.uses > 1 ? { uses: input.uses } : {}), checks: checks.length,
         matched: checks.length, checked: true, authorized: true, approval: digest(JSON.stringify([input, x])) }
       const execution = { mode: 'skill', serial: 1, versionId, salt: nonce(), build, consent }
       const snapshot = { execution }, salt = nonce()
@@ -148,8 +157,8 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
     const sales = r.me_status ? live.sales(r.id) :
       db.prepare("SELECT count(*) AS n FROM venue.orders WHERE item=? AND status='completed'").get(t.id).n
     return { id: r.id, title: t.title, author: r.author, category: r.category, summary: t.problem, limits: t.limits,
-      price: t.price, listedAt: r.listed, removed: !!r.removed, mine: r.seller === uid, sample: false, sales,
-      passport: r.passport, call: t.skill, canExecute: enabled && supportsSkill(t.skill), ...(r.me_status ? { me: live.listingView(r, t) } : {}) }
+      price: t.price, listedAt: r.listed, removed: !!r.removed, mine: r.seller === uid, sample: SAMPLE_MARK.test(r.author), sales,
+      passport: r.passport, call: t.skill, canExecute: enabled && supportsSkill(t.skill, scope.skillModel), ...(r.me_status ? { me: live.listingView(r, t) } : {}) }
   }
   const list = () => db.prepare(`SELECT * FROM venue.call_skills WHERE removed IS NULL
     AND (me_status IS NULL OR me_status='listed') ORDER BY listed DESC`).all().map(view)
@@ -159,8 +168,10 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
     const item = { ...o.item, skillId: r.id, authorName: r.author }
     const data = { ...o, item, call: o.item.skill }
     if (o.status === 'refunded') delete data.delivery
+    if (data.call.uses) data.pack = packInfo(db, data)
     return data
   }
+  const packs = callPacks({ store, uid, clock, scope, live, shared, localOrder, enabled })
   const local = id => db.prepare(`SELECT 1 FROM venue.orders o JOIN venue.call_skills c ON o.item='cap-'||c.id
     WHERE o.id=? AND (o.buyer=? OR o.seller=?)`).get(id, uid, uid)
   const orders = () => shared.all().filter(o => o.execution === 'skill' && row(o.item.capId)).map(localOrder).concat(live.all()).sort(recent)
@@ -189,10 +200,11 @@ export function callSkills({ store, user, clock, did, shared, enabled, live }) {
   }
   function beforeWipe() {
     live.beforeWipe()
+    packs.beforeWipe()
     db.prepare('UPDATE venue.call_skills SET removed=? WHERE seller=? AND removed IS NULL AND me_status IS NULL').run(clock(), uid)
     tickets.clear()
   }
-  return { preview, publish, has: id => !!row(id), isLive: id => !!row(id)?.me_status, hasLocalOrder: local, live, list, one, mine, orders, unlist, beforeWipe,
+  return { preview, publish, packs, has: id => !!row(id), isLive: id => !!row(id)?.me_status, hasLocalOrder: local, live, list, one, mine, orders, unlist, beforeWipe,
     clear: () => tickets.clear(), order: id => localOrder(shared.order(id)),
     accept: (id, b) => localOrder(shared.accept(id, b)), refund: (id, b) => localOrder(shared.refund(id, b)) }
 }

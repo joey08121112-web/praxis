@@ -4,7 +4,7 @@ import { constants, openSync, closeSync, fstatSync, readFileSync, writeFileSync,
 import { dirname, join } from 'node:path'
 import { must, Refused } from '../errors.mjs'
 import { skillDeployment, testnet } from '../../../../packages/exchange/testnet.mjs'
-import { publicationStatement, executionStatement } from '../../../../packages/exchange/commitments.mjs'
+import { publicationStatement, executionStatement, useStatement } from '../../../../packages/exchange/commitments.mjs'
 
 const processKeys = new WeakMap()
 const pathFor = db => db.location('venue') && join(dirname(db.location('venue')), 'skill-attestor.key')
@@ -65,6 +65,7 @@ function attest(db, terms, bytes) {
   must(!terms.chainId && !terms.contract && terms.skill.verifier === verifier, '仅允许本机执行凭证')
   return sign(null, bytes, key).toString('base64')
 }
+export const certifyUse = (db, terms, use) => attest(db, terms, useStatement(use))
 export const certifyRelease = (db, terms) => attest(db, terms, publicationStatement(terms))
 export const certifyExecution = (db, order) => attest(db, order.terms, executionStatement(order, order.terms))
 
@@ -96,6 +97,7 @@ export function meExecution(dir, contract, verifier, options) {
   return {
     target, network, check: () => { checkedKey() },
     publish: terms => sign(null, publicationStatement(terms), check(terms)).toString('base64'),
+    use: (terms, use) => sign(null, useStatement(use), check(terms)).toString('base64'),
     deliver: order => sign(null, executionStatement(order, order.terms), check(order.terms)).toString('base64')
   }
 }

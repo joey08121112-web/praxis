@@ -6,7 +6,7 @@ import { QUOTE_MS, verifyLocalReceipt } from '../../../../packages/exchange/mess
 import { CHAIN } from '../ledger.mjs'
 import { settle, orderProof, registerVersion, verifierFor } from './settlement.mjs'
 import { certifyExecution, ensureAttestor } from './attestor.mjs'
-import { marketFacts, runApproved, supportsSkill } from './skill-runtime.mjs'
+import { marketFacts, supportsSkill } from './call-runtime.mjs'
 import { lookup, present, hash, text, withdraw } from './catalog.mjs'
 import { must, parse } from '../errors.mjs'
 import { packOrder, unseal } from './vault.mjs'
@@ -29,14 +29,14 @@ const expired = (o, at) => Date.parse(at) >= Date.parse(o.escrow.deadline)
 export const releasesOnTimeout = o => (o.escrow.wasmSha256 ?? WASM_SHA256) === WASM_SHA256
 
 // 共用交易的写路径只在同步事务中运行。先查调用者，再解析订单，不暴露其他租户编号是否存在。
-export function quote(db, actor, id, body, at, skillEnabled = true) {
+export function quote(db, actor, id, body, at, skillEnabled = true, skillModel) {
   const { passport, maxPrice } = parse(quoteInput, body, '请提供当前凭证和本次预算')
   const row = lookup(db, id)
   must(row, '没有找到这项能力', 404)
   must(row.seller !== actor.id, '不能购买自己的能力')
   const item = present(row, actor.id, verifierFor(db))
   if (item.terms.skill) {
-    must(skillEnabled && supportsSkill(item.terms.skill), '本版执行服务暂不可用', 503)
+    must(skillEnabled && supportsSkill(item.terms.skill, skillModel), '本版执行服务暂不可用', 503)
     ensureAttestor(db, item.terms.skill.verifier)
   }
   must(passport === row.passport && item.price <= maxPrice, '价格或版本已变化，或超出预算，请重新询价')
@@ -49,7 +49,7 @@ export function quote(db, actor, id, body, at, skillEnabled = true) {
   const q = {
     id: randomUUID(), contextId: randomUUID(), item, price: item.price, umec: amount(item.price),
     clientName: actor.name, agent: actor.client !== 'studio', createdAt: at, expires: now + QUOTE_MS,
-    license: 'single_use', calls: 1, settlement: 'local', requiresConfirmation: true
+    license: 'single_use', calls: item.terms.skill?.uses ?? 1, settlement: 'local', requiresConfirmation: true
   }
   db.prepare('INSERT INTO venue.tasks(id,context,buyer,client,seller,item,passport,expires,quote) VALUES(?,?,?,?,?,?,?,?,?)')
     .run(q.id, q.contextId, actor.id, actor.client, row.seller, id, passport, q.expires, JSON.stringify(q))
@@ -68,7 +68,7 @@ export function readQuote(db, t) {
   const q = JSON.parse(t.quote)
   must(q.id === t.id && q.contextId === t.context && q.agent === (t.client !== 'studio') && q.expires === t.expires &&
     q.item.id === t.item && q.item.passport.hash === t.passport && q.price === q.item.price && q.umec === amount(q.price) &&
-    q.license === 'single_use' && q.calls === 1 && verifyMarketItem(q.item, verifierFor(db)), '报价与原发布条款不符')
+    q.license === 'single_use' && q.calls === (q.item.terms.skill?.uses ?? 1) && verifyMarketItem(q.item, verifierFor(db)), '报价与原发布条款不符')
   return q
 }
 export function quoteView(db, userId, taskId, at) {
@@ -131,12 +131,12 @@ export function deliver(db, o, data, at, via) {
 }
 
 // 无外部文本参数。领取、按封存包解释已付款的事实、签名、交付及订单写入在同一事务内完成。
-export function executeSkill(db, o, release, at) {
-  must(db.isTransaction && o.execution === 'skill' && !o.escrow.claimedAt &&
+export function executeSkill(db, o, release, at, result) {
+  must(db.isTransaction && o.status === 'escrow' && o.execution === 'skill' && !o.escrow.claimedAt &&
     release.passport === o.item.passport && release.id === o.item.id && release.version === o.item.version &&
     equal(release.terms, o.terms) && verifyPublication(o.terms, verifierFor(db)), 'Skill 与已购买版本不符')
   claim(db, o, at)
-  const value = runApproved(release.snapshot.execution, o.terms, o.facts)
+  const value = result(o.terms, o.facts)
   finishDelivery(db, o, value, at, 'skill')
 }
 function finishDelivery(db, o, value, at, via) {
@@ -154,7 +154,7 @@ function finishDelivery(db, o, value, at, via) {
   saveOrder(db, o, 'escrow')
 }
 
-export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled = true, marketCall = () => false) {
+export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled = true, marketCall = () => false, skillModel) {
   const db = store.exchange
   const actor = { id: user, client: 'studio', name: 'Praxis Studio' }
   const all = () => db.prepare('SELECT * FROM venue.orders WHERE buyer=? OR seller=? ORDER BY updated DESC')
@@ -183,7 +183,12 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
       const x = present(current, user, verifierFor(db))
       must(equal(q.item.terms, x.terms) && x.price === q.price && x.price <= available(), '余额不足或报价已变化')
       if (x.terms.skill) {
-        must(skillEnabled && supportsSkill(x.terms.skill), '本版执行服务暂不可用', 503)
+        must(skillEnabled && supportsSkill(x.terms.skill, skillModel), '本版执行服务暂不可用', 503)
+        // A second tab can have a different quote. Recheck inside the debit transaction after replaying the original quote.
+        if (x.terms.skill.uses) must(!db.prepare(`SELECT 1 FROM venue.orders o WHERE buyer=? AND item=?
+          AND (status IN ('escrow','delivered') OR (status='completed' AND
+            1+(SELECT count(*) FROM venue.call_uses u WHERE u.order_id=o.id) < ?)) LIMIT 1`)
+          .get(user, id, x.terms.skill.uses), '已有同版套餐待处理或仍有余次，请先使用原订单')
         must(input.problem === x.terms.problem, 'Skill 只接收公开场景和已确认的结构化条件', 400)
         ensureAttestor(db, x.terms.skill.verifier)
       } else must(!input.facts, '此商品不接收 Skill 条件', 400)
@@ -308,7 +313,7 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
         steps: contract.calls.map(c => Object.keys(c.msg)[0]), state: contract.state,
         recipient: contract.calls.at(-1).transfers[0]?.to_address ?? null }
     },
-    quote: (id, data) => atomic(db, () => quote(db, actor, id, data, clock(), skillEnabled)),
+    quote: (id, data) => atomic(db, () => quote(db, actor, id, data, clock(), skillEnabled, skillModel)),
     quoteView: taskId => quoteView(db, user, taskId, clock()),
     deliver: (id, data) => change(id, 'sell', (o, at) => deliver(db, o, data, at, 'author')),
     clear() {

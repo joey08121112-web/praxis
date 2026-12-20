@@ -17,6 +17,7 @@ import { createRunner } from './exchange/runner.mjs'
 import { handleBuyerMcp } from './exchange/mcp.mjs'
 import { openGateway } from './exchange/db.mjs'
 import { seedSampleSkills } from './sample-skills.mjs'
+import { seedSampleCalls } from './sample-calls.mjs'
 import { UPLOAD_BODY_MAX } from './file-skills.mjs'
 import { ATTACH_URL, ATTACH_BODY_MAX, attachInput } from './attachments.mjs'
 import { openDocReader } from './doc-reader.mjs'
@@ -28,7 +29,7 @@ import { agentRequests, clientPackage } from './agent-install.mjs'
 import { handleShop } from './shop/mcp.mjs'
 import { procurement } from './shop/requests.mjs'
 import { agentSubmissions } from './agent-submissions.mjs'
-import { openLocalModel } from '../local-ai/model.mjs'
+import { openLocalModel, openSkillModel } from '../local-ai/model.mjs'
 import { AccountError, openAccounts, privateDir } from '../../inbox/src/accounts.mjs'
 
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -43,6 +44,8 @@ export function config(env = process.env) {
   return {
     port,
     privateSkills: env.PRAXIS_PRIVATE_SKILLS !== '0',
+    // 文件商品会交付完整源文件，买家可任意转发。默认只开放按次出售，旧的文件流程需显式开启。
+    fileSales: env.PRAXIS_FILE_SALES === '1',
     meCallContract: env.PRAXIS_ME_SKILL_CONTRACT,
     meCallVerifier: env.PRAXIS_ME_SKILL_VERIFIER,
     localInterview: env.PRAXIS_LOCAL_INTERVIEW === '1',
@@ -130,6 +133,8 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
       }
       return request
     }],
+    ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})\/uses$/, ([id]) => svc.calls.packs.history(id)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/uses$/, ([id], body) => svc.calls.packs.use(id, body)],
     ['GET', /^\/api\/skill-orders$/, () => svc.files.orders()],
     ['POST', /^\/api\/skill-orders\/me-sync$/, (_, b) => svc.files.me.reconcile(b)],
     ['POST', /^\/api\/skill-orders\/me-lookup$/, (_, b) => svc.files.me.lookup(b)],
@@ -284,7 +289,7 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
   ]
 }
 
-export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel, meNetwork = testnet(), meCalls, shopRelay } = {}) {
+export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel, skillModel = openSkillModel(), meNetwork = testnet(), meCalls, shopRelay } = {}) {
   if (cfg.siteOrigin && (cfg.demoOrigin || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(cfg.siteOrigin) ||
     new URL(cfg.siteOrigin).origin !== cfg.siteOrigin)) throw Error('请设置唯一的 HTTPS 市场域名')
   const webOrigin = cfg.siteOrigin || cfg.demoOrigin
@@ -300,17 +305,22 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
     if (cfg.demoOrigin) throw Error('按次合约需要持久的执行服务和数据目录')
     meCalls = meExecution(cfg.data, cfg.meCallContract, cfg.meCallVerifier)
   }
-  const spaces = workspaces(cfg, accounts, { clock, patternSource, model, meNetwork, meCalls })
+  const spaces = workspaces(cfg, accounts, { clock, patternSource, model, skillModel, meNetwork, meCalls })
   let web = loadWeb(!!cfg.demoOrigin, meCalls?.target)
   const origin = 'http://127.0.0.1:' + cfg.port
   const now = clock ?? (() => new Date().toISOString())
   const requests = agentRequests(accounts, spaces, now)
   const submissions = agentSubmissions(now)
-  const shop = procurement({ db: gateway, accounts, cfg, net: meNetwork, meCalls, clock: now, relay: shopRelay })
+  const shop = procurement({ db: gateway, accounts, cfg, net: meNetwork, meCalls, skillModel, clock: now, relay: shopRelay })
   const shopScript = readFileSync(new URL('../agent-client/shop.mjs', import.meta.url), 'utf8')
   // 仅在线体验版：首次启动时上架虚构卖家的示例技能，首页不是空的。
-  if (cfg.demoOrigin && cfg.sampleSkills) seedSampleSkills(gateway, now)
-  const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false)
+  // 默认上架按次示例；只有开启文件出售时才上架可下载的文件示例。
+  const seeding = cfg.demoOrigin && cfg.sampleSkills
+    ? cfg.fileSales ? Promise.resolve(seedSampleSkills(gateway, now)) : seedSampleCalls(cfg, now).catch(error => {
+      if (!quiet) console.error('按次示例上架失败：' + error.message)
+      return 0
+    }) : Promise.resolve(0)
+  const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false, skillModel)
   async function serve(req, res, online = false) {
     const { method, headers } = req
     const url = req.url.split('?')[0]
@@ -459,7 +469,7 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
     persistent: !!cfg.siteOrigin, internal: [origin, cfg.inboxUrl], serve })
   server.listen(cfg.port, '127.0.0.1', () => { if (!quiet) console.error('Praxis 已启动 ' + origin) })
   server.on('close', () => { requests.close(); submissions.close(); runner.close(); spaces.close(); gateway.close(); accounts.close() })
-  return { server, demo, origin, localInterview: !!model && model.engine !== GLM }
+  return { server, demo, origin, seeding, localInterview: !!model && model.engine !== GLM }
 }
 
 function authorized(headers, key) {

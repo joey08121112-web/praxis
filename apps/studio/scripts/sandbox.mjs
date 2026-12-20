@@ -27,7 +27,7 @@ async function freePort() {
 
 export async function sandbox({ seed = true, quiet = false, fixture = quiet, demoOrigin, studioPort, patternSource, fieldUrl, clock,
   privateSkills = process.env.PRAXIS_PRIVATE_SKILLS !== '0', localInterview = !quiet && process.env.PRAXIS_LOCAL_INTERVIEW === '1',
-  questionModel, sampleSkills = false, meNetwork, meCalls, shopRelay } = {}) {
+  questionModel, skillModel, sampleSkills = false, fileSales = false, meNetwork, meCalls, shopRelay } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'praxis-studio-'))
   chmodSync(dir, 0o700)
   const inboxData = join(dir, 'inbox'), studioData = join(dir, 'studio')
@@ -70,8 +70,8 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
   }
   const port = studioPort || await freePort()
   const launch = () => {
-    const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview, sampleSkills }, {
-      quiet: true, patternSource, clock, questionModel, meNetwork, meCalls, shopRelay, onRegister: seed ? seedExamples : undefined
+    const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview, sampleSkills, fileSales }, {
+      quiet: true, patternSource, clock, questionModel, skillModel, meNetwork, meCalls, shopRelay, onRegister: seed ? seedExamples : undefined
     })
     // 本地沙盒会原端口重启。避免同进程的 fetch 复用上一次运行留下的 A2A 连接。
     if (!demoOrigin) instance.server.maxRequestsPerSocket = 1
@@ -79,6 +79,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
   }
   let studio = launch()
   await once(studio.server, 'listening')
+  await studio.seeding
   const url = studio.origin + '/'
   let closed = false
   async function stopStudio() {
@@ -97,6 +98,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
     await stopStudio()
     studio = launch()
     await once(studio.server, 'listening')
+    await studio.seeding
   }
   async function close() {
     if (closed) return
@@ -128,6 +130,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const env = await sandbox({ seed: process.env.PRAXIS_SANDBOX_SEED !== '0', studioPort: Number(process.env.PRAXIS_STUDIO_PORT) || undefined })
+  const env = await sandbox({ seed: process.env.PRAXIS_SANDBOX_SEED !== '0', studioPort: Number(process.env.PRAXIS_STUDIO_PORT) || undefined,
+    fileSales: process.env.PRAXIS_FILE_SALES === '1' })
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, async () => { await env.close(); process.exit(0) })
 }

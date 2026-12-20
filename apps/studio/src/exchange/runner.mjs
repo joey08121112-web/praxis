@@ -9,6 +9,7 @@ import { selectAnswer } from './seller.mjs'
 import { partyOrder, taskOrder, record, saveOrder, executeSkill } from './orders.mjs'
 import { unseal } from './vault.mjs'
 import { atomic } from './db.mjs'
+import { prepareResult } from './call-runtime.mjs'
 
 const program = fileURLToPath(new URL('./seller.mjs', import.meta.url))
 function execute(input) {
@@ -25,7 +26,16 @@ function execute(input) {
   })
 }
 
-export function createRunner(db, dir, origin, clock, skillEnabled = true) {
+export function storedRelease(dir, seller, passport) {
+  const source = new DatabaseSync(accountDatabase(dir, seller, 'studio.sqlite'), { readOnly: true })
+  try {
+    const row = source.prepare("SELECT body FROM docs WHERE kind='release' AND id=?").get(passport)
+    must(row, '原执行版本暂不可用，请联系卖家', 503)
+    return unseal(source, 'release', row.body)
+  } finally { source.close() }
+}
+
+export function createRunner(db, dir, origin, clock, skillEnabled = true, skillModel) {
   const tokens = new Map(), jobs = new Map()
   let closed = false
   async function scoped(actor, run) {
@@ -56,16 +66,13 @@ export function createRunner(db, dir, origin, clock, skillEnabled = true) {
     const { seller, passport } = db.prepare('SELECT seller,passport FROM venue.tasks WHERE id=?').get(id)
     must(seller === o.parties.seller && passport === o.item.passport, '任务与订单不符')
     // 只读取本订单已锁定的私有执行快照，绝不把作者数据库或 Studio 登录交给子进程。
-    const source = new DatabaseSync(accountDatabase(dir, seller, 'studio.sqlite'), { readOnly: true })
-    let release
-    try {
-      const row = source.prepare("SELECT body FROM docs WHERE kind='release' AND id=?").get(passport)
-      release = unseal(source, 'release', row.body)
-    } finally { source.close() }
+    const release = storedRelease(dir, seller, passport)
     const { snapshot, salt, version } = release
     must(release.passport === o.item.passport && privateVersion(o.item.id, version, snapshot, salt) === o.terms.commitment, '执行版本已变化')
     if (o.execution === 'skill') {
-      return atomic(db, () => executeSkill(db, taskOrder(db, id), release, clock()))
+      const result = await prepareResult(snapshot.execution, o.terms, o.facts, skillModel)
+      if (closed) return
+      return atomic(db, () => executeSkill(db, taskOrder(db, id), release, clock(), result))
     }
     const rules = snapshot.execution.rules
     const actor = { id: seller, client: 'local-' + id, permission: 'local_runner', task: id, passport, allowed: selectAnswer(rules, o.problem) }

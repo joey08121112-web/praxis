@@ -10,7 +10,8 @@ import { walletRequest } from '../../../packages/exchange/wallet.mjs'
 import { hash } from './exchange/catalog.mjs'
 import { atomic } from './exchange/db.mjs'
 import { seal, unseal } from './exchange/vault.mjs'
-import { bindSkill, marketFacts, runApproved, supportsSkill } from './exchange/skill-runtime.mjs'
+import { bindSkill, marketFacts, prepareResult, supportsSkill } from './exchange/call-runtime.mjs'
+import { packInfo } from './call-packs.mjs'
 import { lookupInput, monotonic, requestInput, wallet } from './me-file-orders.mjs'
 import { must, parse, Refused } from './errors.mjs'
 
@@ -134,7 +135,7 @@ export function meCallOrders(store, uid, clock, scope) {
     const delivery = delivered || (side === 'sell' && r.status === 'running' && o.delivery)
       ? { hash: o.delivery.hash, receipt: o.delivery.receipt,
         ...(includeResult && delivered && side === 'buy' ? { text: o.delivery.text, salt: o.reportSalt } : {}) } : null
-    return { id: o.id, side, status: r.status, price: o.price, item: o.item, call: t.skill,
+    const result = { id: o.id, side, status: r.status, price: o.price, item: o.item, call: t.skill,
       createdAt: o.createdAt, updatedAt: r.updated, counterparty: side === 'buy' ? o.item.authorName : o.buyerDid,
       settlement: 'me-testnet', simulated: false, ...(side === 'buy' ? { facts: o.facts } : {}),
       ...(includeResult && side === 'buy' && r.status !== 'refunded' ? { inputProof: { problem: o.problem, limits: t.limits, salt: o.inputSalt } } : {}),
@@ -142,6 +143,8 @@ export function meCallOrders(store, uid, clock, scope) {
       me: { ...target, contract: t.contract, chainId: t.chainId, verifier: t.skill.verifier, seller: t.author, buyer: o.buyerDid, orderId: orderQuery(o).order.id,
         version: t.commitment, certificate: t.certificate, task: o.inputHash, url: smartUrl(orderQuery(o), t), offerUrl: smartUrl(versionQuery(t), t),
         state, history: [o.publication, ...(snap?.history ?? [])], height: snap?.height, time: snap?.time, offerStatus: snap?.offerStatus } }
+    if (result.call.uses) result.pack = packInfo(db, result)
+    return result
   }
   const all = () => db.prepare("SELECT * FROM venue.me_call_orders WHERE status!='closed' AND (buyer=? OR (seller=? AND status!='unpaid')) ORDER BY updated DESC")
     .all(uid, uid).map(r => view(r))
@@ -151,7 +154,7 @@ export function meCallOrders(store, uid, clock, scope) {
     const x = parse(buyInput, body, '请确认版本、价格和有效的 ME 测试网买家地址')
     const r = listing(id), terms = checkListing(r)
     available()
-    must(supportsSkill(terms.skill), unavailable, 503)
+    must(supportsSkill(terms.skill, scope.skillModel), unavailable, 503)
     must(uid !== r.seller && x.buyer !== terms.author, '买卖双方须使用不同的账号和钱包')
     must(r.me_status === 'listed' && terms.price === x.price && r.passport === x.passport, '版本或价格已变，请重新核对')
     const facts = marketFacts(terms.skill, x.facts)
@@ -165,6 +168,11 @@ export function meCallOrders(store, uid, clock, scope) {
         must(prior.skill === id && x.buyer === o.buyerDid && equal(o.facts, facts), '已有其他条件的订单，请先核对原单')
         return view(prior)
       }
+      // Completing escrow does not surrender unused runs. Reject a second checkout even on another device.
+      if (terms.skill.uses) must(!db.prepare(`SELECT 1 FROM venue.me_call_orders o
+        WHERE buyer=? AND skill=? AND status='completed' AND
+        1+(SELECT count(*) FROM venue.call_uses u WHERE u.order_id=o.id) < ? LIMIT 1`)
+        .get(uid, id, terms.skill.uses), '已有同版套餐待处理或仍有余次，请先使用原订单')
       must(snap.status === 'listed' && listing(id).me_status === 'listed', '此版本已下架')
       const orderId = randomUUID(), at = clock()
       const item = { skillId: id, title: terms.title, authorName: r.author, author: terms.author, passport: r.passport }
@@ -211,14 +219,24 @@ export function meCallOrders(store, uid, clock, scope) {
     parse(z.strictObject({ confirmed: z.literal(true) }), body)
     must(own(id).seller === uid, '请用对应一方的账号操作本单', 403)
     await sync(id)
-    return atomic(db, () => {
+    const current = () => {
       const r = own(id), order = view(r), o = unpack(r)
       must(r.status === 'running' && order.me.state?.remaining === 0 && order.me.offerStatus !== 'revoked' &&
         !isExpired(order.me), '请先领取本单，或核对交付期限')
-      if (o.delivery) return order
       const s = listing(r.skill), terms = checkListing(s)
       must(equal(terms, o.terms) && s.me_status !== 'revoked', mismatch)
-      const value = runApproved(release(s, terms), terms, o.facts)
+      return { s, terms, o, order }
+    }
+    const before = current()
+    if (before.o.delivery) return before.order
+    const result = await prepareResult(release(before.s, before.terms), before.terms, before.o.facts, scope.skillModel)
+    // 模型可能运行数秒，重新查链，不能在此期间退款、撤销或超期后继续签名。
+    if (before.terms.skill.kind === 'markdown') await sync(id)
+    scope.validate()
+    return atomic(db, () => {
+      const { terms, o, order } = current()
+      if (o.delivery) return order
+      const value = result(terms, o.facts)
       o.reportSalt = nonce()
       o.delivery = { via: 'skill', text: value, hash: reportDigest(o, value, o.reportSalt) }
       o.delivery.receipt = service.deliver(o)
@@ -259,7 +277,7 @@ export function meCallOrders(store, uid, clock, scope) {
       must(enables[action], '当前链上状态、交付摘要或期限不允许这项操作，请刷新原单')
       if (action === 'buy') {
         available()
-        must(supportsSkill(o.terms.skill), unavailable, 503)
+        must(supportsSkill(o.terms.skill, scope.skillModel), unavailable, 503)
       }
       if (action === 'claim') release(listing(row.skill), o.terms)
       o.escrow = { expires: Date.parse(head.time) + 270_000 }
