@@ -1,6 +1,6 @@
 # Praxis · Personal Intelligence Economy
 
-[中文版](README.zh-CN.md) · **HARBOR 2026 judges: start with the [project description](docs/hackathon/HARBOR-submission.md).** Links marked *(Chinese)* point to internal design notes that have not been translated yet.
+[中文版](README.zh-CN.md) · **HARBOR 2026 judges: start with the [project description](docs/hackathon/Praxis-Project-Description.md)** ([中文](docs/hackathon/Praxis-Project-Description.zh-CN.md)), then [evidence and Q&A](docs/hackathon/HARBOR-submission.md). Links marked *(Chinese)* point to internal design notes that have not been translated yet.
 
 **Praxis Studio opens in English by default.** The globe button on the sign-in card and in the top bar switches between English and 中文, and the browser remembers the choice. This README uses the English interface labels.
 

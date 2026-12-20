@@ -1,6 +1,6 @@
 # Praxis — Agents buy human expertise, within budgets ME Network enforces
 
-**HARBOR 2026 submission · Project description**
+**HARBOR 2026 submission · Evidence and Q&A** · Start with the [project description](Praxis-Project-Description.md) for the product and vision; this page holds the full on-chain records, trust boundary and Q&A.
 
 | Field | Value |
 | --- | --- |
@@ -54,7 +54,7 @@ Author                         Owner                          Owner's agent (Cod
 
 ## Evidence: Codex buys skills on the ME testnet
 
-On 2026-12-20 we ran the full loop twice on the public ME testnet with Codex. Each run had one purchase within budget and one over it. These runs bought Markdown guides as file orders, before we made per use the only product type later that day. The same site reproduces them with `PRAXIS_FILE_SALES=1`. The marketplace ran as a persistent Praxis site behind a temporary HTTPS tunnel. Buyer and seller used separate accounts and wallets.
+On 2026-12-20 we ran the full loop twice on the public ME testnet with Codex. Each run had one purchase within budget and one over it. These runs bought Markdown guides as file orders, before we made per use the only product type later that day. The same site reproduces them with `PRAXIS_FILE_SALES=1`. Later that day a Codex session also bought a three-run per-use pack through the same shopping MCP ([record](../deployments/me-testnet-skill.md#2026-12-20--codex-purchase-of-a-three-run-pack)). The marketplace ran as a persistent Praxis site behind a temporary HTTPS tunnel. Buyer and seller used separate accounts and wallets.
 
 **Run 1: the owner signs in a terminal** ([full record](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20))
 
@@ -124,6 +124,7 @@ Nearly 50 transactions, all with result code 0. Each record includes read-only v
 | 12-19 | Two Studio file orders, 0.01 test MEC each | Refunded after delivery, then accepted and paid | [me-testnet-files.md](../deployments/me-testnet-files.md) |
 | 12-20 | Codex agent purchases, run 1 | One within budget through `MsgExec`, one over budget signed by the owner | [me-testnet-files.md](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20) |
 | 12-20 | Codex agent purchases, run 2 (Touch ID) | Same pattern. The over-budget order was approved with Touch ID | Table above |
+| 12-20 | Codex buys a three-run per-use pack on a new code 199 instance | Publish, grants, buy, claim and deliver on chain. Runs 2 and 3 signed by the service, run 4 refused | [me-testnet-skill.md](../deployments/me-testnet-skill.md#2026-12-20--codex-purchase-of-a-three-run-pack) |
 
 ## Making the supply: how a Skill is created
 
@@ -149,7 +150,7 @@ Commit `74d37ba` imports an earlier Field prototype as the baseline. Everything 
 
 | Area | Status |
 | --- | --- |
-| Who took part | Both runs were controlled by our team. We played buyer and seller, and the skills were Markdown guides written for the test and sold as files. No live agent run has bought a per-use Skill yet. No third-party author or buyer has used Praxis yet. |
+| Who took part | Every run was controlled by our team. We played buyer and seller. The two budget runs bought Markdown guides written for the test and sold as files; the later run bought a three-run per-use pack of a private Markdown skill, also written by the team. No third-party author or buyer has used Praxis yet. |
 | Agent autonomy | In the live runs, the procurement tools were called through the Codex app-server. The runs prove the payment, budget and delivery path. They do not prove that a model chooses the right skill on its own. Measuring that is our first next step. |
 | Signing | Owners signed with the ME `med` CLI or the local Touch ID window, both on the owner's Mac. The web checkout prepares transactions for an Ethermint-Direct-compatible browser wallet. Automated browser tests use a wallet substitute, and we have not verified every wallet extension. The ME Pass documentation does not cover the two-message grant used here, so we do not claim that ME Pass supports Touch ID. |
 | Hosting | The agent runs used a persistent site behind a temporary tunnel. The public Render demo uses simulated credits, resets on restart and does not offer standing agent budgets. |
