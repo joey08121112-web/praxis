@@ -39,7 +39,9 @@ const sellerHref = name => '#/seller/' + encodeURIComponent(name)
 const cardName = (name, sample) => sample ? sampleAuthor(name).replace(/(?:·示例| · Sample)$/, '') : name
 
 export async function home() {
-  const { items, categories, perCall } = await api('skills')
+  const { items, categories, perCall, fileSales, markdown } = await api('skills')
+  // 默认只开放按次出售；文件上架入口仅在站点开启文件出售时出现。
+  const sell = fileSales ? upload : () => openCall(null, markdown)
   const all = sellers(items)
   const trades = items.reduce((n, x) => n + x.sales, 0)
   const page = h('div', { class: 'page' })
@@ -74,7 +76,7 @@ export async function home() {
     count.textContent = skillCount(hits.length)
     grid.replaceChildren(...(hits.length ? hits.map(card) : [h('div', { class: 'empty' },
       h('p', {}, items.length ? t('No matching skills. Try a different search or category.', '没有找到，换个说法试试。') : t('No skills listed yet. Be the first to share one.', '还没有卖家上架技能，你可以成为第一位。')),
-      items.length ? null : btn(t('List the first skill', '上架第一份技能'), upload, { kind: 'primary', icon: 'plus' }))]))
+      items.length || !(fileSales || perCall) ? null : btn(t('List the first skill', '上架第一份技能'), sell, { kind: 'primary', icon: fileSales ? 'plus' : 'chain' }))]))
   }
 
   // Keep the current search, sort and category when changing languages.
@@ -89,7 +91,9 @@ export async function home() {
         h('div', { class: 'hero-text' },
           h('p', { class: 'eyebrow' }, t('Praxis Skill Marketplace', 'Praxis 技能市场')),
           h('h1', {}, t('Learn from people who’ve done it', '买别人用实践换来的经验')),
-          h('p', { class: 'lead' }, t('From testing a product idea to fixing an outage, find a practical guide, a checklist or a skill you can give your AI agent.', '从需求验证到故障排查，找到别人用过的方法。挑一份操作指南、检查清单或能直接交给 AI 使用的技能包。')),
+          h('p', { class: 'lead' }, fileSales
+            ? t('From testing a product idea to fixing an outage, find a practical guide, a checklist or a skill you can give your AI agent.', '从需求验证到故障排查，找到别人用过的方法。挑一份操作指南、检查清单或能直接交给 AI 使用的技能包。')
+            : t('Buy a single run or a pack. Your agent gets the result, while the method stays private.', '单次购买或选次数套餐。Agent 拿到执行结果，作者的方法留在服务端。')),
           h('label', { class: 'search big' }, svg('search'), q),
           h('div', { class: 'hero-stats' },
             h('span', {}, h('b', {}, items.length), t(plural(items.length, 'skill'), '份在售技能')),
@@ -98,9 +102,10 @@ export async function home() {
         h('div', { class: 'hero-sell' },
           h('p', { class: 'eyebrow' }, t('For sellers', '我是卖家')),
           h('h3', {}, t('Sell your expertise', '把你的经验卖出去')),
-          h('p', { class: 'muted' }, perCall ? t('Sell a single recommendation or share a downloadable file.', '按次交付一条建议，或上架可下载的文件。') : t('Upload a file or write a guide, then set your price.', '上传文件或直接写下方法，定个价就能上架。')),
-          perCall ? btn(t('Sell per use', '按次出售'), () => openCall(), { kind: 'primary', icon: 'chain' }) : null,
-          btn(t('List a skill', '上架技能'), upload, { kind: perCall ? '' : 'primary', icon: 'plus' }),
+          h('p', { class: 'muted' }, !fileSales ? t('Your rules stay on the server. Buyers pay each time they get a recommendation.', '规则留在服务端，买家每用一次付一次。')
+            : perCall ? t('Sell a single recommendation or share a downloadable file.', '按次交付一条建议，或上架可下载的文件。') : t('Upload a file or write a guide, then set your price.', '上传文件或直接写下方法，定个价就能上架。')),
+          perCall ? btn(t('Sell per use', '按次出售'), () => openCall(null, markdown), { kind: 'primary', icon: 'chain' }) : null,
+          fileSales ? btn(t('List a skill', '上架技能'), upload, { kind: perCall ? '' : 'primary', icon: 'plus' }) : null,
           btn(t('Draft a skill with AI', '说不清？和 AI 对话生成'), startChat, { kind: 'quiet ai-link', icon: 'spark' }))),
       featured,
       h('section', {},
@@ -127,7 +132,7 @@ function card(item) {
   const x = sampleView(item)
   const name = cardName(item.author, item.sample)
   return h('a', { class: 'card skill', href: '#/skill/' + x.id },
-    h('div', { class: 'row wrap' }, h('span', { class: 'cat' }, categoryLabel(x.category)), h('span', { class: 'badge' }, x.call ? perUse() : kind(x.file.name)),
+    h('div', { class: 'row wrap' }, h('span', { class: 'cat' }, categoryLabel(x.category)), h('span', { class: 'badge' }, x.call ? perUse(x.call) : kind(x.file.name)),
       h('span', { class: 'spacer' }), x.me ? meTag() : h('span', { class: 'tag' }, t('Simulation', '模拟')),
       x.sample ? h('span', { class: 'tag' }, t('Sample', '示例')) : null,
       x.mine ? h('span', { class: 'tag' }, t('Your listing', '我上架的')) : x.owned ? h('span', { class: 'tag' }, t('Purchased', '已购买')) : null),
@@ -135,7 +140,7 @@ function card(item) {
     h('p', { class: 'summary' }, x.summary),
     h('div', { class: 'row foot' }, avatar(name, 'sm'), h('span', { class: 'who-name' }, name),
       h('span', { class: 'muted' }, '· ' + sold(x.sales)), h('span', { class: 'spacer' }),
-      h('span', { class: 'price' }, money(x.price), h('small', {}, x.call ? unit() : MEC))))
+      h('span', { class: 'price' }, money(x.price), h('small', {}, x.call ? unit(x.call) : MEC))))
 }
 
 export async function seller(raw) {
@@ -159,7 +164,7 @@ export async function seller(raw) {
 }
 
 export async function detail(id) {
-  const [{ items }, { item, balance }] = await Promise.all([api('skills'), api('skills/' + id)])
+  const [{ items, fileSales }, { item, balance }] = await Promise.all([api('skills'), api('skills/' + id)])
   const x = sampleView(item)
   document.title = x.title + ' · Praxis'
   if (x.call) return h('div', { class: 'page' }, backLink(), callDetail(x, balance))
@@ -167,7 +172,8 @@ export async function detail(id) {
   const more = items.filter(i => i.author === item.author && i.id !== x.id).sort(ORDER.hot).slice(0, 3)
   const sellerLink = sellerHref(item.author)
   const name = cardName(item.author, item.sample)
-  const canBuy = !x.me && !x.mine && !x.owned && !x.removed
+  // 文件出售停用后，已购和自己上架的文件仍可下载，但不再接受新订单。
+  const canBuy = fileSales && !x.me && !x.mine && !x.owned && !x.removed
   const short = canBuy && balance < x.price
   const action = canBuy
     ? btn(t('Buy now', '立即购买'), async () => {
@@ -209,7 +215,7 @@ export async function detail(id) {
           o ? h('a', { class: 'order-state', href: '#/order/' + o.id }, statusChip(o.status),
             h('span', { class: 'grow' }, o.status === 'delivered' ? t('Review your file', '待你确认收货') : t('Settled', '合约已结算')), h('span', { class: 'link' }, t('Order & receipt →', '订单与凭证 →'))) : null,
           o?.status === 'delivered' ? h('a', { class: 'btn primary', href: '#/order/' + o.id }, t('Review delivery', '去确认收货')) : null,
-          action ?? h('p', { class: 'muted' }, t('This skill has been unlisted.', '这份技能已下架')),
+          action ?? h('p', { class: 'muted' }, fileSales || x.removed ? t('This skill has been unlisted.', '这份技能已下架') : t('File sales are closed. This marketplace now sells per use only.', '文件出售已停用，本站只提供按次使用。')),
           x.mine ? h('p', { class: 'hint' }, t('This is your listing.', '这是你上架的技能。')) : x.owned ? h('p', { class: 'hint' }, t('You own this skill. You can also download it from your order.', '你已购买，可在订单里下载。')) :
             short ? h('p', { class: 'error' }, t('Insufficient balance. Available ' + money(balance) + ' ' + MEC, '余额不足（可用 ' + money(balance) + '）')) : h('p', { class: 'hint' }, t('Available balance ', '可用余额 ') + money(balance) + ' ' + MEC),
           h('ul', { class: 'points' },

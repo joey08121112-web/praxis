@@ -16,7 +16,7 @@ const tag = label => h('span',{class:'shop-tag'},label)
 const unit = (p,n) => p.role === 'buyer' ? price(n) : t(n + ' actions',n + ' 次操作')
 function budget(p) {
   return lines([
-    [t('Files','文件技能'),unit(p,p.files)],
+    ...(p.files ? [[t('Files','文件技能'),unit(p,p.files)]] : []),
     ...(p.calls ? [[t('Per-use skills','按次技能'),unit(p,p.calls)]] : []),
     ...(p.role === 'buyer' ? [[t('Per purchase','单笔上限'),price(p.perOrder)]] : []),
     ...(p.instantOnly ? [[t('Automatic purchases','自动采购'),t('Verified auto-delivery only','仅限可自动交付')]] : []),
@@ -124,8 +124,8 @@ function setup(settings,seller=false) {
     const instantOnly = h('input',{type:'checkbox'})
     const fields = h('div',{class:'shop-fields'},
       hint(seller ? t('Two actions per order. Only orders initiated through Praxis MCP are eligible.','一笔订单消耗两次操作，只处理通过采购 MCP 发起的订单。') :
-        t('Amounts in test MEC. Each contract has its own non-renewing cap. Set either to zero to require approval.','单位为测试 MEC。两个合约分别限额，到期不续。某项设为零时，每次都需要你确认。')),
-      h('div',{class:'pair'},field(seller?t('File actions','文件操作次数'):t('File budget','文件技能预算'),files),
+        !settings.fileContract ? t('Set a total spending limit in test MEC. Pack usage incurs no extra payment.', '填写按次采购的测试 MEC 总预算。套餐内使用不再扣款。') : t('Amounts in test MEC. Each contract has its own non-renewing cap. Set either to zero to require approval.','单位为测试 MEC。两个合约分别限额，到期不续。某项设为零时，每次都需要你确认。')),
+      h('div',{class:'pair'},settings.fileContract && field(seller?t('File actions','文件操作次数'):t('File budget','文件技能预算'),files),
         settings.skillContract ? field(seller?t('Per-use actions','按次操作次数'):t('Per-use budget','按次技能预算'),calls) :
           hint(t('No per-use contract configured.','该站点尚未配置按次合约。'))),
       h('div',{class:'pair'},!seller && field(t('Per purchase','单笔上限'),limit),field(t('Fee uses (1–100)','手续费次数（1–100）'),count)),
@@ -183,7 +183,7 @@ function connection(p) {
       const a = await api('shop/'+p.id+'/check',{})
       if (grant) grant.hidden = true
       status.replaceChildren(h('strong',{},t('Verified on ME','链上已核实')),lines([
-        [t('Files left','文件剩余'),unit(p,a.remaining[contract]??0)],
+        ...(p.files ? [[t('Files left','文件剩余'),unit(p,a.remaining[contract]??0)]] : []),
         ...(p.calls ? [[t('Per-use left','按次剩余'),unit(p,a.remaining[p.skillContract]??0)]]:[]),
         [t('Fee uses left','手续费剩余次数'),a.feeCount]
       ]))
@@ -240,12 +240,12 @@ async function approval(r) {
       } catch(e) { status.textContent=e.message; saving=false }
     }
     const facts = r.facts
-    const values = facts?.known ?? (facts?.condition != null ? [facts.condition] : [facts?.gate,facts?.value])
+    const values = facts?.task ? [facts.task] : facts?.known ?? (facts?.condition != null ? [facts.condition] : [facts?.gate,facts?.value])
     return h('div',{class:'dlg shop-dialog'},
       row(tag(r.name),hint('ME · mechain_400-1')),
       h('h2',{},reasons()[r.reason]),h('div',{class:'shop-offer'},h('strong',{},r.title),hint(r.author),
         h('div',{class:'shop-price'},price(r.price))),
-      lines([[t('Order type','交付形式'),r.kind==='call'?t('One verified result','一次判断结果'):t('File contents','文件内容')],
+      lines([[t('Order type','交付形式'),r.uses ? t(r.uses+' uses in one purchase',r.uses+' 次套餐，含首次执行') : r.kind==='call'?t('One verified result','一次执行结果'):t('File contents','文件内容')],
         ...(r.budget && r.reason!=='existing' ? [[t('Per purchase','单笔上限'),price(r.budget.perOrder)],
           [t('Remaining budget','当前剩余预算'),price(r.budget.remaining)]] : []),
         [t('Wallet','付款钱包'),short(r.buyer)],[t('Expires','请求到期'),when(r.expires)]]),

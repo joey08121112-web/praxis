@@ -66,7 +66,7 @@ async function download(x, note) {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   const hex = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('')
   if (pkg.sha256 !== hex || pkg.passport !== x.passport || pkg.origin !== location.origin ||
-      !/^praxis-call-(?:guide|choice|qa|returns)-[a-f0-9]{16}\.zip$/.test(pkg.name)) {
+      !/^praxis-call-(?:guide|choice|qa|returns|markdown)-[a-f0-9]{16}\.zip$/.test(pkg.name)) {
     throw Error(t('Package verification failed. Reload the listing.', '安装包校验失败，请刷新技能详情。'))
   }
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
@@ -90,8 +90,14 @@ export function agentInstall(x) {
         t('Check the price and inputs. After delivery, approve sending this result from the order page. For a previous result, open its original order.',
           '核对条件和价格，交付后在订单页确认发送结果。已有结果可直接打开原订单。')),
       h('div', { class: 'row wrap' }, r.orderId ? orderLink(r.orderId) : x.order && orderLink(x.order.id), disconnect(r))) : null,
-    h('p', { class: 'muted' }, t('The ZIP only contains a client. Each new run needs a paid order and your approval in Praxis.',
-      '安装包只包含调用工具。每次新判断都需要购买，发送结果前会请你确认。')),
+    h('p', { class: 'muted' }, t('Connect the Praxis shopping MCP once. Codex can then find and use this skill without a separate download.',
+      '接入一次 Praxis 采购 MCP，Codex 即可搜索和调用此技能，无需逐个下载安装包。')),
+    h('a', { class: 'btn', href: '#/agents' }, t('Connect your agent', '接入我的 Agent')),
+    h('p', { class: 'hint' }, x.call.uses
+      ? t('Use further runs from the original order or shopping MCP. The optional ZIP only lets you request the first result with your approval. It contains no private method or credits.',
+        '后续次数请在原订单或采购 MCP 使用。可选的 ZIP 仅用于经本人确认领取首份结果，不含私有方法、使用次数或凭据。')
+      : t('The optional ZIP is a caller. You approve sharing a result from a paid order. It contains no private method or payment rights.',
+        '可选安装包只含调用工具，不含私有方法或支付权限。本人确认后才会向它发送已购结果。')),
     h('div', { class: 'row wrap' },
       btn(t('Download client ZIP', '下载客户端 ZIP'), () => download(x, note), { icon: 'down' }),
       h('span', { class: 'hint' }, 'Node.js 22+ · macOS / Linux / WSL')),

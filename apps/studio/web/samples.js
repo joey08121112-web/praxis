@@ -53,6 +53,30 @@ const listings = {
     title: 'A one-page update for your manager',
     summary: 'Lead with the outcome and make decisions easy to spot. Includes examples for weekly updates, project delays and staffing requests.'
   },
+  '这个人值得约访谈吗': {
+    title: 'Is this person worth interviewing?',
+    summary: 'Before you validate demand, check whether this person can tell you about something that actually happened.'
+  },
+  '线上故障要不要立即回滚': {
+    title: 'Roll back now or investigate first?',
+    summary: 'Something broke in production. Decide whether to roll back or find the cause first. For engineers new to on-call work.'
+  },
+  '社群冷启动下一步做什么': {
+    title: 'What to do next with a new community',
+    summary: 'You just started an interest group. Decide whether to keep inviting people or start running events.'
+  },
+  '向上汇报第一句写什么': {
+    title: 'How to open an update for your manager',
+    summary: 'For weekly or project updates, decide whether to lead with the decision you need or with the outcome.'
+  },
+  '电商退货复核分流': {
+    title: 'Route an online return for review',
+    summary: 'Helps support agents decide whether a return needs more proof, a quick review or a supervisor review.'
+  },
+  '商品外观质检分流': {
+    title: 'Route a cosmetic quality check',
+    summary: 'Based on photo clarity and the number of visible defects, decide whether to retake photos, run a standard review or a stricter check.'
+  },
   '一周家务分配表：每天十分钟': {
     title: 'A weekly chore chart for 10 minutes a day',
     summary: 'Split weekend cleaning into small daily tasks, one room at a time. Includes a printable schedule for busy households and roommates.'

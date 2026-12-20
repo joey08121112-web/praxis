@@ -24,3 +24,11 @@
   .call-detail .detail-main { gap: 12px; }
   .call-detail .block { padding-top: 12px; gap: 6px; }
 }
+.call-form textarea, .call-pack { min-width: 0; width: 100%; }
+.call-form textarea { resize: vertical; }
+.call-pack { display: grid; gap: 14px; margin: 12px 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.call-pack h2, .call-pack p { margin: 0; }
+.call-pack progress { width: 100%; height: 7px; accent-color: var(--accent); }
+.call-pack details { font-size: 13px; cursor: pointer; }
+.call-pack .mono { margin-top: 6px; overflow-wrap: anywhere; }
+.call-result p, .call-answer { white-space: pre-wrap; }

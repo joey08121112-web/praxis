@@ -318,17 +318,22 @@ export default async function create(id) {
       h('div', { class: 'skill-doc' },
         h('div', { class: 'row' }, h('span', { class: 'badge' }, 'ZIP'), h('b', { class: 'grow' }, pkg.name + '.zip'),
           h('span', { class: 'muted' }, t('Build digest ', '编译摘要 '), h('span', { class: 'mono' }, pkg.digest.slice(0, 12)))),
-        h('p', { class: 'hint' }, t(`Includes ${Object.keys(pkg.files).join(', ')}. Buyers can use it as an Agent Skill. The contract records the build digest in the listing’s version commitment.`,
-          '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。')),
+        h('p', { class: 'hint' }, pkg.fileSales
+          ? t(`Includes ${Object.keys(pkg.files).join(', ')}. Buyers can use it as an Agent Skill. The contract records the build digest in the listing’s version commitment.`,
+            '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。')
+          : t(`Includes ${Object.keys(pkg.files).join(', ')}. When sold per use, these files stay on the server and buyers receive one result per order.`,
+            '包里有 ' + Object.keys(pkg.files).join('、') + '。按次出售时这些文件只留在服务端，买家每下一单只收到一条结果。')),
         h('details', {}, h('summary', {}, t('View SKILL.md', '查看 SKILL.md')), h('pre', { class: 'md' }, pkg.files['SKILL.md'])),
         h('details', {}, h('summary', {}, t('View rules in references/criteria.json', '查看规则文件 references/criteria.json')), h('pre', { class: 'md' }, pkg.files['references/criteria.json'])),
-        pkg.perCall ? h('p', { class: 'hint' }, t('Per use keeps rules private. Listing the package gives buyers the full ZIP.', '按次出售会保留私有规则。选择上架技能包会把完整 ZIP 交给买家。')) : null,
+        pkg.files['references/conversation.md'] ? h('details', {}, h('summary', {}, t(`View the full transcript (${pkg.answers} ${plural(pkg.answers, 'answer')}) in references/conversation.md`, '查看完整对话 references/conversation.md（' + pkg.answers + ' 次回答）')), h('pre', { class: 'md' }, pkg.files['references/conversation.md'])) : null,
+        pkg.perCall && pkg.fileSales ? h('p', { class: 'hint' }, t('Per use keeps rules private. Listing the package gives buyers the full ZIP.', '按次出售会保留私有规则。选择上架技能包会把完整 ZIP 交给买家。')) : null,
         h('div', { class: 'row wrap' },
           pkg.perCall ? btn(t('Sell per use', '按次出售'), () => openCall({ kind: 'interview', id: iv.id, digest: pkg.digest }), { kind: 'primary', icon: 'chain' }) : null,
-          btn(t('List this package', '上架这个技能包'), async () => {
+          // 整包上架会把 ZIP 交给买家，默认停用，只保留按次出售。
+          pkg.fileSales ? btn(t('List this package', '上架这个技能包'), async () => {
             const listed = await upload({ title: doc.title, summary: doc.summary, interview: iv.id, package: pkg })
             if (listed && !listed.me) location.hash = '#/mine'
-          }, { icon: 'plus' }))))
+          }, { icon: 'plus' }) : null)))
   }
 
   function renderComposer(focus) {

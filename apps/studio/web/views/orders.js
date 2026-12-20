@@ -77,7 +77,7 @@ function row(o) {
   const item = sampleView(o.item)
   const remaining = o.status === 'delivered' ? left(o.escrow.deadline) : ''
   return h('a', { class: 'item', href: '#/order/' + o.id },
-    h('span', { class: 'badge' }, o.call ? perUse() : kind(item.file.name)),
+    h('span', { class: 'badge' }, o.call ? perUse(o.call) : kind(item.file.name)),
     h('div', { class: 'grow' }, h('div', { class: 'title' }, item.title, o.me ? meTag() : h('span', { class: 'tag' }, t('Simulation', '模拟'))),
       h('div', { class: 'muted' }, (o.side === 'buy' ? t('From ', '卖家 ') + (item.authorName ?? item.author) : t('Buyer', '买家')) + ' · ' + when(o.createdAt) +
         (remaining ? ' · ' + t(remaining + ' left to review', '验收剩余 ' + remaining) : ''))),
@@ -172,7 +172,7 @@ export async function order(id) {
             h('dt', {}, t('Contract phase', '合约阶段')), h('dd', {}, o.escrow.phase),
             h('dt', {}, t('Version ID', '版本凭证')), h('dd', { class: 'mono' }, short(o.item.passport)),
             o.call ? [h('dt', {}, t('Build', '编译版本')), h('dd', { class: 'mono' }, short(o.call.build)),
-              h('dt', {}, t('Uses left', '剩余次数')), h('dd', {}, o.escrow.remaining),
+              h('dt', {}, t('Uses left', '剩余次数')), h('dd', {}, o.pack?.remaining ?? o.escrow.remaining),
               h('dt', {}, t('Execution receipt', '执行回执')), h('dd', { class: 'mono' }, short(o.delivery?.receipt))]
               : [h('dt', {}, t('File hash', '文件指纹')), h('dd', { class: 'mono' }, short(o.item.file.sha256))],
             h('dt', {}, t('Delivery hash', '交付摘要')), h('dd', { class: 'mono' }, short(o.delivery?.hash)),

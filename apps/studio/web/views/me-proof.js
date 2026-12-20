@@ -22,7 +22,8 @@ export async function verifyCall(o, target) {
     if (status !== 'refunded') {
       const terms = await hash(['praxis/skill/1/terms', chainId, contract, 'cap-' + item.skillId, me.seller, 1,
         me.version, item.title, inputProof.problem, inputProof.limits, 'skill', call.trials, call.trials, price,
-        'umec', 'single_use', 1, ...binding, verifier, call.serial, call.kind, call.questions, call.trials])
+        'umec', 'single_use', 1, ...binding, verifier, call.serial, call.kind, call.questions, call.trials,
+        ...(call.uses === undefined ? [] : ['praxis/pack/1', call.uses])])
       if (terms !== item.passport) return false
       const task = await hash(['praxis/skill/1/input', o.id, o.id, item.passport, me.buyer, me.seller, price,
         inputProof.problem, o.facts, inputProof.salt])
@@ -40,5 +41,24 @@ export async function verifyCall(o, target) {
     const report = await hash(['praxis/v1/output', o.id, o.id, item.passport, me.task, delivery.text, delivery.salt])
     return report === state.report && await signed(state.receipt, ['praxis/skill/1/deliver', chainId, contract, me.seller,
       me.buyer, id, me.version, item.passport, price, 'umec', ...binding, me.task, report])
+  } catch { return false }
+}
+
+// Check off-chain use receipts against the original order's signed delivery, never a key supplied by a run.
+export async function verifyUses(o, { runs, pack }) {
+  try {
+    if (!o.call.uses || pack.total !== o.call.uses || runs.length + 1 !== pack.used ||
+        pack.remaining !== pack.total - pack.used || pack.remaining < 0) return false
+    const key = await crypto.subtle.importKey('raw', bytes(o.call.verifier), 'Ed25519', false, ['verify'])
+    let previous = o.delivery.receipt
+    for (const [i,u] of runs.entries()) {
+      if (u.previous !== previous || u.index !== i+2 || u.total !== pack.total || u.passport !== o.item.passport ||
+          u.orderId !== o.id || u.buyer !== (o.me?.buyer ?? o.buyerDid)) return false
+      const io = await hash(['praxis/pack/1/io', u.facts, u.result, u.salt])
+      const msg = ['praxis/pack/1/use', u.orderId, u.passport, u.buyer, u.total, u.index, u.requestId, u.at, previous, io]
+      if (!await crypto.subtle.verify('Ed25519', key, bytes(u.signature), encode(msg))) return false
+      previous = u.signature
+    }
+    return true
   } catch { return false }
 }

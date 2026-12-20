@@ -19,8 +19,9 @@ export function orderLookup(statusChip, examples, example) {
   const reset = () => { revision++; output.replaceChildren() }
   buyer.node.addEventListener('input', reset)
   id.node.addEventListener('input', reset)
-  const type = h('select', { onchange: reset }, option('file', t('File sale', '文件交易')),
-    skillTarget ? option('skill', t('Pay per use', '按次使用')) : null,
+  const type = h('select', { onchange: reset },
+    skillTarget ? option('skill', t('Pay per use / pack', '按次使用或套餐')) : null,
+    option('file', t('File sale', '文件交易')),
     option('example', t('Historical Skill contract', '历史 Skill 合约')))
   const query = btn(t('Verify order on ME', '核验链上订单'), async () => {
     const request = ++revision
@@ -33,8 +34,9 @@ export function orderLookup(statusChip, examples, example) {
       const price = Number(me.umec) / 1_000_000
       output.replaceChildren(h('div', { class: 'row wrap' }, statusChip(me.status), h('b', {}, money(price) + ' ' + MEC),
         external(me.url, me.orderId)), h('p', { class: 'hint' }, t('Checked at block ', '核验区块 ') + me.height + ' · ' + when(me.time)),
-      me.releaseVerified ? h('p', { class: 'notice' }, me.executionVerified ? t('Release and execution signatures verified. Uses left · ',
-        '上架与执行签名均已核验。剩余次数 ') + me.state.remaining : t('Release verified. No execution receipt yet.', '上架签名已核验，尚无执行回执。')) : null,
+      me.releaseVerified ? h('p', { class: 'notice' }, me.executionVerified ? t('Release and first execution signatures verified. On-chain uses left · ',
+        '上架与执行签名均已核验。链上首单剩余次数 ') + me.state.remaining +
+        t('. For a pack, check the remaining runs in your Praxis order.', '。套餐余次请在 Praxis 订单内查看。') : t('Release verified. No execution receipt yet.', '上架签名已核验，尚无执行回执。')) : null,
       timeline({ me, price, delivery: { hash: me.state.report } }))
     } catch (e) { if (request === revision) output.replaceChildren(h('p', { class: 'error' }, e.message)) }
   }, { kind: 'primary' })
@@ -187,7 +189,7 @@ export async function liveOrder(cached, statusChip) {
           kv(t('Contract', '合约'), me.contract)),
         h('details', {}, h('summary', {}, o.call ? t('Execution evidence', '查看执行凭证') : t('File and commitments', '查看文件与摘要')),
           h('dl', { class: 'kv' }, o.call ? [kv(t('Build', '编译版本'), o.call.build), kv(t('Verifier', '执行服务公钥'), o.call.verifier),
-            kv(t('Uses left', '剩余次数'), o.escrow.remaining), kv(t('Execution receipt', '执行回执'), me.state?.receipt)]
+            kv(o.pack ? t('Pack uses left', '套餐剩余次数') : t('Uses left', '剩余次数'), o.pack?.remaining ?? o.escrow.remaining), kv(t('Execution receipt', '执行回执'), me.state?.receipt)]
             : [kv(t('File', '文件'), item.file.name), kv('SHA-256', item.file.sha256)],
             kv(t('Version', '版本'), me.version), kv(t('Terms', '条款'), item.passport), kv(t('Task', '任务'), me.task),
             kv(t('Delivery', '交付'), o.delivery?.hash), kv('Wasm', me.wasmSha256))),

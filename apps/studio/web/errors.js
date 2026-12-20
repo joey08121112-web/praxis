@@ -3,6 +3,16 @@ import { en } from './i18n.js'
 // The same API also serves existing Chinese clients. Translate its known messages
 // at the UI boundary, without rewriting user content or the server's response.
 const messages = {
+  '本站已关闭文件销售，请把授权用于按次服务': 'File sales are disabled. Set a per-use allowance instead.',
+  '本站尚未启用本地 SKILL.md 执行服务，不能为此版本付款': 'The local SKILL.md runner is unavailable. Purchases are paused for this version.',
+  '本地模型繁忙或未就绪，请重试原请求。': 'The local model is busy or offline. Retry the same request.',
+  '本次执行未产生可安全交付的结果，请核对任务后重试': 'No safe result could be delivered. Check the task and retry.',
+  '请输入脱敏任务。不接受索取私有方法、凭据或文件的请求。': 'Submit a non-sensitive task. Requests for private methods, credentials and files are blocked.',
+  '本套餐次数已用完，不会自动续购': 'This pack is used up. It will not renew automatically.',
+  '请核对原订单、购买账号和套餐版本': 'Check the original order, buyer account and pack version.',
+  '此请求已用于其他输入，请核对原使用记录': 'This ID was used with different inputs. Review the original run.',
+  '已有同版套餐待处理或仍有余次，请先使用原订单': 'A purchase is pending or you have unused credits for this version. Return to your original order.',
+  '仍有买家的套餐未用完，不能清空执行版本': 'Buyers have unused credits on this version. It cannot be erased yet.',
   '该笔委托仍可能入块，请先核验原单，勿重复签名': 'This delegated transaction can still be included. Verify the original order before signing again.',
   '已核实过该委托，请核验剩余额度或创建新连接': 'This delegation was already verified. Check its remaining limits or pair a new connection.',
   '请在自己的设备重新配对': 'Pair again from your own device.',
