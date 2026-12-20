@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
+import { address } from './me-address.mjs'
 import { verifySignature } from './attestation.mjs'
 
 export const CHAIN_ID = 'mechain_400-1'
@@ -32,6 +33,17 @@ export class ContractRejected extends Error {}
 // 每次调用使用独立线性内存。CosmWasm Region 是三个小端 u32（地址、容量、长度）。
 // 合约抛错或消息核对失败时丢弃全部暂存写，调用方还须把提交放在订单事务内。
 export function localContract(storage = new Map(), hash = WASM_SHA256) {
+  return machine(storage, hash, CONTRACT, localId)
+}
+
+// 在隔离内存中用 ME 地址预演服务签名。真实交易仍须由钱包签名广播。
+export function rehearsalContract(contract) {
+  return machine(new Map(), WASM_SHA256, address(contract, 32), value => {
+    try { return address(value, 20) === value } catch { return false }
+  })
+}
+
+function machine(storage, hash, contract, validAccount) {
   function call(method, at, msg, sender, funds = [], transfers = []) {
     const pending = new Map()
     const wasm = code(hash)
@@ -63,16 +75,16 @@ export function localContract(storage = new Map(), hash = WASM_SHA256) {
       },
       db_write(p, v) { pending.set(key(p), read(v)) },
       db_remove(p) { pending.set(key(p), null) },
-      addr_validate(p) { return localId(read(p).toString()) ? 0 : write('invalid local DID') },
+      addr_validate(p) { return validAccount(read(p).toString()) ? 0 : write('invalid account') },
       ed25519_verify(message, signature, publicKey) {
         return verifySignature(read(publicKey), read(message), read(signature)) ? 0 : 1
       }
     })
     instance = new WebAssembly.Instance(wasm, { env })
     const args = [{ block: { height: 1, time: ns(Date.parse(at)), chain_id: CHAIN_ID },
-      transaction: null, contract: { address: CONTRACT } }]
+      transaction: null, contract: { address: contract } }]
     if (method !== 'query') {
-      if (!localId(sender) || sender === CONTRACT) fail()
+      if (!validAccount(sender) || sender === contract) fail()
       args.push({ sender, funds })
     }
     args.push(msg)

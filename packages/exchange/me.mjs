@@ -1,20 +1,14 @@
 // ME 测试网离线适配器。只构造公开的消息对象和 protobuf Any，不读钱包，不创建签名，也没有广播方法。
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { bech32 } from 'bech32'
+import { address } from './me-address.mjs'
 import { MsgExecuteContract, MsgInstantiateContract, MsgStoreCode } from 'cosmjs-types/cosmwasm/wasm/v1/tx'
 import { CHAIN_ID, WASM_SHA256 } from './local-vm.mjs'
 import { termsDigest, inputDigest, reportDigest, verifyPublication, verifyExecution, publicationStatement, executionStatement } from './commitments.mjs'
 import { expectedOffer, expectedOrder, orderCall, orderQuery, releaseCall, versionQuery, verifyLocalReceipt, QUOTE_MS } from './messages.mjs'
 
 function check(ok) { if (!ok) throw Error('ME 测试网参数或凭证校验失败') }
-function address(value, size) {
-  check(typeof value === 'string' && value.startsWith('me1') && value === value.toLowerCase())
-  const { prefix, words } = bech32.decode(value)
-  const bytes = bech32.fromWords(words)
-  check(prefix === 'me' && bytes.length === size && bytes.some(x => x !== 0) && bech32.encode(prefix, words) === value)
-  return value
-}
+export { address }
 function uint64(value) {
   check(typeof value === 'string' && /^[1-9][0-9]{0,19}$/.test(value) && BigInt(value) <= 0xffffffffffffffffn)
   return BigInt(value)

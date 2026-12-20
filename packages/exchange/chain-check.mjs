@@ -2,22 +2,24 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { TxRaw, TxBody } from 'cosmjs-types/cosmos/tx/v1beta1/tx'
+import { MsgExec } from 'cosmjs-types/cosmos/authz/v1beta1/tx'
+import { address } from './me-address.mjs'
 import { MsgExecuteContract } from 'cosmjs-types/cosmwasm/wasm/v1/tx'
 import { CHAIN_ID, WASM_SHA256 } from './local-vm.mjs'
 import { prepareME } from './me.mjs'
 
-const RPC = 'https://beta-hub-26657.explorer-testnet.me'
-const REST = 'https://beta-hub-1317.explorer-testnet.me'
+export const RPC = 'https://beta-hub-26657.explorer-testnet.me'
+export const REST = 'https://beta-hub-1317.explorer-testnet.me'
 const b64 = data => Buffer.from(data).toString('base64')
 function check(ok, field) { if (!ok) throw Error('ME 核对未通过 · ' + field) }
-function event(events, type, fields) {
+export function event(events, type, fields) {
   return events.some(e => e.type === type && Object.entries(fields).every(([key, value]) => {
     const matches = e.attributes.filter(a => a.key === key)
     return matches.length === 1 && matches[0].value === value
   }))
 }
 
-function matchRaw(snapshot, hash, step, contract, latest, prev) {
+export function matchRaw(snapshot, hash, step, contract, latest, prev) {
   const { rpc, rest } = snapshot
   const raw = rpc.result, index = rest.tx_response
   const bytes = Buffer.from(raw.tx, 'base64')
@@ -30,18 +32,27 @@ function matchRaw(snapshot, hash, step, contract, latest, prev) {
   check(decoded.signatures.length === 1 && decoded.signatures[0].length > 0 &&
     body.messages.length === 1 && !body.memo && !body.extensionOptions.length &&
     !body.nonCriticalExtensionOptions.length, '交易结构')
-  const [msg] = body.messages
+  let [msg] = body.messages
+  const list = rest.tx.body.messages
+  let [item] = list, delegate
+  check(list.length === 1 && item['@type'] === msg.typeUrl, '交易外层')
+  if (msg.typeUrl === MsgExec.typeUrl) {
+    const wrapper = MsgExec.decode(msg.value)
+    delegate = address(wrapper.grantee, 20)
+    check(wrapper.msgs.length === 1 && item.grantee === delegate && item.msgs?.length === 1 &&
+      delegate !== step.sender && ['buy', 'claim', 'deliver'].includes(Object.keys(step.msg)[0]), '受限委托交易')
+    msg = wrapper.msgs[0]
+    item = item.msgs[0]
+  }
   check(msg.typeUrl === MsgExecuteContract.typeUrl, '合约类型')
   const exec = MsgExecuteContract.decode(msg.value)
   check(exec.sender === step.sender && exec.contract === contract && equal(exec.funds, step.funds) &&
     equal(JSON.parse(Buffer.from(exec.msg).toString('utf8')), step.msg), '原始付款方、合约、金额和消息')
-  const list = rest.tx.body.messages
-  const [item] = list
-  check(list.length === 1 && item['@type'] === msg.typeUrl && item.sender === exec.sender &&
+  check(item['@type'] === msg.typeUrl && item.sender === exec.sender &&
     item.contract === contract && equal(item.funds, step.funds) && equal(
       typeof item.msg === 'string' ? JSON.parse(Buffer.from(item.msg, 'base64').toString()) : item.msg,
       step.msg), '交易索引')
-  return { height: index.height, events: index.events }
+  return { height: index.height, events: index.events, ...(delegate ? { delegate } : {}) }
 }
 
 // 信任所用节点提供的共识状态。不是独立轻客户端证明，不能把对照结果当作最终性证明。
