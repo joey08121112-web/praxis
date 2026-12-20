@@ -34,7 +34,8 @@ graph LR
     BUY[买方 Agent · Codex / Claude]
     VENUE[共享市场、订单、A2A 1.0 网关]
     SELL[独立卖方 Agent]
-    CW[ME Wasm · 仅本地执行]
+    CW[模拟订单 · 本机执行 Wasm]
+    FILE[文件订单 · ME 交易准备和只读核对]
     BR[交接协议 handoff-protocol.js<br/>一次性编号 + MessageChannel]
   end
   subgraph 浏览器
@@ -46,11 +47,21 @@ graph LR
   OBS -- "仅读取经授权的摘要" --> PS
   PA -- "本人确认后 stdio 或 HTTP /mcp" --> INBOX
   BUY -- "买方 MCP / A2A" --> VENUE
+  BUY -- "praxis_shop · 设备配对" --> SHOP[采购请求与限额检查]
+  SHOP -- "超额或未授权" --> STUDIO
+  SHOP -- "按原单核验交付" --> FILE
+  SHOP -- "受限代签" --> DELEGATE[独立受托密钥]
+  SIGN -- "合约限额与手续费授权" --> ME
+  DELEGATE -- "MsgExec" --> ME
   STUDIO -- "本人确认、签收或退款" --> VENUE
   VENUE -- "单任务交接" --> SELL
   SELL -- "领取和交付" --> VENUE
   VENUE -- "同一 SQLite 事务" --> CW
   STUDIO --> IV
+  STUDIO -- "上架与文件订单" --> FILE
+  FILE -- "单笔待签名消息" --> SIGN[本人钱包或 med]
+  SIGN -- "签名后广播" --> ME
+  FILE -. "RPC 与 REST 核对" .-> ME
   STUDIO -. "单次开启 · 上一条回答摘录与目标" .-> LOCAL
   LOCAL -. "候选问题 · 通过校验后使用" .-> STUDIO
   STUDIO -- "本人确认私有字段" --> BUILD
@@ -72,7 +83,7 @@ graph LR
 
 | 模块 | 职责 | 入口 |
 | --- | --- | --- |
-| apps/studio | 普通用户唯一入口，界面以售卖为中心：技能市场（首页、详情、卖家主页）、订单、我的技能与 ME 测试网合约页；文件技能模块 `src/file-skills.mjs` 上架登记版本、购买经托管合约 buy → claim → deliver，确认收货放款或验收期内退款，期满自动结算，计入本机钱包（`src/trade.mjs`，测试额度，不广播）。采访、校准、能力询价订单等接口保留但已无页面 | `src/server.mjs`、`src/file-skills.mjs`、`scripts/sandbox.mjs` |
+| apps/studio | 文件买卖、对话生成技能、订单、我的技能和 ME 测试网查询。模拟版用本机额度，ME 版本使用本人签名或明确授权的受限代签。两类订单共用页面，分别维护状态与下载权限 | `src/server.mjs`、`src/file-skills.mjs`、`src/me-file-orders.mjs` |
 | apps/studio/src/exchange | 共享市场、报价、订单、买方 MCP、A2A、密文存储、独立卖家执行和本地合约核对 | `catalog.mjs`、`orders.mjs`、`mcp.mjs`、`a2a.mjs`、`settlement.mjs` |
 | packages/exchange | 交易凭证、ME 测试网按次许可、托管合约、离线重放、未签名消息与只读核对 | [部署包手册](../../packages/exchange/README.md) |
 | packages/interview | 采访策略（环节/层级/防诱导）、规则引擎、能力结构与 MCP 映射，平台与 Agent Skill 共用 | `index.mjs` |
@@ -98,6 +109,34 @@ graph LR
 - Codex 的 `scripts/observe.mjs` 通过标准输入接收四项脱敏内容。预览仅更新提醒中的随机版本号，摘要与正文校验值均不落库。提交前再次检查授权、最新版本及确认值，通过 stdio MCP 调用同一个 `praxis_create_draft`。主动邀请有效期为一天。对话留存由 Codex 控制。
 - 两端均使用 `draft_only` 和 `general`，不提交采访原话、案例、原始记忆或交易操作。去标识化依赖本人审核，格式检查无法识别所有私人信息。记忆权限与草稿授权分别管理。
 
+## Agent 采购与交付
+
+`Codex → stdio 连接器 → Studio /mcp/shop → 采购请求与设备校验 → 现有 ME 文件或按次订单 → 交易核对 → 返回交付`。详见[工具契约](mcp-flow.md#agent-采购-mcp)、[接入与复核](../development/agent-shopping.md)。
+
+- `shop/permissions.mjs` 通过账号库校验连接，生成独立受托密钥并记录额度。`packages/exchange/delegation.mjs` 编码受限委托、核对链上剩余额度，只允许买方购买，或代卖方领取与交付。本人钱包签署首次委托与超额单。卖家服务签发的执行回执另用专门身份。
+- `scripts/me-permission.mjs` 是由用户在终端启动的本地签名入口。网页仅导出公开声明。节点、链、操作类型和费用由本机实现限定，钱包签名后重建交易进行比对，在广播前持久记录哈希。该入口不向 MCP 暴露签名能力。
+- `shop/requests.mjs` 用设备和 `requestId` 防重，按设备串行检查并在同一写事务中复核余额上限、记录签名哈希、超时高度和账户序号。退款与状态不明的广播都不恢复本地额度。`shop/market.mjs` 复用公开目录与订单接口，文件预检不返回正文。
+- `chain-check.mjs` 和 `testnet.mjs` 对比原始交易、REST 索引、合约状态与转账事件，允许一层、单一内嵌消息的 `MsgExec`。按次还须验证回执。对同一连接的文件复用、结果翻页也重新查链。
+
+## Studio 市场按次交易
+
+`service.mjs` 让商品列表、订单与验收共用网页入口，按服务端保存的商品和订单类型分发。浏览器无权切换已登记的结算方式。按次商品没有文件记录。
+
+1. `call-skills.mjs` 用模板或本人的当前对话包重新编译，在登录会话中保留十分钟的试算票据。作者逐项核对后，发布事务把公开条款写入 `venue.call_skills`，把批准的执行快照加密写入卖家的 `release`。公开条件可能包含作者的业务描述，上架前需要核对。
+2. 本机模拟单复用 `venue.offers`、`venue.orders`、站内额度、A2A 交接和固定 Wasm。合约把单次许可从 1 减为 0，服务只运行作者授权的分支。相同报价只能购买同一组条件。退款后关闭结果正文和完整回执的读取，服务仍可重放合约核对退款。
+3. `me-call-orders.mjs` 把 ME 按次意向与订单保存在独立的 `venue.me_call_orders`，正文使用共享订单密钥加密。钱包签名上架入块后才公开。付款、领取、交付和结算分别由链上记录驱动。卖家执行只生成待交付的摘要与服务回执。每次向买家返回正文前都要重新查链核实交付。
+4. `attestor.mjs` 将本机身份、专用 ME 服务身份分离。浏览器和后端都检查配置的实例和公钥，服务身份只为版本与执行两类声明签名。未启用采购或交付委托时，用户钱包逐次决定交易。历史 Skill 实例仅是只读示例。详见[操作与信任边界](../development/pay-per-use.md)。
+
+## Studio 文件交易与 ME 测试网
+
+`file-skills.mjs` 只按已保存的上架版本选择结算路径。原有模拟单继续走本地 Wasm。测试网的 `venue.me_listings` 和 `venue.me_orders` 保存独立草稿、版本、授权角色与已核验的区块快照，不计入 `trade.wallet()`。创建意向不授权下载。一个买家账号对同一商品只能保留一笔未退款记录，退款后复购使用新订单号。
+
+1. `me-file-orders.mjs` 从会话确认买卖角色，从服务端保存的原始文件重新计算承诺。卖方的地址、条款、文件版本、合约地址与链 ID 固定。卖家不能替买家签收，客户端不能指定收款地址、节点或消息。实际身份与转账由链上签名验证。
+2. `packages/exchange/wallet.mjs` 把同一个 `messages.mjs` 调用编码成待签名的 `med` 参数或 Direct 签名文档。浏览器 `me-sign.js` 复核网络、金额、发送者、收款方与费用，按预览重建终端命令和待签名消息，逐字节比对后才请求钱包签名。签回的消息或费用有变化时停止广播。服务端不持有本人钱包私钥。只有专用采购服务能通过单独受托密钥提交授权范围内的操作。
+3. `testnet.mjs` 只读固定 ME 测试网端点，检查网络、区块新鲜度、无管理员实例、code 199 字节和配置。按合约地址、版本或买家与订单号查询交易。对照 RPC 原始交易、REST 消息和双方成功事件，校验 `transfer`、交付摘要、许可、截止时间与最终合约状态。节点提供的共识状态仍是信任边界。
+4. 所有远程查询在 SQLite 事务外执行。落库前检查高度和历史交易前缀，拒绝倒退。新交易尚未被索引时保留旧快照，页面提示重查。下载前重新查链，校验文件和交付摘要。未核实付款、交付或退款时禁止通过模拟路径绕过。
+5. 公开查询只需要买家地址和链上 ID。文件内容、加盐承诺的原文、本地账号与签名口令都不进入查询。清空临时交易库后仍可核对链上记录，无法单靠公开摘要重建下载授权或原文件。
+
 ## Studio 跨用户交易
 
 A 确认发布 → B 通过市场或 MCP 搜索询价 → B 在账号会话确认本单价款与问题 → 网关调用本地 Wasm 并记录托管 → A2A 交接 → 卖方领取许可并交付 → B 查收结果并亲自签收或退款。领取以订单为边界，报价以账号与客户端为边界，发布以版本为边界。
@@ -109,6 +148,10 @@ A 确认发布 → B 通过市场或 MCP 搜索询价 → B 在账号会话确�
 生成的版本由 `private-skills.mjs` 按来源、范围、内容修订和文件集复查。单独的 `skill-sale.mjs` 在当前会话签发十分钟核验票据，绑定价格、公开字段、草稿、校准、包指纹、执行器和实际试算。作者确认后，`catalog.mjs` 在发布事务内加密保存本版快照，`attestor.mjs` 为公开条款签名。私有批准不能直接当出售批准。
 
 买方持有原报价与输入摘要，交接后 `runner.mjs` 按报价凭证读取封存快照。`skill-runtime.mjs` 校验整个文件集并调用与私有试用相同的结构化解释器，只能交付作者核对过的结果。领取、执行、签回执和提交交付共用本地事务。合约验证 Ed25519 声明并要求买家签收相同报告与回执。服务身份与钱包身份分离。详见[依据与限制](../decisions/agent-exchange.md#个人-skill-的逐版授权)。
+
+### 已安装客户端的授权
+
+`agent-install.mjs` 将商品、版本、买家登录会话、订单和结果摘要绑定到一次领取请求。下载物仅包含站点与商品标识、操作说明和统一客户端。买家确认时和客户端领取时都要验证订单，ME 订单每次重新查链。领取只读取已经交付的结果，不会重新执行技能或更改款项。[配对、授权时效与信任边界](../development/agent-install.md)
 
 ## Field 草稿交接与模板交易
 

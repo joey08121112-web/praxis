@@ -5,10 +5,11 @@ Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中�
 | 页面 | 地址 | 内容 |
 | --- | --- | --- |
 | 技能市场（首页） | `#/`、`#/skill/<id>`、`#/seller/<账号名>` | 搜索、分类筛选与排序，热门卖家，技能详情与购买（进入合约托管），卖家主页。Render 网站启动时预置带「示例」标识的技能（`src/sample-skills.mjs`，`sampleSkills: true`） |
-| 订单 | `#/orders`、`#/order/<id>` | 我买的、我卖的；状态（托管中 / 待验收 / 已完成 / 已退款）、合约记录时间线、确认收货、申请退款、核验合约、导出回执 |
+| Agent 采购 | `#/agents`、`#/agents/<id>` | 配对、设置与撤销预算、核对单笔请求、查看委托记录，卖方可单独授权交付 |
+| 订单 | `#/orders`、`#/order/<id>` | 本人购入和售出的订单，含待付款、托管中、待交付、待验收、已完成和已退款。可核对记录、签名、下载和导出回执 |
 | 和 AI 对话生成技能 | `#/create/new` → `#/create/<id>`（从「我的技能」或首页进入，不弹窗） | AI 一次问一个问题并接住你刚说的话，可选候选答案、我说不清、换个问法、跳过；随时结束，AI 在对话里总结，你在对话里补充、改写或删掉条目，确认后编译成技能包（ZIP）上架。未聊完的对话列在「我的技能」的 AI 对话草稿里 |
 | 我的技能 | `#/mine` | 上架技能（上传文件或直接写），在售列表（销量、下载、下架），已购列表（状态、再次下载），可用余额、托管中、待结算与已结算收入 |
-| ME 测试网合约 | `#/chain`（顶栏绿色标签） | code 199 校验值与本机 Wasm 对比、两个合约实例地址、9 笔测试网交易及浏览器链接 |
+| ME 测试网合约 | `#/chain` | 本人测试网订单、公开订单查询、code 199 部署信息、两个合约地址与历史交易链接 |
 
 **语言切换**　首次访问使用英文。登录和注册卡片以及登录后的顶栏都提供地球按钮，文字显示要切换到的语言。选择保存在当前站点的 `localStorage`（`praxis.language`），存储不可用时只在当前页面生效。切换时保留正在填写的登录信息、市场搜索和筛选、对话未发送的文字。示例支持按中英文名称和简介搜索。用户的商品、回答、退款理由和订单回执保留原文。
 
@@ -17,14 +18,47 @@ Praxis 的主应用，也是普通用户的唯一入口。界面以售卖为中�
 **一个账号既能买也能卖。** 文件技能由独立模块 [`src/file-skills.mjs`](src/file-skills.mjs) 实现：
 
 - 卖家上传任意文件（最大 5 MB）或直接写 Markdown（保存为 `.md`），填写 2–60 字名称、4–500 字简介、分类和 0.01–10.00 测试 MEC 的价格。
-- 上架时生成版本条款（文件名、大小、SHA-256 加盐承诺进版本号），以 `publish` 登记到托管合约，得到版本凭证（passport）。下架执行 `retire`。
-- 购买在一个事务里执行合约 `buy`（付款锁进托管）→ `claim`（单次许可 1 → 0）→ `deliver`（以文件指纹作为交付摘要），订单进入「待验收」，买家立即可下载。
+- 文件名、大小、SHA-256 及可选编译摘要以随机盐承诺进版本号。条款凭证（passport）绑定价格和卖家。上架登记 `publish`，普通下架使用 `retire`。
+- **模拟托管**在一个事务里依次执行 `buy`、`claim` 和 `deliver`。立即进入待验收，买家可以下载。以下四条说明模拟流程。
 - 买家 24 小时内可 `accept`（确认收货，放款给卖家）或 `refund`（全额退回，之后不能再下载）。期满未处理，任一方查看时按 `release` 结算给卖家。
 - 余额计入 `src/trade.mjs` 的本机测试额度：托管中的金额不可用，卖家在放款前只显示为待结算。同一买家未退款前重复购买只扣一次，退款后可重新购买。
 - 卖家下架后市场不再显示，已购买的买家仍可下载。只有卖家本人和订单待验收或已完成的买家能下载文件。
 - 数据存于共享交易库的 `skill_files`、`skill_orders` 两张表，合约状态与其他共享订单共用 `src/exchange/settlement.mjs`，执行 `packages/exchange/artifacts/praxis_exchange.wasm`（SHA-256 与 ME 测试网 code 199 一致），不广播。
 
-技术约束不变：
+## 市场按次出售
+
+- 在市场或「我的技能」点「按次出售」，选择退货复核、外观质检或自定义二选一。AI 对话生成的包也可以从编译结果卡进入。填公开说明和例外，试算每个分支，逐项确认并单独授权。购买者只能取得本次建议。清单型方法须包含执行步骤，买家逐项核实后只取得第一步。
+- 选「上架这个技能包」会把完整 ZIP 交给买家。已下载的副本无法收回。普通文件上传会查重，并拦截保留原目录名的已登记 Praxis 包和免费调用客户端。没有通用的改写识别或版权裁决。
+- 模拟按次单共用站内额度和 Wasm。钱包按次单要先[绑定独立的 Skill 实例](../../docs/development/pay-per-use.md)。卖家依次领取、执行、登记交付。买家在订单页验收或退款。执行凭证据以核验服务、版本和结果摘要，无法保证建议有效。
+- `npm run try:call` 用两套临时账号体验模拟交易。选择「链上记录 → 填入按次示例 → 核验链上订单」可只读核对历史实单。
+
+## Agent 采购
+
+使用[专用 MCP](../../docs/architecture/mcp-flow.md#agent-采购-mcp)复用现有两类 ME 订单。本人可逐单确认，也可授权买方服务在限额内代签购买。卖家独立授权后才能代为领取和登记交付。未开通自动交付时，在「订单」中手动履约。首次接入、撤销、异常恢复和独立站点部署见[采购指南](../../docs/development/agent-shopping.md)。
+
+## ME 测试网文件订单
+
+「ME 测试网合约」页可填入本次[两笔 0.01 测试 MEC 文件订单](../../docs/deployments/me-testnet-files.md)，点击「核验链上订单」即可查询已交付后的退款和验收放款记录。查单无需钱包签名。
+
+使用可持久保存的 Studio 和独立测试网钱包。上传、直接写和 AI 编译的 ZIP 均可在上架时选择「ME 测试网 · 钱包签名」。原有模拟商品保持独立。点击本人商品或内置示例的「另发测试网版本」会复制相同文件并产生独立的上架草稿。登记成功后才会出现在市场。账号、公开地址和签名各有分工。登录指定操作角色，最终付款、交付或退款必须由合约认可的钱包签名。
+
+| 操作人 | 顺序 | 确认后发生的变化 |
+| --- | --- | --- |
+| 卖家 | `publish` | 版本条款、价格和卖家地址登记到普通合约。仅上传文件不会完成上架 |
+| 买家 | `buy` | 订单号固定，按价格精确托管。1 分测试 MEC 等于 1,000,000 umec |
+| 卖家 | `claim`，再 `deliver` | 领取一次许可，登记和本单绑定的文件摘要。验收期从链上交付开始 |
+| 买家 | `accept` 或 `refund` | 签收相同摘要并立即放款，或在交付前及交付后 24 小时内原路全额退款 |
+| 卖家 | `release` 或 `return_funds` | 验收期满可发起放款。未交付且付款已满 24 小时，或版本被撤销时，可退回买家 |
+
+普通订单合约地址为 `me1877hqla3akmzluydvpjy8m7rm93upxqzdjeev37r9e35hn7vng7q85hunt`，链 ID 为 `mechain_400-1`。不支持主网。每个操作独立签名，固定手续费为 50,000 umec（0.0005 测试 MEC），Gas 上限为 1,000,000。一次上架和两笔完整订单共九次签名，预计手续费共 0.0045 测试 MEC，失败交易也可能耗费手续费。仅 `buy` 会同时转入订单价款。
+
+- **本机 med**。使用现有钱包和文件密钥环。核对网页中的交易预览、签名地址、价格、有效区块和收款地址。展开命令，在自己的终端逐笔运行并检查 `med` 确认提示。默认二进制在 `$HOME/go/bin/med`，密钥环默认目录为 `$HOME/.mechain`，可在终端设置 `PRAXIS_ME_KEYRING_DIR` 指向已有目录。不要在网页、聊天或命令参数中填写钱包口令、私钥或助记词。
+- **浏览器钱包**。兼容的注入钱包须支持 ME 测试网、Ethermint 公钥、`signDirect` 和 `sendTx`。连接钱包后再确认签名和广播。扩展更改签名内容或费用时页面中止。若版本或网络不兼容，使用本机 `med`。浏览器回归使用隔离的钱包替身，不代表每一种扩展已经实机验证。
+- **网络不稳**。回到原订单点「刷新链上记录」，或从订单列表点「同步测试网订单」。卖家即使看不到待付款草稿，也可以同步已签名的付款。报价约 270 秒有效，交易另有 100 个区块的高度限制。先核实原交易，再从同一订单刷新预览。切勿因暂时没有索引而重复付款。期满不会自行发交易。
+- **凭证**。导出 `praxis-me-file-v1` JSON，运行 `npm run me:order -- ./回执.json` 在线比对。也能用 `npm run me:order -- <买家地址> <32位链上订单号>`，或在「ME 测试网合约」页查询。公开复核只覆盖合约和公开交易，不能证明私人文件内容、质量和站内账号归属。节点仅接收公开的查询参数。
+- **保留数据**。钱包余额和站内额度分开。链上地址、金额与摘要公开，原文件、账号关联和盐保存在服务端。临时沙盒退出或体验站重启后可能丢失，单凭摘要无法恢复文件。测试网交易仍在链上，签名前请保留订单号、地址和原始文件。退款可关闭后续下载，无法回收已下载副本。
+
+## 技术约束
 
 - 本机多账号，只监听 `127.0.0.1:18760`。每个账号独享 `.run/studio/users/<账号ID>/studio.sqlite`，跨账号商品与订单在共享交易库。另见[账号和记忆边界](../../docs/decisions/local-account-isolation.md)。
 - 无框架、无构建：服务端 Node ESM，前端原生 ES modules（`web/app.js` + `web/views/{market,orders,mine,skill}.js`），严格 CSP（`script-src 'self'`，不内联脚本）。
@@ -57,11 +91,13 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 | 交易卖方授权 | 单个客户端与发布版本 | 领取指定版本已交接的任务并交付，不能读取卖方私有经验 |
 | 短时授权 | 本机执行子进程 | 最长 15 秒、限一单，执行结束即销毁 |
 
-- Studio 直接处理本机共享订单。Field 页面及其既有模板交易仍需独立登录。Studio 不持有 Field 账号、密码或钱包签名能力。
+- Studio 直接处理本机共享订单。Field 页面及其既有模板交易仍需独立登录。Studio 不持有 Field 账号、密码或用户钱包私钥。启用 Agent 委托会为本次授权保存独立受托密钥。
 - 请求必须带正确的 Host 和同源 Origin；POST 只接受 JSON，单次不超过 64 KB；凭证比对使用 `timingSafeEqual`。
 - 采访与能力数据只存在本机。从「资料」发现判断句在浏览器读取文件、在本机按规则识别，不上传。
 
 ## API 一览
+
+按次商品与文件共用 `skills` 和 `skill-orders`。按次版本包含 `call`，没有 `file`。发布经过 `POST /api/skills/call-preview` 和 `POST /api/skills/call-publish`。模拟单先向 `/api/market/cap-<id>/quote` 询价。ME 卖家在领取入块后单独调用 `POST /api/skill-orders/<id>/execute`。输入限制与验证点见[按次交易说明](../../docs/development/pay-per-use.md)。
 
 注册和登录接受同源 JSON。业务接口需要 `Authorization: Bearer <当前登录令牌>`，账号由服务端确定。进程停止接口单独校验管理凭证。
 
@@ -70,15 +106,26 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 | `GET /api/skills` | 市场：在售文件技能（含分类、卖家、销量、是否本人/已购）、可用余额、分类列表 |
 | `GET /api/skills/:id` | 技能详情与本人未退款的订单。已下架的只对卖家本人和已购买的买家可见 |
 | `GET /api/skills/mine` | 我在卖的（含已下架、已结算收入）、我买到的订单、钱包（可用、托管中、待结算、已结算） |
+| `GET /api/skills/:id/client`、`POST /api/skills/agent-{start,connect,share,cancel,result}` | [Codex / Claude Code 客户端安装与单次结果授权](../../docs/development/agent-install.md)。只有配对的买家会话可选择订单，领取凭据不能代替登录或下单 |
 | `POST /api/skills` | 上架：`{ title, summary, price, category?, file: { name, data(base64) } }` 或 `{ ..., text }`，请求体上限约 7 MB。可带 `interview`（本人已整理好的对话编号） |
-| `POST /api/skills/:id/buy` | `{ confirmed: true, price }`，价格须与当前一致，余额不足拒绝。执行 buy → claim → deliver，返回订单 |
+| `POST /api/skills/:id/buy` | 模拟单提交 `{ confirmed: true, price }`。测试网单另带 `buyer` 和 `passport`，只创建或复用待付款订单 |
+| `POST /api/skills/:id/me-copy` | 复制本人或内置示例，传入新价格和 `me: { network: 'mechain_400-1', address, confirmed: true }`。新上传也接受相同的 `me` |
+| `GET /praxis-shop.mjs`、`POST /mcp/shop` | 绑定本站的连接器与专用采购 MCP |
+| `GET /api/shop/dashboard`、`GET /api/shop/pending` | 本人的设备、限额、采购历史及待处理请求 |
+| `POST /api/shop/connect`、`POST /api/shop/:id/disable` | 用设备码配对买家或授权本站交付，停用时删除对应本地受托密钥 |
+| `POST /api/shop/:id/prepare`、`POST /api/shop/:id/check` | 准备固定范围的链上委托、撤销或联网核验额度。临时站关闭 |
+| `POST /api/shop/:id/decide` | 仅本人会话接受或拒绝指定版本、价格和请求，付款另需钱包签名 |
+| `POST /api/skills/:id/me-prepare`、`POST /api/skill-orders/:id/me-prepare` | 提交 `{ action, confirmed: true, report?, publicKey? }`。签收必须指定报告摘要。返回待用户签名的交易，不接受任意合约消息或节点 URL |
+| `GET /api/skills/:id/me-sync` | 核对上架、下架及撤销 |
+| `POST /api/skill-orders/me-sync` | 空对象。每次优先核对最多六笔较久未刷新的本人未完结订单 |
+| `POST /api/skill-orders/me-lookup` | 提交 `{ buyer, orderId }`。按公开索引核对，无权访问其他人的本地订单或文件 |
 | `POST /api/skills/:id/unlist` | 卖家本人下架 |
 | `GET /api/skills/:id/file` | 下载 `{ name, data(base64) }`，仅卖家本人与订单待验收或已完成的买家 |
 | `GET /api/skill-orders`、`GET /api/skill-orders/:id` | 本人买到和卖出的文件技能订单：状态、托管阶段与截止时间、交付摘要、合约记录 |
-| `POST /api/skill-orders/:id/accept` | 买家确认收货：`{ confirmed: true, report: <交付摘要> }`，合约放款给卖家 |
-| `POST /api/skill-orders/:id/refund` | 买家在验收期内退款：`{ reason? }`，合约全额退回 |
-| `GET /api/skill-orders/:id/verify` | 本机重放合约：调用步骤、合约状态、收款方、Wasm 是否与测试网 code 199 一致 |
-| `GET /api/skill-orders/:id/receipt` | 导出本单回执（条款、订单、随机盐、合约状态），可用 `npm run me:verify -- 文件路径` 离线核对。含随机盐，须保密 |
+| `POST /api/skill-orders/:id/accept` | 仅模拟单。买家提交 `{ confirmed: true, report }` 确认放款 |
+| `POST /api/skill-orders/:id/refund` | 仅模拟单。买家在验收期内提交 `{ reason? }` 全额退款 |
+| `GET /api/skill-orders/:id/verify` | 模拟单本机重放。测试网单核对 RPC、REST 和合约状态并返回更新后的订单 |
+| `GET /api/skill-orders/:id/receipt` | 测试网回执供 `npm run me:order` 核对。模拟单导出含盐的完整本地回执，须保密，可用 `npm run me:verify -- 文件路径` 离线核对 |
 | `GET /api/chain` | ME 测试网部署记录：网络、code 199 校验值、合约实例、测试网交易，以及本机 Wasm 校验值 |
 | `POST /api/auth/{register,login}` | 账号名和密码，成功后返回本次会话 |
 | `GET /api/auth/me`、`POST /api/auth/{logout,password}` | 查看本人、退出本次登录、改密并撤销全部会话与 MCP 授权 |
@@ -146,7 +193,7 @@ npm run demo:a2a  # 无需浏览器，自动跑一笔托管放款、一笔退款
 - 共享目录保留核对过的名称、场景、适用范围、定价、作者 DID、版本、摘要、交付方式与校准统计。旧版只有本人能看到的商品不会自动共享。原有示例商品和演示买家走个人演示路径，其收益不能增加跨账号可用额度。
 - 新版网页发布时显式提供 `publication` 和当前 `revision`。对已授权出售的能力，旧版 API 若首次提交 `confirmed: true` 且省略 `publication`，默认公开能力名称和适用场景，采用人工交付。名称或场景包含私有信息时，请先在网页发布框直接改写公开文字。
 - 账号初始额度 10.00 测试 MEC，每单 0.01–10.00。订单和报价按整数分计，1 分对应 1,000,000 umec。钱包不可充值、提现或收取现实资金。
-- 买家确认报价进入托管，交接后卖方领取单次许可。卖家可在另一会话交付或用独立进程按授权答复。买家用所见报告的哈希和明确确认签收，全部托管款给作者。签收前可以退款。交付与验收各有 24 小时，超时后只能退款。Agent 没有付款、签收或退款接口。
+- 买家确认报价进入托管，交接后卖方领取单次许可。卖家可在另一会话交付或用独立进程按授权答复。买家用所见报告的哈希和明确确认签收，全部托管款给作者。签收前可以退款。交付与验收各有 24 小时，超时后只能退款。原有询价 Agent 没有付款、签收或退款接口。
 - 手动发布的私有全文与成交输出不同。按版保存的执行快照和订单正文加密存储，旧版已售订单不会被新逻辑替换。作者可在能力详情导出单项加密经验包，在「隐私设置」核对或另存可读副本。备份口令不提交给服务端，无法重置。该操作不迁移账号或恢复授权。
 - 共享交易通过 `packages/exchange/commitments.mjs` 计算版本、条款、输入、交付承诺，直接运行 `packages/exchange/artifacts/praxis_exchange.wasm`。订单页可核验合约或导出本单完整回执。回执含问题、报告及随机盐，须保密。可用 `npm run me:verify -- 文件路径` 离线重放。
 - 目标链为 `mechain_400-1`，没有广播。身份为本机 DID。示例商品的作者和交易事件使用 `src/ledger.mjs` 的演示标识，不能当成真实链上凭证。

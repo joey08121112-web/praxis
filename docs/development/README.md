@@ -66,6 +66,12 @@ node scripts/skill-lab/exchange_probe.mjs
 
 前两行已包含在根目录的常规测试中。第三行是可选的真实推理回归，需要已经准备的本机模型、Chrome 和匹配 Playwright 版本的 Chromium Headless Shell。首个用例由临时服务通过正式映射加载本机权重，实际调用七次并检查页面采用了本机问题。第二个用例用可控的等待模拟，确保用户能中途停止。设置 `PRAXIS_SKILL_SHOTS` 到仓库外的私有目录可保存合成用例截图和 `synthetic.zip`。最后三行仅使用合成材料，解释见[实验室](../../scripts/skill-lab/README.md)。
 
+## Agent 采购
+
+[完整操作与验收](agent-shopping.md)覆盖 Codex 配对、ME 分项限额、人工超额、自动交付、退款、失联和撤销。`npm run mcp:shop:install` 安装本机连接器。`npm run test:shop:codex` 在临时 HOME 驱动 Codex 与浏览器，`npm run test:shop:chain` 在本机单独创建 ME 链，两者均不需要用户钱包或模型调用。普通回归使用 `npm test`、`npm run test:e2e`。独立持久站点用 `npm run start:site`，免费体验版保留逐笔签名。
+
+本机 `med` 可通过[授权参数文件](agent-shopping.md#用本机-med-签署或撤销委托)签署、撤销授权。`npm run test:shop:chain` 还用临时的隔离测试密钥环对三种交易进行离线编解码和签名核对。公网购买后的独立查单与对账见 [ME 实购记录](../deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)。
+
 ## 个人 Agent 的两个入口
 
 本机需要 Node.js 24+、已启用的本地 Persome stdio 注册以及正在运行的 Praxis。使用正式的默认数据目录。临时沙盒不会自动取得真实记忆权限。
@@ -108,7 +114,25 @@ node --test tests/unit/personal-agent.test.mjs tests/unit/codex-personal.test.mj
 调试单个测试：`node --test apps/inbox/test/bridge.test.mjs` 或
 `node --test tests/e2e/market.test.mjs`。E2E 可设 `PRAXIS_SHOTS=<dir>` 截图留存。
 
+## 按次交易与执行回执
+
+- `npm run try:call` 打开临时双账号试用。附加 `-- --check` 可无界面走通发布、购买、核验和结算。
+- `node --test apps/studio/test/call-skills.test.mjs apps/studio/test/me-call.test.mjs` 覆盖逐项核准、防重、角色、离线、验签、交付、退款和逾期。临时服务公钥与合约由测试创建。实际执行 code 199 对应的本地 Wasm，无有效钱包签名或网络广播。
+- `node --test tests/e2e/pay-per-use.test.mjs` 走桌面与手机页面，含合成钱包、预览核对与公开订单查询。
+- [按次交易指南](pay-per-use.md)说明如何只读复核一笔真实 ME 历史订单，以及如何为持久化 Studio 配置新单。首次初始化仅供运营者手动执行。
+
+## 文件交易与测试网核对
+
+- `node --test apps/studio/test/me-file.test.mjs` 使用临时库、合成钱包和内存 Wasm。覆盖权限、错误金额、重签报价、重启、索引缺失、原始交易篡改、领取与交付、交付后退款、复购放款、下架和超时处理。
+- `node --test tests/e2e/me-file.test.mjs` 在桌面和窄屏 Chrome 走完整页面。预览中的命令、交易或手续费字节与实际请求不同，会在签名前中止。注入的钱包替身将合成交易字节交给测试适配器。测试禁止真实钱包和广播。遇到多进程 Chrome 资源冲突，可用 `node --test --test-concurrency=1 tests/e2e/*.test.mjs` 逐组执行。
+- 两笔真实 0.01 测试 MEC 文件订单的订单号、公开交易和独立复查命令见[部署记录](../deployments/me-testnet-files.md)。
+- `npm run me:order -- me1cqdapa7c5j86q6cl0w905zgs86laa8q7tzd3ra 715b90b2c50d4592acaa4aadd3324112` 只读核对一笔历史普通订单。将订单号换为 `b5d76d4766124bcebfa9163cdddd9820` 核对历史退款。命令会访问 ME 测试网，普通自动化回归测试不需要联网。
+- 从订单页导出签名购买的 JSON 后，用 `npm run me:order -- /path/to/receipt.json` 独立核对。若链上状态已有变化，请重新导出。旧版 `npm run me:verify` 只做本地合约重放。
+- 真正的测试网联调使用持久化的隔离账号、两个已获测试币的钱包和两张订单。每笔只在钱包或 `med` 提示下由本人签名。逐一核对交易哈希、区块、金额、交付和最终收款方。详见 [Studio 操作说明](../../apps/studio/README.md#me-测试网文件订单)。
+
 ## 跨用户交易验证
+
+按次客户端可按[安装与授权指南](agent-install.md)验证。运行 `node --test apps/studio/test/agent-install.test.mjs tests/e2e/agent-install.test.mjs` 覆盖复制、越权、合约核对与浏览器授权。可选的 `node scripts/test-installed-skills.mjs` 在 macOS 临时 HOME 中检查 Codex 与 Claude Code 能否识别技能。
 
 在临时沙盒中运行 `npm run demo:skill`，再用 `npm run me:verify -- target/exchange-demo/skill-plan.json` 核对签收与退款。样例仅含合成订单的公开消息、签名、状态和预期转账。完整回执另含私有输入、输出和随机盐，勿提交。关闭 `PRAXIS_PRIVATE_SKILLS` 后不接受新 Skill 询价、下单和执行，保留订单核验与退款。
 
