@@ -1,0 +1,25 @@
+.me-tag, .chip.running { background: var(--accent-soft); color: var(--accent-hover); }
+.me-detail > *, .me-panel, .me-dialog, .me-summary, .me-timeline li > *, .me-field, .me-dialog .field { min-width: 0; }
+.me-panel .mono, .me-dialog .mono, .me-timeline .link, .me-message .link { overflow-wrap: anywhere; word-break: break-all; }
+.me-timeline .link, .me-summary .link { font-size: 12px; }
+.me-timeline li { padding-block: 12px; }
+.me-timeline li::before { top: 18px; }
+.me-summary, .me-dialog details[open] > :not(summary) { margin-top: 6px; }
+.me-summary { display: grid; gap: 10px; }
+.me-message:empty { display: none; }
+.me-lookup { display: grid; gap: 14px; }
+.me-lookup .field, .me-lookup .pair, .me-lookup input { min-width: 0; }
+.me-lookup .timeline { margin-top: 12px; }
+.me-dialog pre { white-space: pre-wrap; background: var(--sunken); padding: 10px; border-radius: var(--r); }
+.me-dialog footer { flex-wrap: wrap; }
+.me-panel summary, .me-timeline summary, .me-dialog summary { color: var(--muted); font-size: 13px; cursor: pointer; }
+.me-panel details[open] > dl, .me-timeline details[open] > dl { margin-top: 8px; }
+.me-panel .kv { grid-template-columns: minmax(0, max-content) minmax(0, 1fr); }
+.me-panel .kv dd { line-height: 1.55; }
+.me-field .btn { font-size: 13px; min-height: 36px; }
+.me-field input { min-width: 0; }
+@media (max-width: 600px) {
+  .me-detail .timeline .muted { min-width: 0; }
+  .me-dialog .btn { white-space: normal; }
+  .me-panel .kv { grid-template-columns: 1fr; }
+}
