@@ -44,9 +44,12 @@ function meError(res) {
   if (/GAS_ESTIMATE_FAILED/.test(code))
     return t('Meta Earth Wallet couldn’t prepare the transaction. Switch the wallet to Testnet and check its test MEC balance. Nothing was sent.',
       'Meta Earth Wallet 未能生成交易。请在钱包中切换到测试网（Testnet），并确认测试 MEC 余额足够。未发送交易。')
-  if (/TIMEOUT|SUBMIT_FAILED|RESULT_INVALID|RESPONSE_INVALID/.test(code))
+  if (/TIMEOUT|SUBMIT_FAILED|RESULT_INVALID|RESPONSE_INVALID/.test(code)) {
+    // Only surface known bridge codes, never the wallet payload for an uncertain payment.
+    const known = ['BRIDGE_REQUEST_TIMEOUT', 'BRIDGE_RESPONSE_INVALID', 'TX_SUBMIT_FAILED', 'TX_RESULT_INVALID']
     return t('Meta Earth Wallet didn’t confirm the result. Check on ME before trying again. Don’t pay twice.',
-      'Meta Earth Wallet 未返回明确结果。请先查询链上结果再决定是否重试，切勿重复付款。')
+      'Meta Earth Wallet 未返回明确结果。请先查询链上结果再决定是否重试，切勿重复付款。') + (known.includes(code) ? ' [' + code + ']' : '')
+  }
   return t('Meta Earth Wallet: ', 'Meta Earth Wallet：') + (text.trim() || t('no response', '无响应'))
 }
 

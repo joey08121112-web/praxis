@@ -59,6 +59,7 @@ test('ME browser · Meta Earth Wallet pays into escrow, and cancel or wrong netw
       async requestTransaction(paramsStr) {
         if (window.meMode === 'reject') return fail('TX_USER_REJECTED')
         if (window.meMode === 'mainnet') return fail('TX_GAS_ESTIMATE_FAILED')
+        if (window.meMode) return { status: 'error', code: window.meMode, message: 'wallet diagnostic detail' }
         return { txHash: await window.meWalletSubmit(paramsStr) }
       },
       getAccount: async () => fail('READONLY_SESSION_EXPIRED'), estimateGasFee: async () => fail('TX_GAS_ESTIMATE_FAILED'),
@@ -86,6 +87,22 @@ test('ME browser · Meta Earth Wallet pays into escrow, and cancel or wrong netw
   await button(dialog, '签名并广播').click()
   await visible(dialog.locator('.error').getByText(/未能生成交易/))
   assert.equal(chain.rows.length, 1)
+
+  const status = dialog.getByRole('status')
+  for (const code of ['BRIDGE_REQUEST_TIMEOUT', 'BRIDGE_RESPONSE_INVALID', 'TX_SUBMIT_FAILED', 'TX_RESULT_INVALID']) {
+    await page.evaluate(value => { window.meMode = value }, code)
+    await button(dialog, '签名并广播').click()
+    await visible(status.getByText(/未返回明确结果/))
+    const message = await status.textContent()
+    assert.ok(message.includes(code), message)
+    assert.match(message, /切勿重复付款/)
+    assert.doesNotMatch(message, /wallet diagnostic detail/)
+  }
+  await button(dialog, '查询链上结果').click()
+  await visible(status.getByText(/暂未查到已确认的结果/))
+  assert.equal(await status.textContent(), '暂未查到已确认的结果。请先查原交易，勿重复签名。')
+  assert.equal(await status.getByRole('link').count(), 0)
+  assert.equal(sent.length, 0)
 
   await page.evaluate(() => { window.meMode = '' })
   await button(dialog, '签名并广播').click()

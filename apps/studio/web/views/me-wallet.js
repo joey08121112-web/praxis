@@ -96,7 +96,8 @@ export async function review(item, action) {
       }
       if (background) return
       status.replaceChildren(h('p', { class: 'notice' }, t('No confirmed result yet. Check the original transaction before signing again.',
-        '暂未查到已确认的结果。请先查原交易，勿重复签名。')), hash ? txLink(hash) : null)
+        '暂未查到已确认的结果。请先查原交易，勿重复签名。')))
+      if (hash) status.append(txLink(hash))
     }
     function show() {
       const r = request
