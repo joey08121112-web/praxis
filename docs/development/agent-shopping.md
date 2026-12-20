@@ -80,4 +80,3 @@ npm run start:site
 最后一项使用隔离 genesis，同名链 ID 和代码编号用于协议兼容性验证。交易哈希只属于本次本机链，不能在公链浏览器查询。测试使用 Codex app-server 直接调用 MCP 工具，没有调用付费模型，也没有验证任意第三方钱包扩展。通过测试只能说明客户端与交易系统可连接。若需检验模型能否自主挑对方法，应另用经过授权的模型、独立测试钱包和明确预算，保留脱敏任务、选品理由、链上回执与实际结果对照。
 
 审查时可重点检查两件事。第一，若同一笔付款已签名但网络超时，哪一处阻止第二次签名。第二，如果服务端失守，哪些限制仍由 ME 执行。对应代码见 [permissions.mjs](../../apps/studio/src/shop/permissions.mjs)、[requests.mjs](../../apps/studio/src/shop/requests.mjs)和 [delegation.mjs](../../packages/exchange/delegation.mjs)。
-

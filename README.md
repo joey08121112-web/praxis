@@ -132,6 +132,8 @@ npm run sandbox  # 一次性体验环境：临时目录 + 随机端口，退出�
 
 测试网只接受测试 MEC。用户可用兼容的浏览器钱包或[本机 med](docs/development/agent-shopping.md#用本机-med-签署或撤销委托)授权，签收、退款留给本人。临时 Render 体验环境只支持逐笔签名。见[公网两笔实购与复查](docs/deployments/me-testnet-files.md#codex-mcp-purchases-on-2026-12-20)和[五个 MCP 工具](docs/architecture/mcp-flow.md#agent-采购-mcp)。
 
+在具备 Touch ID 的 Mac 上，可通过[本机采购窗口](scripts/touch-wallet/README.md)连接独立持久站点。此客户端仅支持 ME 测试网文件采购。生物识别只在本机进行，Render 网页不会要求输入密钥环口令。
+
 ### 原有交易与草稿工具
 
 原有买方和卖方使用独立的「交易 Agent 授权」，可按客户端或发布版本撤销。配置见[交易客户端](docs/architecture/mcp-flow.md#交易客户端)。以下说明适用于个人草稿工具。
