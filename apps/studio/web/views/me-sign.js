@@ -26,11 +26,54 @@ const check = ok => {
 }
 const natural = n => typeof n === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(n)
 
-export function extension() { return window.keplr || window.leap }
+// The official Meta Earth Wallet extension (Chrome id baokghoddjopfpobfonciijjedpfbnfc, v3.5) injects
+// window.meWallet. It has no signDirect: it builds, signs and broadcasts the contract call itself and
+// returns only the hash. Every request goes through a JSON string and resolves to { status, code, message }
+// on failure. The server still verifies sender, contract, exact message, funds and an empty memo on chain.
+const meWallet = () => typeof window.meWallet?.requestTransaction === 'function' ? window.meWallet : null
+export function extension() { return meWallet() || window.keplr || window.leap }
+export const isMeWallet = connection => connection?.kind === 'me'
 
-export async function connect() {
-  const wallet = extension()
-  if (!wallet) throw Error(t('Use an Ethermint-compatible wallet or the med CLI.', '请使用兼容 Ethermint 的钱包或 med 命令行。'))
+function meError(res) {
+  const code = typeof res?.code === 'string' ? res.code : ''
+  const text = code + ' ' + (typeof res?.message === 'string' ? res.message : '')
+  if (res?.message === 'cancelled' || /USER_REJECTED|POPUP_CLOSED|NO_ADDRESS_SELECTED/.test(code))
+    return t('Cancelled in Meta Earth Wallet. Nothing was sent.', '已在 Meta Earth Wallet 中取消，未发送交易。')
+  if (/SESSION_EXPIRED|SIGNER_NOT_PERMITTED|not authorized|unlocked/.test(text))
+    return t('Unlock Meta Earth Wallet, reconnect and choose the signer address.', '请解锁 Meta Earth Wallet，重新连接并选择签名地址。')
+  if (/GAS_ESTIMATE_FAILED/.test(code))
+    return t('Meta Earth Wallet couldn’t prepare the transaction. Switch the wallet to Testnet and check its test MEC balance. Nothing was sent.',
+      'Meta Earth Wallet 未能生成交易。请在钱包中切换到测试网（Testnet），并确认测试 MEC 余额足够。未发送交易。')
+  if (/TIMEOUT|SUBMIT_FAILED|RESULT_INVALID|RESPONSE_INVALID/.test(code))
+    return t('Meta Earth Wallet didn’t confirm the result. Check on ME before trying again. Don’t pay twice.',
+      'Meta Earth Wallet 未返回明确结果。请先查询链上结果再决定是否重试，切勿重复付款。')
+  return t('Meta Earth Wallet: ', 'Meta Earth Wallet：') + (text.trim() || t('no response', '无响应'))
+}
+
+async function connectMe(wallet, prefer) {
+  const res = await wallet.connect(JSON.stringify({ appName: 'Praxis' }))
+  if (res?.status !== 'success' || !Array.isArray(res.addressList)) throw Error(meError(res))
+  const list = res.addressList.map(a => typeof a === 'string' ? a : a?.address).filter(a => /^me1[a-z0-9]{38}$/.test(a))
+  check(list.length > 0)
+  return { wallet, kind: 'me', address: list.includes(prefer) ? prefer : list[0], addresses: list }
+}
+
+// Only for requests already pinned by checkRequest. The wallet chooses the fee and shows it in its own popup.
+export async function requestMe(r, connection) {
+  check(isMeWallet(connection) && connection.address === r.sender && r.chainId === network &&
+    (r.contract === contract || (skillTarget && r.contract === skillTarget.contract)) && Object.keys(r.msg).length === 1)
+  const params = { transactionType: 'ContractExecution', initiatingAddress: r.sender, contractAddress: r.contract, msg: JSON.stringify(r.msg) }
+  if (r.funds.length) params.funds = JSON.stringify(r.funds)
+  const res = await connection.wallet.requestTransaction(JSON.stringify(params))
+  if (typeof res?.txHash !== 'string' || !/^[0-9a-fA-F]{64}$/.test(res.txHash)) throw Error(meError(res))
+  return res.txHash.toUpperCase()
+}
+
+export async function connect(prefer) {
+  const me = meWallet()
+  if (me) return connectMe(me, prefer)
+  const wallet = window.keplr || window.leap
+  if (!wallet) throw Error(t('Use Meta Earth Wallet, an Ethermint-compatible wallet or the med CLI.', '请使用 Meta Earth Wallet、兼容 Ethermint 的钱包或 med 命令行。'))
   if (wallet.experimentalSuggestChain) await wallet.experimentalSuggestChain(chain)
   await wallet.enable(network)
   const key = await wallet.getKey(network)
@@ -156,6 +199,8 @@ function checkSignDoc(r, publicKey, policy, action) {
 }
 
 export async function sign(request, connection, policy, action) {
+  if (isMeWallet(connection)) throw Error(t('Meta Earth Wallet can’t sign authorization grants yet. Use Keplr or Leap with ME Testnet, or med in Terminal.',
+    'Meta Earth Wallet 暂不支持授权类交易。请改用已添加 ME 测试网的 Keplr / Leap，或在终端用 med 签名。'))
   const { wallet, address, publicKey } = connection
   const doc = request.signDoc
   checkSignDoc(request, publicKey, policy, action)

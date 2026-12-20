@@ -1,7 +1,7 @@
 import { api } from '../api.js'
 import { h, btn, money, dialog, toast, MEC } from '../ui.js'
 import { t, locale } from '../i18n.js'
-import { network, connect, extension, checkRequest, rest, sign } from './me-sign.js'
+import { network, connect, extension, checkRequest, rest, sign, isMeWallet, requestMe } from './me-sign.js'
 
 export const refresh = () => window.dispatchEvent(new Event('praxis:refresh'))
 export const meTag = () => h('span', { class: 'chip me-tag' }, t('ME Testnet', 'ME 测试网'))
@@ -117,15 +117,16 @@ export async function review(item, action) {
           kv(t('Order price', '价格'), money(item.price) + ' ' + MEC),
           kv(t('New deposit', '本次转入托管'), format(r.funds[0]?.amount ?? '0')),
           r.recipient ? kv(t('Recipient', '收款地址'), r.recipient) : null,
-          kv(t('Network fee', '网络手续费'), format(r.fee)), kv(t('Wallet balance', '钱包余额'), format(r.balance)),
-          kv(t('Block limit', '最晚区块'), r.timeoutHeight),
+          kv(t('Network fee', '网络手续费'), isMeWallet(connection) ? t('Set by Meta Earth Wallet. Check it in the wallet popup.', '由 Meta Earth Wallet 设定，请在钱包弹窗中核对') : format(r.fee)),
+          kv(t('Wallet balance', '钱包余额'), format(r.balance)),
+          isMeWallet(connection) ? null : kv(t('Block limit', '最晚区块'), r.timeoutHeight),
           deadline ? kv(t('Quote expires', '报价到期'), when(Number(BigInt(deadline) / 1_000_000n))) : null),
         h('details', {}, h('summary', {}, t('Contract message', '查看合约消息')), h('pre', { class: 'mono' }, JSON.stringify(r.msg, null, 2))),
         cli)
       controls.replaceChildren()
       if (extension()) controls.append(actionButton(connection ? t('Sign and broadcast', '签名并广播') : t('Connect wallet', '连接钱包'), async () => {
         if (!connection) {
-          const next = await connect()
+          const next = await connect(r.sender)
           if (next.address !== r.sender) throw Error(t('Switch to the signer address above.', '请切换到上方签名地址。'))
           request = await prepare(next.publicKey)
           connection = next
@@ -133,6 +134,20 @@ export async function review(item, action) {
           return
         }
         if (deadline && Date.now() >= Number(BigInt(deadline) / 1_000_000n)) throw Error(t('Refresh the expired quote.', '报价已到期，请刷新交易预览。'))
+        if (isMeWallet(connection)) {
+          // The wallet signs and broadcasts in one step, so the hash only exists afterwards.
+          controls.replaceChildren()
+          status.textContent = t('Review and confirm in the Meta Earth Wallet popup…', '请在 Meta Earth Wallet 弹窗中核对并确认…')
+          let hash
+          try { hash = await requestMe(r, connection) }
+          catch (e) { if (status.isConnected) show(); throw e }
+          if (!status.isConnected || location.hash !== route) return
+          controls.replaceChildren(actionButton(t('Check transaction', '查询原交易'), () => check(hash)))
+          summary.replaceChildren(h('p', { class: 'hint' }, t('Transaction hash', '交易哈希')), txLink(hash))
+          status.textContent = t('Waiting for inclusion in a block…', '正在等待入块…')
+          await check(hash, 10)
+          return
+        }
         const { hash, send } = await sign(r, connection)
         if (!status.isConnected || location.hash !== route) return
         // From here on, a network failure is an uncertain result. Never resubmit automatically.
@@ -167,6 +182,8 @@ export async function review(item, action) {
         ? t('This pays the seller and ends your refund right. Check the delivery first.', '确认后立即放款，无法再退款。请先核对交付。')
         : action === 'refund' ? t('The full price returns to the buyer. This closes the order. Network fees are separate.', '全额退回买家，订单随即关闭。网络手续费另计。')
           : t('Review these public testnet details. Sign only inside your wallet or med.', '请核对下列公开的测试网交易信息。只在钱包或 med 内签名。')),
+      extension() && extension() === window.meWallet ? h('p', { class: 'hint' }, t('Meta Earth Wallet: switch the wallet’s network to Testnet before connecting.',
+        'Meta Earth Wallet：连接前请先在钱包里把网络切换到测试网（Testnet）。')) : null,
       summary, status, controls, btn(t('Close', '关闭'), () => close(), { kind: 'quiet' }))
   })
 }

@@ -70,7 +70,9 @@ export function fixture(target = deployment) {
     flags.mutate?.(path, data)
     return data
   }
-  function broadcast(raw) {
+  // wallet: the transaction was assembled by a wallet such as Meta Earth Wallet, which picks its own
+  // fee and gas and sets no timeout height. The message, funds, memo and sender rules still apply.
+  function broadcast(raw, wallet = false) {
     const tx = TxRaw.decode(raw), body = TxBody.decode(tx.bodyBytes), auth = AuthInfo.decode(tx.authInfoBytes)
     assert.equal(tx.signatures.length, 1)
     assert.equal(body.messages.length, 1)
@@ -79,12 +81,14 @@ export function fixture(target = deployment) {
     const message = wrapped ? wrapped.msgs[0] : body.messages[0]
     assert.equal(message.typeUrl, MsgExecuteContract.typeUrl)
     assert.equal(body.memo, '')
-    assert(body.timeoutHeight > BigInt(height()))
-    assert.deepEqual(auth.fee.amount, [{ denom: 'umec', amount: FEE }])
-    assert.equal(auth.fee.gasLimit, BigInt(GAS))
-    assert.equal(auth.signerInfos[0].modeInfo.single.mode, 1)
     const sequence = wrapped && flags.sequences ? (flags.sequences.get(wrapped.grantee) ?? 0) : rows.length
-    assert.equal(auth.signerInfos[0].sequence, BigInt(sequence))
+    if (!wallet) {
+      assert(body.timeoutHeight > BigInt(height()))
+      assert.deepEqual(auth.fee.amount, [{ denom: 'umec', amount: FEE }])
+      assert.equal(auth.fee.gasLimit, BigInt(GAS))
+      assert.equal(auth.signerInfos[0].modeInfo.single.mode, 1)
+      assert.equal(auth.signerInfos[0].sequence, BigInt(sequence))
+    }
     const { sender, contract, funds, msg: bytes } = MsgExecuteContract.decode(message.value)
     if (wrapped) assert.equal(auth.fee.granter, sender)
     assert.equal(contract, target.contract)
@@ -120,6 +124,17 @@ export function fixture(target = deployment) {
       authInfoBytes: Buffer.from(d.authInfoBytes, 'base64'), signatures: [Buffer.from('UNSIGNED_TEST_FIXTURE')] })).finish()
     return broadcast(raw)
   }
+  // What Meta Earth Wallet's requestTransaction('ContractExecution') builds: one MsgExecuteContract, empty memo.
+  function walletExecute({ sender, contract, msg, funds = [] }) {
+    const message = { typeUrl: MsgExecuteContract.typeUrl, value: MsgExecuteContract.encode(MsgExecuteContract.fromPartial({
+      sender, contract, msg: Buffer.from(msg), funds })).finish() }
+    const raw = TxRaw.encode(TxRaw.fromPartial({
+      bodyBytes: TxBody.encode(TxBody.fromPartial({ messages: [message] })).finish(),
+      authInfoBytes: AuthInfo.encode(AuthInfo.fromPartial({ signerInfos: [{ sequence: BigInt(rows.length), modeInfo: { single: { mode: 1 } } }],
+        fee: { amount: [{ denom: 'umec', amount: '31250' }], gasLimit: 250000n } })).finish(),
+      signatures: [Buffer.from('ME_WALLET_TEST_FIXTURE')] })).finish()
+    return broadcast(raw, true)
+  }
   const network = () => testnet({ read, now: () => now, target })
-  return { rows, flags, read, now: () => now, network, meNetwork: network(), execute, broadcast, advance: ms => { now += ms } }
+  return { rows, flags, read, now: () => now, network, meNetwork: network(), execute, broadcast, walletExecute, advance: ms => { now += ms } }
 }
