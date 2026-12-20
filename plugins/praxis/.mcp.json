@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "praxis": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/server.mjs"],
+      "env": { "PRAXIS_ORIGIN": "${PRAXIS_ORIGIN:-http://127.0.0.1:18760}" }
+    },
+    "praxis_shop": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/shop.mjs"],
+      "env": { "PRAXIS_SHOP_ORIGIN": "${PRAXIS_ORIGIN:-http://127.0.0.1:18760}" }
+    }
+  }
+}

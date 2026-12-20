@@ -1,0 +1,14 @@
+{
+  "name": "praxis",
+  "owner": {
+    "name": "Praxis"
+  },
+  "description": "Praxis: sell a decision method you have used and confirmed, one call at a time, with escrow on ME Network.",
+  "plugins": [
+    {
+      "name": "praxis",
+      "source": "./plugins/praxis",
+      "description": "Sell a decision method you confirmed as a Praxis skill, and let your agent buy skills within a budget you sign on ME Network."
+    }
+  ]
+}

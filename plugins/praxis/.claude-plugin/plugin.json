@@ -1,0 +1,8 @@
+{
+  "name": "praxis",
+  "version": "0.2.0",
+  "description": "Sell and buy practical skills on Praxis from your agent. Turn a decision method you confirmed into a private skill draft, and let your agent buy skills it lacks within a budget you sign on ME Network.",
+  "author": { "name": "Praxis" },
+  "homepage": "https://github.com/joey08121112-web/praxis",
+  "keywords": ["praxis", "skills", "agent-commerce", "memory", "meta-earth", "mcp"]
+}
