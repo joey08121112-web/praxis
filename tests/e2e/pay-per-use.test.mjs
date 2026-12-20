@@ -53,7 +53,7 @@ async function setup(t, live, options = {}) {
       }
     }, { token: user.token, address, publicKey, live })
     await p.goto(env.url)
-    await visible(button(p, '按次出售'))
+    await visible(button(p, '和 AI 对话生成技能'))
     await fits(p)
     return p
   }
@@ -63,7 +63,7 @@ async function setup(t, live, options = {}) {
 }
 
 async function publish(a, live) {
-  await button(a, '按次出售').click()
+  await button(a, '或用模板、SKILL.md 上架').click()
   const d = a.locator('dialog')
   await d.getByLabel('公开标题').fill(title)
   await d.getByLabel('公开说明').fill('为电商售后团队选择本笔退货的复核路径。')
@@ -147,7 +147,9 @@ test('网页按次 · 英文手机发布和购买保留原始签名正文', { ti
   const { a, b, errors } = await setup(t, false)
   await a.setViewportSize({ width: 360, height: 820 })
   await button(a, 'English').click()
-  await button(a, 'Sell per use').click()
+  // 手机首页只保留 AI 对话主按钮，模板入口在「我的技能」。
+  await a.evaluate(() => { location.hash = '#/mine' })
+  await button(a, 'List from a template or SKILL.md').click()
   const d = a.locator('dialog')
   await d.getByLabel('Public title').fill('Returns review')
   await d.getByLabel('Public description').fill('Choose a review path for a regular return.')
@@ -242,7 +244,7 @@ test('网页按次 · 隔离钱包发布、付款、领取、执行、交付、�
 
 test('网页套餐 · 上传私有 SKILL.md，手机购买后复用，刷新只读历史，浏览器拒绝被改过的回执', { timeout: 60000 }, async t => {
   const {a,b,errors,buyer}=await setup(t,false,{fileSales:false,skillModel: async ({task})=>'发货通知：'+task})
-  await button(a,'按次出售').click()
+  await button(a,'或用模板、SKILL.md 上架').click()
   const d=a.locator('dialog')
   assert.equal(await d.getByLabel('每单使用次数').inputValue(),'1')
   await d.getByLabel('判断方式').selectOption('markdown')

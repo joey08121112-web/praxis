@@ -76,7 +76,7 @@ export async function home() {
     count.textContent = skillCount(hits.length)
     grid.replaceChildren(...(hits.length ? hits.map(card) : [h('div', { class: 'empty' },
       h('p', {}, items.length ? t('No matching skills. Try a different search or category.', '没有找到，换个说法试试。') : t('No skills listed yet. Be the first to share one.', '还没有卖家上架技能，你可以成为第一位。')),
-      items.length || !(fileSales || perCall) ? null : btn(t('List the first skill', '上架第一份技能'), sell, { kind: 'primary', icon: fileSales ? 'plus' : 'chain' }))]))
+      items.length || !(fileSales || perCall) ? null : btn(t('List the first skill', '上架第一份技能'), fileSales ? sell : startChat, { kind: 'primary', icon: fileSales ? 'plus' : 'spark' }))]))
   }
 
   // Keep the current search, sort and category when changing languages.
@@ -104,9 +104,9 @@ export async function home() {
           h('h3', {}, t('Sell your expertise', '把你的经验卖出去')),
           h('p', { class: 'muted' }, !fileSales ? t('Your rules stay on the server. Buyers pay each time they get a recommendation.', '规则留在服务端，买家每用一次付一次。')
             : perCall ? t('Sell a single recommendation or share a downloadable file.', '按次交付一条建议，或上架可下载的文件。') : t('Upload a file or write a guide, then set your price.', '上传文件或直接写下方法，定个价就能上架。')),
-          perCall ? btn(t('Sell per use', '按次出售'), () => openCall(null, markdown), { kind: 'primary', icon: 'chain' }) : null,
-          fileSales ? btn(t('List a skill', '上架技能'), upload, { kind: perCall ? '' : 'primary', icon: 'plus' }) : null,
-          btn(t('Draft a skill with AI', '说不清？和 AI 对话生成'), startChat, { kind: 'quiet ai-link', icon: 'spark' }))),
+          btn(t('Draft a skill with AI', '和 AI 对话生成技能'), startChat, { kind: 'primary', icon: 'spark' }),
+          fileSales ? btn(t('List a skill', '上架技能'), upload, { icon: 'plus' }) : null,
+          perCall ? btn(t('Or use a template or SKILL.md', '或用模板、SKILL.md 上架'), () => openCall(null, markdown), { kind: 'quiet alt-link', icon: 'chain' }) : null)),
       featured,
       h('section', {},
         h('div', { class: 'section-head' }, h('h2', {}, t('All skills', '全部技能')), count, h('span', { class: 'spacer' }), sorts),

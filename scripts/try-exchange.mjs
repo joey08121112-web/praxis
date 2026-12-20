@@ -38,7 +38,7 @@ async function enter(browser, credentials, url) {
 async function tryCall(browser, a, seller, buyer, url) {
   const timeout = check ? 15_000 : 0
   const title = '电商退货复核建议'
-  await button(a, '按次出售').click()
+  await button(a, '或用模板、SKILL.md 上架').click()
   const dialog = a.locator('dialog')
   await dialog.getByLabel('公开标题').fill(title)
   await dialog.getByLabel('公开说明').fill('给一线售后人员使用。收到退货申请后，选择下一步复核方式。')

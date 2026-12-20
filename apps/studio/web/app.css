@@ -253,7 +253,7 @@ a.item:hover .title, .detail-main h1 a:hover { color: var(--accent); }
 .row .grow { flex: 1; }
 .skill-doc { display: grid; gap: 14px; }
 .md { margin: 0; max-height: 460px; overflow: auto; padding: 14px 16px; border-radius: 10px; background: var(--sunken); font: 13px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
-.hero-sell .ai-link { margin-top: -4px; }
+.hero-sell .alt-link { margin-top: -4px; }
 .sum { display: grid; gap: 10px; margin: 10px 0; }
 .sum-item b { display: block; font-size: 13px; color: var(--muted); }
 .sum-item ul { margin: 4px 0 0; padding-left: 18px; }
@@ -322,7 +322,7 @@ dialog::backdrop { background: rgba(20, 20, 19, .35); }
 @media (max-width: 640px) {
   .hero { padding: 22px; }
   .hero-sell { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
-  .hero-sell .eyebrow, .hero-sell .muted, .hero-sell .ai-link { display: none; }
+  .hero-sell .eyebrow, .hero-sell .muted, .hero-sell .alt-link { display: none; }
   .opts { padding-left: 0; }
   .msg .say { max-width: 88%; }
   .hero-sell h3 { flex: 1; font-size: 16px; }

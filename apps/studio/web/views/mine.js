@@ -15,12 +15,14 @@ export default async function mine() {
   // 默认只开放按次出售；文件上架入口仅在站点开启文件出售时出现。
   const sell = fileSales ? upload : () => openCall(null, markdown)
   const title = t('My skills', '我的技能')
-  const chatButton = () => btn(t('Draft a skill with AI', '和 AI 对话生成技能'), startChat, { icon: 'spark' })
+  // AI 对话是主入口；模板或 SKILL.md 是不走 AI 的手动入口。两者最终都按次出售。
+  const chatButton = () => btn(t('Draft a skill with AI', '和 AI 对话生成技能'), startChat, { kind: 'primary', icon: 'spark' })
+  const manualButton = () => btn(t('List from a template or SKILL.md', '用模板或 SKILL.md 上架'), () => openCall(null, markdown), { icon: 'chain' })
   document.title = title + ' · Praxis'
   return h('div', { class: 'page' },
     h('div', { class: 'head' }, h('h1', {}, title), h('div', { class: 'row wrap' }, chatButton(),
       fileSales ? btn(t('List a skill', '上架技能'), upload, { icon: 'plus' }) : null,
-      perCall ? btn(t('Sell per use', '按次出售'), () => openCall(null, markdown), { kind: 'primary', icon: 'chain' }) : null)),
+      perCall ? manualButton() : null)),
     h('p', { class: 'hint' }, t('These totals cover simulated credits only. View testnet transfers in Orders.', '以下统计只含模拟额度。ME 测试网转账请在订单中查看。')),
     h('div', { class: 'stats' },
       stat(money(wallet.available), t('Available · ', '可用余额 · ') + MEC),
@@ -33,7 +35,7 @@ export default async function mine() {
           h('p', {}, fileSales
             ? t('Upload a file or write a guide, then set your price. Not sure how to put it? Chat with AI, or attach your notes (PDF, Word, Markdown, TXT) and it will read them first and only ask what’s missing.', '把你的经验整理成文件或文字，定个价就能上架。说不清楚？和 AI 聊一聊，也可以直接把现成的文档（PDF、Word、Markdown、TXT）发给它，AI 先读一遍，只问资料里没写到的部分。')
             : t('Your rules stay on the server. Buyers pay each time they get a recommendation. Not sure how to put it? Chat with AI, or attach your notes (PDF, Word, Markdown, TXT) and it will read them first and only ask what’s missing.', '你的规则留在服务端，买家每用一次付一次。说不清楚？和 AI 聊一聊，也可以直接把现成的文档（PDF、Word、Markdown、TXT）发给它，AI 先读一遍，只问资料里没写到的部分。')),
-          h('div', { class: 'row wrap' }, fileSales || perCall ? btn(fileSales ? t('List your first skill', '上架第一个技能') : t('Sell per use', '按次出售'), sell, { kind: 'primary', icon: fileSales ? 'plus' : 'chain' }) : null, chatButton()))),
+          h('div', { class: 'row wrap' }, chatButton(), fileSales ? btn(t('List your first skill', '上架第一个技能'), sell, { icon: 'plus' }) : perCall ? manualButton() : null))),
     chats,
     h('section', {}, h('h2', {}, t('Purchases', '我买到的')),
       bought.length ? h('div', { class: 'list' }, bought.map(purchase))
