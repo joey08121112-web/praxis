@@ -28,7 +28,7 @@ export default async function mine() {
     h('section', {}, h('h2', {}, t('My listings', '我在卖')),
       selling.length ? h('div', { class: 'list' }, selling.map(listing))
         : h('div', { class: 'empty' },
-          h('p', {}, t('Upload a file or write a guide, then set your price. You can also talk it through with AI to create a draft.', '把你的经验整理成文件或文字，定个价就能上架。说不清楚？让 AI 一问一答帮你整理。')),
+          h('p', {}, t('Upload a file or write a guide, then set your price. Not sure how to put it? Chat with AI, or attach your notes (PDF, Word, Markdown, TXT) and it will read them first and only ask what’s missing.', '把你的经验整理成文件或文字，定个价就能上架。说不清楚？和 AI 聊一聊，也可以直接把现成的文档（PDF、Word、Markdown、TXT）发给它，AI 先读一遍，只问资料里没写到的部分。')),
           h('div', { class: 'row wrap' }, btn(t('List your first skill', '上架第一个技能'), upload, { kind: 'primary', icon: 'plus' }), chatButton()))),
     chats,
     h('section', {}, h('h2', {}, t('Purchases', '我买到的')),

@@ -18,6 +18,8 @@ import { handleBuyerMcp } from './exchange/mcp.mjs'
 import { openGateway } from './exchange/db.mjs'
 import { seedSampleSkills } from './sample-skills.mjs'
 import { UPLOAD_BODY_MAX } from './file-skills.mjs'
+import { ATTACH_URL, ATTACH_BODY_MAX, attachInput } from './attachments.mjs'
+import { openDocReader } from './doc-reader.mjs'
 import { CHAIN_RECORD } from './chain-record.mjs'
 import { testnet } from '../../../packages/exchange/testnet.mjs'
 import { meExecution } from './exchange/attestor.mjs'
@@ -166,6 +168,8 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
     ['GET', /^\/api\/interviews$/, () => svc.interviews()],
     ['GET', /^\/api\/interviews\/ai$/, () => svc.interviewAI()],
     ['POST', /^\/api\/interviews$/, (_, b) => svc.startFrom(input.start(b))],
+    ['POST', /^\/api\/interviews\/attach$/, (_, b) => svc.startFromAttachment(attachInput(b), live())],
+    ['POST', /^\/api\/interviews\/([\w-]{36})\/attach$/, ([id], b) => svc.attach(id, attachInput(b), live())],
     ['GET', /^\/api\/interviews\/([\w-]{36})$/, ([id]) => svc.interview(id)],
     ['POST', /^\/api\/interviews\/([\w-]{36})\/answer$/, ([id], b) => svc.answer(id, input.answer(b))],
     ['POST', /^\/api\/interviews\/([\w-]{36})\/question$/, ([id], b) => svc.localQuestion(id, b, live())],
@@ -290,6 +294,8 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
   const accounts = openAccounts(cfg.inboxData)
   const gateway = openGateway(cfg.data)
   const model = cfg.privateSkills === false ? null : questionModel ?? (cfg.localInterview ? openLocalModel() : null)
+  // 体验版开了智谱时，对话附件也可以在本人同意后交给智谱摘取字段；否则按规则摘取。
+  if (model?.engine === GLM && !model.readDocument) model.readDocument = openDocReader(process.env)
   if (cfg.meCallContract || cfg.meCallVerifier) {
     if (cfg.demoOrigin) throw Error('按次合约需要持久的执行服务和数据目录')
     meCalls = meExecution(cfg.data, cfg.meCallContract, cfg.meCallVerifier)
@@ -344,8 +350,8 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
       let body = {}
       if (method === 'POST') {
         if (headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(415, { error: '需要 JSON' })
-        // 只有上传技能文件的接口允许大请求，其余仍限 64 KB。
-        const limit = url === '/api/skills' ? UPLOAD_BODY_MAX : 65536
+        // 只有上传技能文件和对话附件的接口允许大请求，其余仍限 64 KB。
+        const limit = url === '/api/skills' ? UPLOAD_BODY_MAX : ATTACH_URL.test(url) ? ATTACH_BODY_MAX : 65536
         const chunks = []; let size = 0
         for await (const chunk of req) { size += chunk.length; if (size > limit) return send(413, { error: limit > 65536 ? '文件需要小于 5 MB' : '请求超过 64 KB' }); chunks.push(chunk) }
         try { body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') } catch { return send(400, { error: '无效 JSON' }) }

@@ -15,8 +15,24 @@ const LAYER = {
   4: ['What if…', '如果条件变了'], 5: ['Some ideas', '给你几个方向']
 }
 const greeting = () => t(
-  'Tell me about something you’ve learned from experience. I’ll ask one question at a time, then turn your answers into a skill you can review and list.',
-  '你好，我们聊聊你的一段经验。我一次问一个问题，你用自己的话回答就好，聊完我把它整理成一份技能，你确认后就能上架。')
+  'Tell me about something you’ve learned from experience. I’ll ask one question at a time, then turn your answers into a skill you can review and list. Already have notes? Attach a PDF, Word, Markdown or text file and I’ll read it first, then only ask about what’s missing.',
+  '你好，我们聊聊你的一段经验。我一次问一个问题，你用自己的话回答就好，聊完我把它整理成一份技能，你确认后就能上架。已经有现成的文档？点 📎 或直接拖进来（PDF、Word、Markdown、TXT），我先读一遍，只问资料里没写到的部分。')
+// 对话附件：与服务端一致，只按扩展名判断，小于 5 MB。
+const ATTACH_TYPES = /\.(?:pdf|docx|md|markdown|txt)$/i
+const ATTACH_MAX = 5 * 1024 * 1024
+const sizeOf = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(1) + ' MB'
+function fileChip(file, meta) {
+  return h('div', { class: 'msg me' }, h('div', { class: 'say file-chip' }, svg('file'),
+    h('span', { class: 'grow' }, h('b', {}, file.name), h('small', {}, meta))))
+}
+function base64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+    reader.onerror = () => reject(Error(t('Couldn’t read this file.', '读取文件失败')))
+    reader.readAsDataURL(file)
+  })
+}
 // [字段, 名称, 是否多条, 是否必填, 缺少时 AI 的追问]：与编译器接受的字段一致。
 const fields = () => [
   ['scenario', t(englishLabels.scenario, '适用场景'), false, true, t('Who is this method for, and when should they use it?', '这套方法适合在什么情况下、给谁用？')],
@@ -121,7 +137,7 @@ export default async function create(id) {
     if (correction) thread.append(...pick(correction))
     if (issues.length) thread.append(issueCard())
     if (busy) {
-      if (echo) thread.append(me(echo.text, echo.meta))
+      if (echo) thread.append(echo.node ?? me(echo.text, echo.meta))
       thread.append(h('div', { class: 'msg ai' }, avatar(), h('div', { class: 'say typing', 'aria-label': t('Thinking', '正在思考') }, '…')))
     }
     if (!iv) meter.textContent = ''
@@ -135,6 +151,15 @@ export default async function create(id) {
   }
 
   function turn(item) {
+    if (item.role === 'user' && item.kind === 'attach') {
+      const f = item.file || {}
+      return fileChip(f, [f.kind, f.pages ? t(`${f.pages} pages`, f.pages + ' 页') : null, f.chars ? t(`${f.chars.toLocaleString()} characters`, f.chars.toLocaleString() + ' 字') : null].filter(Boolean).join(' · '))
+    }
+    if (item.role === 'ai' && item.found) return h('div', { class: 'msg ai read-note' }, avatar(), h('div', { class: 'say' }, item.text,
+      item.found.length ? h('div', { class: 'sum' }, item.found.map(({ field, items }) => h('div', { class: 'sum-item' },
+        h('b', {}, fields().find(([k]) => k === field)?.[1] ?? field, h('span', { class: 'src' }, t('From your file', '来自资料'))),
+        h('ul', {}, items.map(text => h('li', {}, text)))))) : null,
+      item.engine === GLM ? h('span', { class: 'layer' }, t('Read with Zhipu AI', '智谱读取')) : h('span', { class: 'layer' }, t('Read by rules on this server', '按规则读取'))))
     if (item.role === 'ai') return h('div', { class: 'msg ai' + (item.kind === 'note' ? ' note' : '') }, avatar(),
       h('div', { class: 'say' }, item.text,
         item.engine === GLM ? h('span', { class: 'layer' }, t('Zhipu AI', '智谱')) : item.kind === 'question' && LAYER[item.layer] ? h('span', { class: 'layer' }, t(...LAYER[item.layer])) : null))
@@ -188,6 +213,41 @@ export default async function create(id) {
     })
   }
 
+  // 附件：新对话从资料开始；进行中或整理阶段把资料补进对话。读后说明列出记下的条目，最后仍由本人确认。
+  function canAttach() {
+    return !busy && (!iv || ['active', 'review'].includes(iv.status)) && !iv?.package && !iv?.listedSkill
+  }
+  async function attachFile(file) {
+    if (!file || !canAttach()) return
+    if (!ATTACH_TYPES.test(file.name)) return toast(t('Attach a PDF, Word (.docx), Markdown (.md) or text (.txt) file.', '只支持 PDF、Word（.docx）、Markdown（.md）和纯文本（.txt）文件'), 'error')
+    if (file.size > ATTACH_MAX) return toast(t('Files must be smaller than 5 MB.', '文件需要小于 5 MB'), 'error')
+    if (!file.size) return toast(t('This file is empty.', '文件是空的'), 'error')
+    const body = { name: file.name, ...(cloud() ? { cloudConsent: GLM } : {}) }
+    return run({ node: fileChip(file, sizeOf(file.size) + ' · ' + t('Reading…', '正在读取…')) }, async () => {
+      body.data = await base64(file)
+      if (iv) return api('interviews/' + iv.id + '/attach', { ...body, turnVersion: iv.turnVersion })
+      const created = await api('interviews/attach', { ...body, language: t('en', 'zh') })
+      if (root.isConnected) {
+        const path = '/create/' + created.id
+        history.replaceState(null, '', '#' + path)
+        root.parentElement.dataset.path = path
+      }
+      return created
+    })
+  }
+  const picker = h('input', { type: 'file', accept: '.pdf,.docx,.md,.markdown,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain', hidden: true,
+    onchange: e => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; attachFile(f) } })
+  root.append(picker)
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files')
+  root.addEventListener('dragover', e => { if (!hasFiles(e) || !canAttach()) return; e.preventDefault(); root.classList.add('dropping') })
+  root.addEventListener('dragleave', e => { if (!root.contains(e.relatedTarget)) root.classList.remove('dropping') })
+  root.addEventListener('drop', e => {
+    root.classList.remove('dropping')
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    attachFile(e.dataTransfer.files[0])
+  })
+
   // ── 确认阶段：AI 复述它的理解，本人在对话里补充、修改或删掉 ──
   function summary() {
     const doc = iv.skill
@@ -198,7 +258,9 @@ export default async function create(id) {
           iv.listedSkill || iv.package ? null : h('button', { type: 'button', class: 'x', 'aria-label': t('Remove this item — ', '删掉这条：') + text, title: t('Remove this item', '删掉这条'),
             onclick: () => revise({ field: k, mode: 'remove', ...(list ? { index: i } : {}) }, null) }, '×'))))))
     const out = [ai(h('p', {}, t('Here’s what I took away from our chat. Did I get it right?', '谢谢你，我把刚才聊的整理了一下。看看我理解得对不对：')), h('div', { class: 'sum' }, items),
-      iv.package || iv.listedSkill ? null : h('p', { class: 'hint' }, t('I’ve used only your answers. Click × to remove an item or tell me what to add.', '只记了你自己说过的话。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。')))]
+      iv.package || iv.listedSkill ? null : h('p', { class: 'hint' }, iv.attachments?.length
+        ? t('I’ve used only your answers and the files you attached. Click × to remove an item or tell me what to add.', '只记了你说过的话和你上传的资料。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。')
+        : t('I’ve used only your answers. Click × to remove an item or tell me what to add.', '只记了你自己说过的话。哪条不对可以点 × 删掉，或者直接告诉我要补充什么。')))]
     const missing = lacking(doc.fields)
     if (iv.listedSkill) out.push(ai(t('This skill is already listed.', '这份技能已经上架了。'), h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/skill/' + iv.listedSkill }, t('View skill', '查看技能')))))
     else if (iv.package) out.push(packageCard(iv.package, doc))
@@ -311,9 +373,11 @@ export default async function create(id) {
     const consent = onlineDemo && cloudAI?.engine === GLM && !reviewing
       ? h('label', { class: 'consent' },
         h('input', { type: 'checkbox', checked: cloudChoice, onchange: e => { cloudChoice = e.currentTarget.checked; if (!cloudChoice) stop() } }),
-        h('span', {}, t('Use Zhipu AI for more natural follow-ups. Each turn sends the first 300 characters of your last answer and the next question’s goal to Zhipu GLM-5.3-Flash. Keep personal and confidential information out of your answers. Turn this off to use preset questions.', '用智谱 AI 让对话更自然。开启时，每轮把你上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5.3-Flash，请勿输入个人信息或机密内容；关掉后按规则提问。')))
+        h('span', {}, t('Use Zhipu AI for more natural follow-ups. Each turn sends the first 300 characters of your last answer and the next question’s goal to Zhipu GLM-5.3-Flash. When you attach a file, the first 12,000 characters of its text are sent to Zhipu to pick out key points. Keep personal and confidential information out of your answers and files. Turn this off to use preset questions and rule-based reading.', '用智谱 AI 让对话更自然。开启时，每轮把你上一条回答的前 300 字和本轮提问目标发给智谱 GLM-5.3-Flash；添加附件时把资料正文的前 12,000 字发给智谱摘取要点。请勿输入或上传个人信息、机密内容；关掉后按规则提问和读取资料。')))
       : null
-    composer.replaceChildren(h('div', { class: 'compose' }, ta, go), row, consent || '')
+    const clip = h('button', { type: 'button', class: 'attach', disabled: !canAttach(), 'aria-label': t('Attach a file (PDF, Word, Markdown, TXT)', '添加附件（PDF、Word、Markdown、TXT）'),
+      title: t('Attach a file (PDF, Word, Markdown, TXT)', '添加附件（PDF、Word、Markdown、TXT）'), onclick: () => picker.click() }, svg('clip'))
+    composer.replaceChildren(h('div', { class: 'compose' }, clip, ta, go), row, consent || '')
     if (!busy && focus) setTimeout(() => ta.focus(), 30)
   }
 

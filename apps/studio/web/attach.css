@@ -1,0 +1,13 @@
+/* 对话附件：输入框里的回形针、文件卡片、读后说明和拖放提示。 */
+.compose .attach { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer; }
+.compose .attach:hover:not(:disabled) { background: var(--sunken); color: inherit; }
+.compose .attach:disabled { opacity: .35; cursor: not-allowed; }
+.compose .attach .i { width: 20px; height: 20px; }
+.msg .say.file-chip { display: flex; gap: 10px; align-items: center; white-space: normal; min-width: 220px; }
+.say.file-chip .i { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.say.file-chip b { display: block; font-weight: 600; word-break: break-all; }
+.say.file-chip small { display: block; color: var(--muted); font-size: 12px; }
+.msg.read-note .say { white-space: normal; }
+.msg.read-note .sum { margin-top: 8px; }
+.sum-item .src { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--sunken); font-size: 11px; font-weight: 400; }
+.page.chat.dropping .chat-body { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 14px; }

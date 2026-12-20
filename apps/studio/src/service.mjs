@@ -21,6 +21,7 @@ import { fileSkills, CATEGORIES } from './file-skills.mjs'
 import { callSkills } from './call-skills.mjs'
 import { meCallOrders } from './me-call-orders.mjs'
 import { skillDraft, buildPackage, reviseField } from './ai-skill.mjs'
+import { readAttachment, extractByRules, startFromDocument, mergeDocument, languageOf } from './attachments.mjs'
 export { Refused }
 
 function editedOrigin(cap, field, next) {
@@ -170,14 +171,14 @@ export function createService(store, links, clock = () => new Date().toISOString
     const { package: pkg, ...rest } = state
     const out = { ...rest, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
     if (pkg && pkg.turnVersion === state.turnVersion) out.package = packageView(pkg)
-    if (scope.model && ['open', 'topic', 'discovery'].includes(state.origin.type)) {
+    if (scope.model && ['open', 'topic', 'discovery', 'document'].includes(state.origin.type)) {
       const cloud = scope.model.engine === GLM
       const ai = { available: true, eligible: !!excerpt(state, cloud) }
       if (cloud) out.cloudAI = { ...ai, engine: GLM }
       else out.localAI = ai
     }
     if (state.status === 'review') {
-      if (['open', 'topic', 'agent'].includes(state.origin.type)) out.skill = skillDraft(state, clock())
+      if (['open', 'topic', 'agent', 'document'].includes(state.origin.type)) out.skill = skillDraft(state, clock())
       const draft = draftFromInterview(state, clock())
       out.draft = draft
       out.check = checkCapability(draft)
@@ -239,6 +240,39 @@ export function createService(store, links, clock = () => new Date().toISOString
     store.put('interview', id, state)
     log('开始了一次采访：' + state.topic.title, '#/interview/' + id)
     return view(state)
+  }
+  // 对话里的附件：先读文件、摘出资料写到的字段（本人同意时用智谱，否则按规则），再开始或接着对话。原文不入库。
+  async function readDocument(input, language, signal) {
+    must(settings().memory.files, '资料导入已关闭，可以在设置里打开', 403)
+    const doc = await readAttachment(input)
+    const lang = languageOf(doc.text) ?? language ?? 'zh'
+    const reader = input.cloudConsent && scope.model?.readDocument
+    const ai = reader ? await reader(doc.text, { language: lang, userId: scope.user().id, signal }) : null
+    return { doc, language: lang, extracted: ai ?? extractByRules(doc.text, { name: doc.name }), engine: ai ? reader.engine : 'rules' }
+  }
+  async function startFromAttachment(input, { signal } = {}) {
+    const { doc, language, extracted, engine } = await readDocument(input, input.language, signal)
+    const id = randomUUID()
+    const state = startFromDocument({ id, now: clock(), doc, extracted, language, engine })
+    state.agentId = scope.user().agent.id
+    state.turnVersion = 1
+    store.put('interview', id, state)
+    log('从资料开始了一次对话：' + state.topic.title, '#/create/' + id)
+    // 经由 interview() 读回：有对话线程的版本会在这里补上线程编号。
+    return view(interview(id))
+  }
+  async function attach(id, input, { signal } = {}) {
+    const before = interview(id)
+    must(input.turnVersion === undefined || input.turnVersion === before.turnVersion, '另一页面已更改对话，请刷新后再添加')
+    const read = await readDocument(input, before.language, signal)
+    return store.transaction(() => {
+      const current = interview(id)
+      must(current.turnVersion === before.turnVersion, '对话在读取资料时有了变化，请重新添加')
+      const next = mergeDocument(current, { ...read, now: clock() })
+      next.turnVersion = current.turnVersion + 1
+      store.put('interview', id, next)
+      return view(next)
+    })
   }
   function interview(id) {
     const s = store.get('interview', id)
@@ -845,7 +879,7 @@ export function createService(store, links, clock = () => new Date().toISOString
       store.put('interview', id, { ...s, package: pkg, updatedAt: pkg.at })
       return { issues: [], package: packageView(pkg) }
     },
-    startFrom, interview: id => view(interview(id)), interviews, answer, edit, pause: doPause, resume: doResume, finish, reopen, save, abandon,
+    startFrom, startFromAttachment, attach, interview: id => view(interview(id)), interviews, answer, edit, pause: doPause, resume: doResume, finish, reopen, save, abandon,
     capabilities, capability, editField, addCase, confirm, nextScenario, calibrate, resolve, setScope, submit, setPrice, unlist, removeCapability,
     market, integrations, settings, updateSettings, exportAll, wipe, revokeRelease, archive,
     shared, canServe: passport => catalog(store.exchange, uid).some(x => x.mine && x.passport.hash === passport && x.execution === 'external'),

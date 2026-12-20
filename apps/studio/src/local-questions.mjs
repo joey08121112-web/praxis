@@ -40,7 +40,7 @@ const relevant = {
 
 export function excerpt(s, cloud = false) {
   const question = s.turns.at(-1), answer = s.turns.at(-2)
-  if (s.status !== 'active' || !['open', 'topic', 'discovery'].includes(s.origin.type) ||
+  if (s.status !== 'active' || !['open', 'topic', 'discovery', 'document'].includes(s.origin.type) ||
     question?.kind !== 'question' || question.layer >= 5 || question.options || question.engine ||
     !s.cursor || s.cursor.slot !== question.slot || !goals[question.slot] || answer?.role !== 'user' || answer.kind !== 'text') return ''
   // 先检查整句再截短，避免在敏感标识中途截断后绕过检查。
