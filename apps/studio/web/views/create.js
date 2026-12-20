@@ -7,6 +7,7 @@ import { openingQuestion } from '/interview/engine.mjs'
 import { englishLabels } from '/interview/packs.mjs'
 import { onlineDemo } from '../demo.js'
 import { upload } from './skill.js'
+import { openCall } from './call-publish.js'
 
 const GLM = 'glm-5.3-flash'
 const LAYER = {
@@ -259,9 +260,13 @@ export default async function create(id) {
           '包里有 ' + Object.keys(pkg.files).join('、') + '。买家下载后可以直接作为 Agent Skill 使用；摘要会写入上架版本的合约承诺。')),
         h('details', {}, h('summary', {}, t('View SKILL.md', '查看 SKILL.md')), h('pre', { class: 'md' }, pkg.files['SKILL.md'])),
         h('details', {}, h('summary', {}, t('View rules in references/criteria.json', '查看规则文件 references/criteria.json')), h('pre', { class: 'md' }, pkg.files['references/criteria.json'])),
-        h('div', { class: 'row wrap' }, btn(t('List this package', '上架这个技能包'), async () => {
-          if (await upload({ title: doc.title, summary: doc.summary, interview: iv.id, package: pkg })) location.hash = '#/mine'
-        }, { kind: 'primary', icon: 'plus' }))))
+        pkg.perCall ? h('p', { class: 'hint' }, t('Per use keeps rules private. Listing the package gives buyers the full ZIP.', '按次出售会保留私有规则。选择上架技能包会把完整 ZIP 交给买家。')) : null,
+        h('div', { class: 'row wrap' },
+          pkg.perCall ? btn(t('Sell per use', '按次出售'), () => openCall({ kind: 'interview', id: iv.id, digest: pkg.digest }), { kind: 'primary', icon: 'chain' }) : null,
+          btn(t('List this package', '上架这个技能包'), async () => {
+            const listed = await upload({ title: doc.title, summary: doc.summary, interview: iv.id, package: pkg })
+            if (listed && !listed.me) location.hash = '#/mine'
+          }, { icon: 'plus' }))))
   }
 
   function renderComposer(focus) {

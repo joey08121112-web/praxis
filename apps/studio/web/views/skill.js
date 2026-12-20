@@ -2,6 +2,7 @@
 import { h, btn, svg, dialog, toast, size } from '../ui.js'
 import { categoryKeys, categoryLabel, t } from '../i18n.js'
 import { api } from '../api.js'
+import { settlementField } from './me-listing.js'
 
 const FILE_MAX = 5 * 1024 * 1024
 
@@ -57,6 +58,7 @@ export function upload(prefill) {
         h('div', { class: 'grow' }, h('div', { class: 'title' }, prefill.package.name + '.zip'),
           h('div', { class: 'muted' }, t('Skill package · Build digest ', '编译好的技能包 · 摘要 '), h('span', { class: 'mono' }, prefill.package.digest.slice(0, 12))))))
     } else setMode('file')
+    const settlement = settlementField(live => { submit.textContent = live ? t('Create listing draft', '创建待签名版本') : t('Publish', '上架') })
     const alert = h('p', { class: 'error', role: 'alert' })
     const submit = btn(t('Publish', '上架'), async () => {
       alert.textContent = ''
@@ -74,26 +76,35 @@ export function upload(prefill) {
         if (text.value.trim().length < 10) throw Error(t('Write at least 10 characters.', '内容至少 10 个字'))
         payload.text = text.value
       }
-      try { await api('skills', payload) }
+      let item
+      try { item = await api('skills', { ...payload, me: settlement.value() }) }
       catch (e) { alert.textContent = e.message; return }
-      close(true)
+      close(item)
+      if (item.me) { location.hash = '#/skill/' + item.id; return }
       toast(t('Your skill is now on the marketplace.', '已上架到技能市场'))
       window.dispatchEvent(new Event('praxis:refresh'))
     }, { kind: 'primary' })
     return h('div', { class: 'dlg' },
-      h('h2', {}, t('List a skill', '上架技能')), h('p', { class: 'muted' }, t('Buyers see the title, description, category and price. Payment in test credits unlocks the file. You receive the credits when the buyer accepts it or the 24-hour review period ends.', '买家可以看到名称、简介、分类和价格。买家用测试额度付款后即可下载，确认收货或 24 小时期满后结算给你。')),
+      h('h2', {}, t('List a skill', '上架技能')), h('p', { class: 'muted' }, t('Buyers receive the full file and have 24 hours to review it. Files can be copied even after a refund.', '文件会完整交付，买家有 24 小时验收。退款也无法收回已下载的副本。')),
       h('label', { class: 'field' }, h('span', {}, t('Title', '名称')), title),
       h('label', { class: 'field' }, h('span', {}, t('Description', '简介')), summary),
       h('div', { class: 'pair' }, h('label', { class: 'field' }, h('span', {}, t('Category', '分类')), category),
         h('label', { class: 'field' }, h('span', {}, t('Price (test MEC per copy)', '价格（测试 MEC / 份）')), price)),
+      settlement.node,
       h('div', { class: 'field' }, h('span', {}, t('Content', '内容')), mode === 'package' ? null : tabs, body), alert,
       h('footer', {}, btn(t('Cancel', '取消'), () => close(false), { kind: 'quiet' }), submit))
   })
 }
 
 export async function download(id) {
-  const { name, data } = await api('skills/' + id + '/file')
+  const { name, data, sha256 } = await api('skills/' + id + '/file')
   const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0))
+  if (sha256) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if ([...hash].map(x => x.toString(16).padStart(2, '0')).join('') !== sha256) {
+      throw Error(t('The file hash does not match the verified delivery.', '下载文件与已核验的交付指纹不符。'))
+    }
+  }
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }))
   const a = h('a', { href: url, download: name })
   document.body.append(a); a.click(); a.remove()

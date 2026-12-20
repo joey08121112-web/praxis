@@ -6,10 +6,17 @@ import { home, seller, detail } from './views/market.js'
 import mine from './views/mine.js'
 import { orders, order, chain } from './views/orders.js'
 import create from './views/create.js'
+import { agentRequest } from './views/agent-install.js'
+import { agents, watchApprovals } from './views/agents.js'
+import { agentSkill } from './views/agent-skill.js'
 
 // [路径, 视图, 顶栏高亮]
 const ROUTES = [
   [/^\/$/, home, '/'],
+  [/^\/agents(?:\/([a-f0-9-]{36}))?$/, agents, '/agents'],
+  [/^\/quote\/[a-f0-9-]{36}$/, () => agents(null,true), '/agents'],
+  [/^\/agent\/([a-f0-9]{32})$/, agentRequest, '/'],
+  [/^\/agent-skill\/([a-f0-9]{32})$/, agentSkill, '/mine'],
   [/^\/skill\/([a-f0-9-]{36})$/, detail, '/'],
   [/^\/seller\/([^/]{1,200})$/, seller, '/'],
   [/^\/mine$/, mine, '/mine'],
@@ -56,7 +63,7 @@ function chrome(path) {
   top.replaceChildren(
     h('a', { class: 'brand', href: '#/', 'aria-label': 'Praxis' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', { class: 'label' }, 'Praxis')),
     h('nav', { class: 'tabs', 'aria-label': t('Main navigation', '主导航') },
-      link('/', t('Marketplace', '技能市场')), link('/orders', t('Orders', '订单')), link('/mine', t('My skills', '我的技能'))),
+      link('/', t('Marketplace', '技能市场')), link('/orders', t('Orders', '订单')), link('/mine', t('My skills', '我的技能')), link('/agents', t('Agents', 'Agent 采购'))),
     h('a', { class: 'chain-pill', href: '#/chain', 'aria-current': path === '/chain' ? 'page' : null,
       title: t('Escrow contract deployed on the Meta Earth testnet', '托管合约已部署到 Meta Earth 测试网') },
       h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'long' }, t('ME Testnet', 'ME 测试网合约')), h('span', { class: 'short' }, t('Testnet', '链上'))),
@@ -90,24 +97,32 @@ function gate(register = false, previous = '') {
   top.hidden = true
   const heading = h('h1')
   const intro = h('p', { class: 'muted' })
-  const hint = h('p', { class: 'hint' })
-  const name = h('input', { type: 'text', autocomplete: 'username', value: previous, maxlength: 32, required: true, spellcheck: 'false', autocapitalize: 'none' })
-  const secret = h('input', { type: 'password', autocomplete: register ? 'new-password' : 'current-password', minlength: 12, maxlength: 128, required: true })
+  const nameLabel = h('label', { for: 'username' })
+  const nameLength = h('span', { class: 'hint', id: 'username-length' })
+  const nameHint = h('p', { class: 'hint', id: 'username-format' })
+  const name = h('input', { id: 'username', type: 'text', autocomplete: 'username', value: previous, maxlength: 32, required: true,
+    spellcheck: 'false', autocapitalize: 'none', 'aria-describedby': register ? 'username-length username-format' : 'username-length' })
+  const secretLabel = h('label', { for: 'password' })
+  const secretLength = h('span', { class: 'hint', id: 'password-length' })
+  const secret = h('input', { id: 'password', type: 'password', autocomplete: register ? 'new-password' : 'current-password',
+    minlength: 12, maxlength: 128, required: true, 'aria-describedby': 'password-length' })
+  const checkLabel = h('span')
   const check = h('input', { type: 'password', autocomplete: 'new-password', required: true })
   const message = h('p', { class: 'error', role: 'alert' })
   const submit = btn('', null, { type: 'submit', kind: 'primary' })
   const swap = btn('', () => gate(!register, name.value), { kind: 'quiet' })
   // Relabel the form in place. Never copy password values to a new form or storage.
   function labels() {
+    const lengthHint = (min, max) => t(`${min}–${max} characters`, `${min}–${max} 位`)
     document.title = heading.textContent = register ? t('Create account', '创建账号') : t('Sign in to Praxis', '登录 Praxis')
     intro.textContent = t('Buy and sell practical skills.', '买卖经过实践检验的个人技能。')
-    name.placeholder = t('Username', '账号名')
-    name.setAttribute('aria-label', name.placeholder)
-    hint.textContent = t('Use 3–32 letters, numbers or Chinese characters. You can add - or _ after the first character.', '3–32 位，可用汉字、字母、数字、- 和 _，不能以 - 或 _ 开头')
-    secret.placeholder = register ? t('Password (at least 12 characters)', '密码，至少 12 位') : t('Password', '密码')
-    secret.setAttribute('aria-label', t('Password', '密码'))
-    check.placeholder = t('Confirm password', '再次输入密码')
-    check.setAttribute('aria-label', t('Confirm password', '确认密码'))
+    nameLabel.textContent = t('Username', '账号名')
+    nameLength.textContent = lengthHint(3, name.maxLength)
+    nameHint.textContent = t('Use letters, numbers or Chinese characters. You can add - or _ after the first character.',
+      '首位用汉字、字母或数字，之后也可用 - 和 _。')
+    secretLabel.textContent = t('Password', '密码')
+    secretLength.textContent = lengthHint(secret.minLength, secret.maxLength)
+    checkLabel.textContent = t('Confirm password', '确认密码')
     submit.textContent = register ? t('Create account and sign in', '创建并登录') : t('Sign in', '登录')
     swap.textContent = register ? t('Already have an account? Sign in', '已有账号，去登录') : t('Create an account', '注册新账号')
     message.textContent = ''
@@ -115,10 +130,20 @@ function gate(register = false, previous = '') {
   labels()
   const form = h('form', { class: 'card login' },
     h('div', { class: 'login-head' }, heading, languageButton(labels)),
-    intro, name, register ? hint : null, secret, register ? check : null, message, submit, swap)
+    intro,
+    h('div', { class: 'field' }, h('span', { class: 'row' }, nameLabel, nameLength), name, register ? nameHint : null),
+    h('div', { class: 'field' }, h('span', { class: 'row' }, secretLabel, secretLength), secret),
+    register ? h('label', { class: 'field' }, checkLabel, check) : null,
+    message, submit, swap)
   form.addEventListener('submit', async e => {
     e.preventDefault()
     if (submit.disabled) return
+    if (secret.value.trim().length < secret.minLength) {
+      message.textContent = t(`Use at least ${secret.minLength} characters excluding leading and trailing spaces.`,
+        `不计首尾空格，密码至少需要 ${secret.minLength} 位。`)
+      secret.focus()
+      return
+    }
     if (register && check.value !== secret.value) { message.textContent = t('Passwords don’t match.', '两次密码不一致'); check.focus(); return }
     submit.disabled = swap.disabled = true
     message.textContent = ''
@@ -137,6 +162,7 @@ else {
     const session = await api('auth/me')
     user = session.user
     watchSession(session.expires)
+    watchApprovals()
     await render()
   } catch (error) {
     if (!(error instanceof AuthError)) main.replaceChildren(h('div', { class: 'empty' }, h('p', {}, error.message), btn(t('Try again', '重试'), () => location.reload())))

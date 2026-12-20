@@ -74,7 +74,7 @@ export function openAccounts(dir, now = Date.now) {
   })
   const byName = db.prepare('SELECT * FROM users WHERE username=?')
   const resolveSession = db.prepare('SELECT ' + userColumns + ', s.expires, s.parent FROM sessions s JOIN users u ON s.userId=u.id WHERE s.hash=? AND s.kind=? AND s.expires>?')
-  const market = marketAccess(db, now, live, check, resolveSession)
+  const market = marketAccess(db, now, live, check, resolveSession, transaction)
   const resolveGrant = db.prepare('SELECT u.id, u.agentId, g.id AS grantId FROM grants g JOIN users u ON g.userId=u.id WHERE g.hash=? AND g.revoked IS NULL AND g.expires>? AND u.enabled=1')
   const attempts = new Map()
   const dummySalt = randomBytes(16), dummyVerifier = randomBytes(32)

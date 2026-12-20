@@ -101,6 +101,8 @@ export function asParty(o, side) {
     delete view.problem
     delete view.facts
   }
+  // 已退款的市场按次单仍能核验资金流向，旧订单入口也不再返回结果。
+  if (o.status === 'refunded' && o.item.skillId) delete view.delivery
   const direction = side === 'buy' ? 'buyer' : 'seller'
   return { ...view, side, ...(view.shared ? { releasesOnTimeout: releasesOnTimeout(o) } : {}), ...(side === 'buy' ? { clientName } : {}), counterparty: side === 'buy' ? o.item.author : o.buyerDid,
     events: events.map(({ credit, ...e }) => credit?.[direction] ? { ...e, amount: credit[direction] } : e) }
@@ -152,7 +154,7 @@ function finishDelivery(db, o, value, at, via) {
   saveOrder(db, o, 'escrow')
 }
 
-export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled = true) {
+export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled = true, marketCall = () => false) {
   const db = store.exchange
   const actor = { id: user, client: 'studio', name: 'Praxis Studio' }
   const all = () => db.prepare('SELECT * FROM venue.orders WHERE buyer=? OR seller=? ORDER BY updated DESC')
@@ -195,6 +197,7 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
       }
       if (x.terms.skill) {
         o.item.skill = x.terms.skill
+        if (marketCall(o.item.capId)) o.item.skillId = o.item.capId
         o.facts = marketFacts(x.terms.skill, input.facts)
       }
       o.inputHash = inputDigest(o, o.inputSalt)
@@ -293,7 +296,11 @@ export function exchangeOrders(store, user, did, clock, validGrant, skillEnabled
     },
     has: id => !!partyOrder(db, user, id),
     order(id) { const { o, side } = get(id); return asParty(o, side) },
-    receipt: exportReceipt,
+    receipt(id) {
+      const doc = exportReceipt(id)
+      must(!doc.order.item.skillId || doc.order.status !== 'refunded', '已退款，请使用合约核验查看结算记录', 403)
+      return doc
+    },
     verify(id) {
       const { contract, order } = exportReceipt(id)
       return { id, status: order.status, mode: contract.mode, wasmSha256: contract.wasmSha256,

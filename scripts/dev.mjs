@@ -123,6 +123,8 @@ async function startStudio() {
   const proc = spawn(process.execPath, [STUDIO_ENTRY], {
     env: {
       PRAXIS_STUDIO_PORT: String(STUDIO_PORT),
+      PRAXIS_ME_SKILL_CONTRACT: process.env.PRAXIS_ME_SKILL_CONTRACT,
+      PRAXIS_ME_SKILL_VERIFIER: process.env.PRAXIS_ME_SKILL_VERIFIER,
       PRAXIS_PRIVATE_SKILLS: process.env.PRAXIS_PRIVATE_SKILLS === '0' ? '0' : '1',
       PRAXIS_LOCAL_INTERVIEW: process.env.PRAXIS_LOCAL_INTERVIEW === '1' ? '1' : '0',
       PRAXIS_STUDIO_DATA: data,

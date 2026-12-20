@@ -112,7 +112,7 @@ export function present(row, viewer, verifier) {
     terms: x, execution: x.execution, listedAt: row.listed,
     domain: mine ? '我发布的' : '用户发布', method: '按次交付本单建议，作者保留具体判断规则。', signals: [],
     checks: x.checks, matched: x.matched, calls: row.calls ?? 0,
-    validated: x.skill ? '作者核对本版 ' + x.skill.trials + ' 个试算结果，当前修订校准一致 ' + x.matched + ' 次' :
+    validated: x.skill ? '作者核对本版 ' + x.skill.trials + ' 个试算结果' :
       '作者校准 ' + x.checks + ' 次，其中 ' + x.matched + ' 次一致',
     invocation: [x.skill ? 'Skill 第 ' + x.skill.serial + ' 版 · 按次执行' :
       x.execution === 'rules' ? '卖方 Agent · 条件匹配' : x.execution === 'external' ? '独立卖方 Agent' : '作者确认交付'],

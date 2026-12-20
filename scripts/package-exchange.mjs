@@ -78,7 +78,7 @@ try {
     'artifacts/praxis_exchange_v1.wasm','artifacts/praxis_exchange_v1_1.wasm','attestation.mjs','examples/plan.json','examples/skill-plan.json','examples/network.template.json',
     'contract/build.mjs','contract/Cargo.toml','contract/Cargo.lock','contract/src/lib.rs','contract/examples/schema.rs','contract/tests/trade.rs',
     'replay/Cargo.toml','replay/Cargo.lock','replay/src/main.rs',
-    'chain-check.mjs','commitments.mjs','local-vm.mjs','me.mjs','messages.mjs','preview.mjs','replay.mjs','verify.mjs'
+    'chain-check.mjs','commitments.mjs','local-vm.mjs','me-address.mjs','me.mjs','messages.mjs','preview.mjs','replay.mjs','verify.mjs'
   ]) put(file,read(join(source,file)))
   // 发布包独立安装可选 ME 适配器，只保留它的两个无传递依赖的固定版本。
   const deps = JSON.parse(read(join(root,'package-lock.json'))).packages

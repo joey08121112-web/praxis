@@ -6,7 +6,11 @@ import { categoryEnglish, categoryLabel, locale, plural, t } from '../i18n.js'
 import { sampleAuthor, sampleEnglish, sampleView } from '../samples.js'
 import { upload, download } from './skill.js'
 import { statusChip } from './orders.js'
+import { alternatives, listingPanel } from './me-listing.js'
+import { meTag } from './me-wallet.js'
 import { startChat } from './create.js'
+import { callDetail, perUse, unit } from './call.js'
+import { openCall } from './call-publish.js'
 
 const ORDER = {
   hot: (a, b) => b.sales - a.sales || b.listedAt.localeCompare(a.listedAt),
@@ -35,7 +39,7 @@ const sellerHref = name => '#/seller/' + encodeURIComponent(name)
 const cardName = (name, sample) => sample ? sampleAuthor(name).replace(/(?:·示例| · Sample)$/, '') : name
 
 export async function home() {
-  const { items, categories } = await api('skills')
+  const { items, categories, perCall } = await api('skills')
   const all = sellers(items)
   const trades = items.reduce((n, x) => n + x.sales, 0)
   const page = h('div', { class: 'page' })
@@ -55,7 +59,7 @@ export async function home() {
       if (category && x.category !== category) return false
       if (!words.length) return true
       const shown = sampleEnglish(x)
-      const text = [x.title, x.summary, x.author, x.category, shown.title, shown.summary, shown.author, categoryEnglish(x.category)].join(' ').toLowerCase()
+      const text = [x.title, x.summary, x.author, x.category, shown.title, shown.summary, shown.author, categoryEnglish(x.category), x.call ? 'pay per use 按次使用 私有' : 'file 文件', x.me ? 'ME Testnet 测试网' : 'simulation 模拟'].join(' ').toLowerCase()
       return words.every(w => text.includes(w))
     }).sort(ORDER[sort])
     chips.replaceChildren(...[null, ...categories.filter(c => counts.has(c))].map(c =>
@@ -94,8 +98,9 @@ export async function home() {
         h('div', { class: 'hero-sell' },
           h('p', { class: 'eyebrow' }, t('For sellers', '我是卖家')),
           h('h3', {}, t('Sell your expertise', '把你的经验卖出去')),
-          h('p', { class: 'muted' }, t('Upload a file or write a guide, then set your price.', '上传文件或直接写下方法，定个价就能上架。')),
-          btn(t('List a skill', '上架技能'), upload, { kind: 'primary', icon: 'plus' }),
+          h('p', { class: 'muted' }, perCall ? t('Sell a single recommendation or share a downloadable file.', '按次交付一条建议，或上架可下载的文件。') : t('Upload a file or write a guide, then set your price.', '上传文件或直接写下方法，定个价就能上架。')),
+          perCall ? btn(t('Sell per use', '按次出售'), () => openCall(), { kind: 'primary', icon: 'chain' }) : null,
+          btn(t('List a skill', '上架技能'), upload, { kind: perCall ? '' : 'primary', icon: 'plus' }),
           btn(t('Draft a skill with AI', '说不清？和 AI 对话生成'), startChat, { kind: 'quiet ai-link', icon: 'spark' }))),
       featured,
       h('section', {},
@@ -122,15 +127,15 @@ function card(item) {
   const x = sampleView(item)
   const name = cardName(item.author, item.sample)
   return h('a', { class: 'card skill', href: '#/skill/' + x.id },
-    h('div', { class: 'row wrap' }, h('span', { class: 'cat' }, categoryLabel(x.category)), h('span', { class: 'badge' }, kind(x.file.name)),
-      h('span', { class: 'spacer' }),
+    h('div', { class: 'row wrap' }, h('span', { class: 'cat' }, categoryLabel(x.category)), h('span', { class: 'badge' }, x.call ? perUse() : kind(x.file.name)),
+      h('span', { class: 'spacer' }), x.me ? meTag() : h('span', { class: 'tag' }, t('Simulation', '模拟')),
       x.sample ? h('span', { class: 'tag' }, t('Sample', '示例')) : null,
       x.mine ? h('span', { class: 'tag' }, t('Your listing', '我上架的')) : x.owned ? h('span', { class: 'tag' }, t('Purchased', '已购买')) : null),
     h('h3', {}, x.title),
     h('p', { class: 'summary' }, x.summary),
     h('div', { class: 'row foot' }, avatar(name, 'sm'), h('span', { class: 'who-name' }, name),
       h('span', { class: 'muted' }, '· ' + sold(x.sales)), h('span', { class: 'spacer' }),
-      h('span', { class: 'price' }, money(x.price), h('small', {}, MEC))))
+      h('span', { class: 'price' }, money(x.price), h('small', {}, x.call ? unit() : MEC))))
 }
 
 export async function seller(raw) {
@@ -157,11 +162,12 @@ export async function detail(id) {
   const [{ items }, { item, balance }] = await Promise.all([api('skills'), api('skills/' + id)])
   const x = sampleView(item)
   document.title = x.title + ' · Praxis'
+  if (x.call) return h('div', { class: 'page' }, backLink(), callDetail(x, balance))
   const s = sellers(items.filter(i => i.author === item.author))[0]
   const more = items.filter(i => i.author === item.author && i.id !== x.id).sort(ORDER.hot).slice(0, 3)
   const sellerLink = sellerHref(item.author)
   const name = cardName(item.author, item.sample)
-  const canBuy = !x.mine && !x.owned && !x.removed
+  const canBuy = !x.me && !x.mine && !x.owned && !x.removed
   const short = canBuy && balance < x.price
   const action = canBuy
     ? btn(t('Buy now', '立即购买'), async () => {
@@ -197,7 +203,8 @@ export async function detail(id) {
             t('The listing contract records the build digest ', '编译摘要 '),
             h('span', { class: 'mono' }, x.build.digest.slice(0, 12)), t('…', ' 已写入上架版本的合约承诺。')) : null)),
       h('aside', { class: 'rail' },
-        h('div', { class: 'card buy' },
+        x.me ? listingPanel(x) : h('div', { class: 'card buy' },
+          h('span', { class: 'hint' }, t('Simulated escrow', '模拟托管')),
           h('div', { class: 'price big' }, money(x.price), h('small', {}, MEC)),
           o ? h('a', { class: 'order-state', href: '#/order/' + o.id }, statusChip(o.status),
             h('span', { class: 'grow' }, o.status === 'delivered' ? t('Review your file', '待你确认收货') : t('Settled', '合约已结算')), h('span', { class: 'link' }, t('Order & receipt →', '订单与凭证 →'))) : null,
@@ -210,6 +217,7 @@ export async function detail(id) {
             h('li', {}, t('Confirm receipt or request a full refund within 24 hours.', '24 小时内确认收货或全额退款')),
             h('li', {}, t('After 24 hours, the contract automatically pays the seller.', '期满未处理，合约结算给卖家')),
             h('li', {}, t('Escrow is simulated with test credits. No real funds move and no order is sent to the blockchain.', '使用测试额度模拟托管，订单不上链，不涉及真实资金')))),
+        x.me ? null : alternatives(x, items),
         s ? h('a', { class: 'card seller', href: sellerLink }, avatar(name, 'lg'),
           h('div', { class: 'grow' }, h('div', { class: 'title' }, x.author), h('div', { class: 'meta' }, skillCount(s.skills) + ' · ' + sold(s.sales)),
             h('div', { class: 'link' }, t('View seller profile →', '查看卖家主页 →')))) : null)),

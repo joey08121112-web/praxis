@@ -19,7 +19,13 @@ import { openGateway } from './exchange/db.mjs'
 import { seedSampleSkills } from './sample-skills.mjs'
 import { UPLOAD_BODY_MAX } from './file-skills.mjs'
 import { CHAIN_RECORD } from './chain-record.mjs'
+import { testnet } from '../../../packages/exchange/testnet.mjs'
+import { meExecution } from './exchange/attestor.mjs'
 import { workspaces } from './sessions.mjs'
+import { agentRequests, clientPackage } from './agent-install.mjs'
+import { handleShop } from './shop/mcp.mjs'
+import { procurement } from './shop/requests.mjs'
+import { agentSubmissions } from './agent-submissions.mjs'
 import { openLocalModel } from '../local-ai/model.mjs'
 import { AccountError, openAccounts, privateDir } from '../../inbox/src/accounts.mjs'
 
@@ -35,6 +41,8 @@ export function config(env = process.env) {
   return {
     port,
     privateSkills: env.PRAXIS_PRIVATE_SKILLS !== '0',
+    meCallContract: env.PRAXIS_ME_SKILL_CONTRACT,
+    meCallVerifier: env.PRAXIS_ME_SKILL_VERIFIER,
     localInterview: env.PRAXIS_LOCAL_INTERVIEW === '1',
     data: resolve(env.PRAXIS_STUDIO_DATA || join(root, '.run/studio')),
     inboxData: resolve(env.PRAXIS_DATA || join(root, '.run/inbox')),
@@ -55,7 +63,7 @@ function controlKey(dir) {
 }
 
 const MIME = { html: 'text/html', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }
-function loadWeb(online = false) {
+function loadWeb(online = false, target) {
   const base = fileURLToPath(new URL('../web/', import.meta.url))
   const files = new Map()
   const walk = (dir, prefix) => {
@@ -66,6 +74,7 @@ function loadWeb(online = false) {
     }
   }
   walk(base, '')
+  if (target) files.set('/me-target.js', [Buffer.from('export const skillTarget = ' + JSON.stringify(target)), MIME.js])
   // Only the browser-safe interview engine, never expose a filesystem route.
   for (const name of ['index', 'strategy', 'schema', 'packs', 'engine']) {
     const mod = name + '.mjs'
@@ -82,7 +91,7 @@ function loadWeb(online = false) {
   return files
 }
 
-function routesFor({ actor, svc, links, personal, device }, accounts, spaces, runner, live) {
+function routesFor({ actor, svc, links, personal, device }, accounts, spaces, runner, live, shop) {
   async function dispatch(order) {
     if (!order.shared || order.status !== 'escrow') return order
     // 托管已经提交。交接故障时保留唯一订单，允许按原编号继续或退款。
@@ -92,19 +101,43 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
   }
   // 路由表：[方法, 路径正则, 处理函数(参数, 请求体)]
   return [
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/call-close$/, ([id], b) => svc.calls.live.closeDraft(id, b, true)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/call-close$/, ([id], b) => svc.calls.live.closeDraft(id, b, false)],
+    ['POST', /^\/api\/skills\/call-preview$/, (_, b) => svc.calls.preview(b)],
+    ['POST', /^\/api\/skills\/call-publish$/, (_, b) => svc.calls.publish(b)],
+    ['POST', /^\/api\/skill-orders\/call-lookup$/, (_, b) => svc.calls.live.lookup(b)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/execute$/, ([id], b) => svc.calls.live.execute(id, b)],
     ['GET', /^\/api\/skills$/, () => svc.files.market()],
     ['GET', /^\/api\/skills\/mine$/, () => svc.files.mine()],
     ['POST', /^\/api\/skills$/, (_, b) => svc.files.upload(b)],
     ['GET', /^\/api\/skills\/([a-f0-9-]{36})$/, ([id]) => svc.files.one(id)],
-    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/buy$/, ([id], b) => svc.files.buy(id, b)],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/buy$/, async ([id], b) => {
+      const o = await svc.files.buy(id, b)
+      if (o.execution !== 'skill' || o.settlement !== 'local') return o
+      if (!o.agent) await dispatch(o)
+      return svc.files.order(o.id)
+    }],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/me-copy$/, ([id], b) => svc.files.copyToMe(id, b)],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/me-prepare$/, ([id], b) => svc.files.me.prepare(id, b, true)],
+    ['GET', /^\/api\/skills\/([a-f0-9-]{36})\/me-sync$/, ([id]) => svc.files.me.refreshListing(id)],
+    ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/me-prepare$/, async ([id], b) => {
+      const request = await svc.files.me.prepare(id, b)
+      const previous = shop.access.submitted(id,request.action)
+      if (shop.signing(id,request.action) || (previous && BigInt(svc.files.order(id).me.height) <= BigInt(previous.height))) {
+        throw new Refused('该笔委托仍可能入块，请先核验原单，勿重复签名')
+      }
+      return request
+    }],
     ['GET', /^\/api\/skill-orders$/, () => svc.files.orders()],
+    ['POST', /^\/api\/skill-orders\/me-sync$/, (_, b) => svc.files.me.reconcile(b)],
+    ['POST', /^\/api\/skill-orders\/me-lookup$/, (_, b) => svc.files.me.lookup(b)],
     ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})$/, ([id]) => svc.files.order(id)],
     ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/accept$/, ([id], b) => svc.files.accept(id, b)],
     ['POST', /^\/api\/skill-orders\/([a-f0-9-]{36})\/refund$/, ([id], b) => svc.files.refund(id, b)],
     ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})\/receipt$/, ([id]) => svc.files.receipt(id)],
     ['GET', /^\/api\/skill-orders\/([a-f0-9-]{36})\/verify$/, ([id]) => svc.files.verify(id)],
     ['GET', /^\/api\/chain$/, () => CHAIN_RECORD],
-    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/unlist$/, ([id]) => svc.files.unlist(id)],
+    ['POST', /^\/api\/skills\/([a-f0-9-]{36})\/unlist$/, ([id], b) => svc.files.unlist(id, b)],
     ['GET', /^\/api\/skills\/([a-f0-9-]{36})\/file$/, ([id]) => svc.files.download(id)],
     ['GET', /^\/api\/agent$/, () => ({ ...actor.user.agent, memorySpaceId: actor.user.memorySpaceId })],
     ['POST', /^\/api\/agent$/, (_, b) => accounts.rename(actor, b)],
@@ -201,7 +234,9 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
     ['POST', /^\/api\/trade\/grants$/, (_, b) => accounts.market.create(actor, b, svc.canServe)],
     ['POST', /^\/api\/trade\/grants\/([\w-]{36})\/revoke$/, ([id], b) => {
       if (Object.keys(b).length) throw new Refused('请仅指定授权编号', 400)
-      return accounts.market.revoke(actor, id)
+      const result = accounts.market.revoke(actor, id)
+      shop.access.cleanup(actor.user.id)
+      return result
     }],
     ['POST', /^\/api\/market\/([\w-]{1,48})\/buy$/, ([id], b) => {
       const order = svc.buy(id, b)
@@ -234,6 +269,7 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
     ['POST', /^\/api\/wipe$/, (_, b) => {
       const result = svc.wipe(b.confirmed)
       accounts.market.revokeAll(actor.user.id)
+      shop.forget(actor.user.id)
       accounts.setEnabled(actor, false)
       spaces.invalidate(actor.user.id, { drop: true })
       return result
@@ -244,17 +280,28 @@ function routesFor({ actor, svc, links, personal, device }, accounts, spaces, ru
   ]
 }
 
-export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel } = {}) {
+export function start(cfg = config(), { clock, quiet, patternSource, onRegister, questionModel, meNetwork = testnet(), meCalls, shopRelay } = {}) {
+  if (cfg.siteOrigin && (cfg.demoOrigin || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/.test(cfg.siteOrigin) ||
+    new URL(cfg.siteOrigin).origin !== cfg.siteOrigin)) throw Error('请设置唯一的 HTTPS 市场域名')
+  const webOrigin = cfg.siteOrigin || cfg.demoOrigin
   if (questionModel?.engine === GLM && !cfg.demoOrigin) throw Error('仅体验版允许使用智谱追问')
   process.umask(0o077)
   const key = controlKey(privateDir(cfg.data))
   const accounts = openAccounts(cfg.inboxData)
   const gateway = openGateway(cfg.data)
   const model = cfg.privateSkills === false ? null : questionModel ?? (cfg.localInterview ? openLocalModel() : null)
-  const spaces = workspaces(cfg, accounts, { clock, patternSource, model })
-  let web = loadWeb(!!cfg.demoOrigin)
+  if (cfg.meCallContract || cfg.meCallVerifier) {
+    if (cfg.demoOrigin) throw Error('按次合约需要持久的执行服务和数据目录')
+    meCalls = meExecution(cfg.data, cfg.meCallContract, cfg.meCallVerifier)
+  }
+  const spaces = workspaces(cfg, accounts, { clock, patternSource, model, meNetwork, meCalls })
+  let web = loadWeb(!!cfg.demoOrigin, meCalls?.target)
   const origin = 'http://127.0.0.1:' + cfg.port
   const now = clock ?? (() => new Date().toISOString())
+  const requests = agentRequests(accounts, spaces, now)
+  const submissions = agentSubmissions(now)
+  const shop = procurement({ db: gateway, accounts, cfg, net: meNetwork, meCalls, clock: now, relay: shopRelay })
+  const shopScript = readFileSync(new URL('../agent-client/shop.mjs', import.meta.url), 'utf8')
   // 仅在线体验版：首次启动时上架虚构卖家的示例技能，首页不是空的。
   if (cfg.demoOrigin && cfg.sampleSkills) seedSampleSkills(gateway, now)
   const runner = createRunner(gateway, cfg.data, origin, now, cfg.privateSkills !== false)
@@ -269,7 +316,13 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
     const send = (code, value) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(value)) }
     try {
       if (!online && (headers.host !== '127.0.0.1:' + cfg.port || (headers.origin && headers.origin !== origin))) return send(403, { error: '来源不允许' })
-      if (!cfg.demoOrigin && process.env.PRAXIS_STUDIO_LIVE === '1' && method === 'GET' && !url.startsWith('/api/')) web = loadWeb()
+      if (!webOrigin && process.env.PRAXIS_STUDIO_LIVE === '1' && method === 'GET' && !url.startsWith('/api/')) web = loadWeb(false, meCalls?.target)
+      if (method === 'GET' && req.url === '/praxis-shop.mjs') {
+        const site = online ? webOrigin : origin
+        if (!/^(?:https:\/\/[a-zA-Z0-9.-]+(?::\d+)?|http:\/\/127\.0\.0\.1:\d+)$/.test(site)) throw new Refused('站点地址无效', 403)
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream','Content-Disposition': 'attachment; filename="praxis-shop.mjs"' })
+        return res.end(shopScript.replace('PRAXIS_SHOP_SITE',site))
+      }
       if (method === 'GET' && web.has(url)) {
         const [blob, type] = web.get(url)
         res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' })
@@ -281,7 +334,7 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
         send(200, {}); server.close(() => process.exit(0)); return
       }
       if (method === 'GET' && req.url === '/.well-known/agent-card.json') return send(200, agentCard(origin))
-      const integration = ['/a2a/v1', '/agent/search', '/mcp/buyer'].includes(url)
+      const integration = ['/a2a/v1', '/agent/search', '/mcp/buyer', '/mcp/shop'].includes(url)
       if (integration && method !== 'POST') {
         res.setHeader('Allow', 'POST')
         return send(405, { error: '仅支持 POST' })
@@ -299,6 +352,13 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
         if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: '无效参数' })
       }
       if (online && !checkDemoInput(url, body)) return send(403, { error: '此功能暂不可用' })
+      // No Studio session crosses into an installed skill. Neither endpoint can order, pay or execute.
+      if (method === 'POST' && url === '/api/skills/agent-start') return send(200, requests.start(body))
+      if (method === 'POST' && url === '/api/skills/agent-result') return send(200, await requests.result(headers.authorization, body))
+      // Agent 提交本人确认过的经验。只进内存等待本人领取，不需要也不接受任何账号凭据。
+      if (method === 'POST' && url === '/api/skills/agent-submit') return send(200, submissions.submit(body, online ? webOrigin : origin))
+      if (method === 'POST' && url === '/api/skills/agent-submit-status') return send(200, submissions.status(headers.authorization, body))
+      if (url === '/mcp/shop') return await handleShop(req,res,body,shop,online ? webOrigin : origin)
       if (integration) {
         const token = /^Bearer ((?:trade|job)_[a-f0-9]{64})$/.exec(headers.authorization)?.[1]
         const client = () => accounts.market.resolve(token) || runner.resolve(token)
@@ -331,22 +391,50 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
       if (method === 'GET' && url === '/api/auth/me') return send(200, { user: actor.user, expires: actor.expires })
       if (method === 'POST' && url === '/api/auth/logout') {
         accounts.logout(token)
+        requests.invalidate(actor)
         spaces.invalidate(actor.user.id, { hash: actor.hash, drop: true })
         return send(200, { signedOut: true })
       }
       if (method === 'POST' && url === '/api/auth/password') {
         const result = await accounts.changePassword(actor, body)
+        requests.invalidate(actor, true)
+        shop.access.cleanup(actor.user.id)
         spaces.invalidate(actor.user.id, { drop: true })
         return send(200, result)
       }
+      if (url.startsWith('/api/shop/')) {
+        const uid = actor.user.id
+        if (method === 'GET' && url === '/api/shop/pending') return send(200,shop.pending(uid))
+        if (method === 'GET' && url === '/api/shop/dashboard') return send(200,shop.dashboard(uid))
+        if (method === 'POST' && url === '/api/shop/connect') return send(200,shop.access.attach(actor,body))
+        const action = /^\/api\/shop\/([a-f0-9-]{36})\/(disable|prepare|check|decide)$/.exec(url)
+        if (method !== 'POST' || !action) return send(404,{ error: '未找到' })
+        const [,id,op] = action
+        if (op === 'disable' || op === 'check') parse(z.strictObject({}),body)
+        const valid = () => !!accounts.session(token)
+        const result = op === 'disable' ? shop.access.disable(actor,id)
+          : op === 'check' ? await shop.access.allowance(shop.access.get(uid,id))
+          : op === 'prepare' ? await shop.access.prepare(actor,id,body)
+          : await shop.decide(actor,id,body,valid)
+        if (!valid()) return send(401, { error: '请重新登录' })
+        return send(200,result)
+      }
       const result = await spaces.use(actor, ctx => {
+        const client = method === 'GET' && /^\/api\/skills\/([a-f0-9-]{36})\/client$/.exec(url)
+        if (client) return clientPackage(ctx.svc.calls.one(client[1]), online ? webOrigin : origin)
+        if (method === 'POST' && url === '/api/skills/agent-connect') return requests.connect(ctx, body)
+        if (method === 'POST' && url === '/api/skills/agent-share') return requests.share(ctx, body)
+        if (method === 'POST' && url === '/api/skills/agent-cancel') return requests.cancel(actor, body)
+        if (method === 'POST' && url === '/api/skills/agent-submission') return submissions.view(ctx, body)
+        if (method === 'POST' && url === '/api/skills/agent-submission-accept') return submissions.accept(ctx, body)
+        if (method === 'POST' && url === '/api/skills/agent-submission-decline') return submissions.decline(ctx, body)
         const live = () => {
           const controller = new AbortController()
           res.once('close', () => controller.abort())
           const signal = AbortSignal.any([controller.signal, ctx.cancellation.signal])
           return { signal, active: () => !ctx.closed && !res.destroyed && !!accounts.session(token) }
         }
-        const route = routesFor(ctx, accounts, spaces, runner, live).find(([m, re]) => m === method && re.test(url))
+        const route = routesFor(ctx, accounts, spaces, runner, live, shop).find(([m, re]) => m === method && re.test(url))
         if (!route) throw new Refused('未找到', 404)
         return route[2](route[1].exec(url).slice(1), body)
       })
@@ -361,9 +449,10 @@ export function start(cfg = config(), { clock, quiet, patternSource, onRegister,
   }
   // 本机与公网使用不同监听器。内部交易交接始终只访问回环地址。
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, (req, res) => serve(req, res))
-  const demo = cfg.demoOrigin && demoServer({ origin: cfg.demoOrigin, web, cloud: model?.engine === GLM, internal: [origin, cfg.inboxUrl], serve })
+  const demo = webOrigin && demoServer({ origin: webOrigin, web, cloud: model?.engine === GLM,
+    persistent: !!cfg.siteOrigin, internal: [origin, cfg.inboxUrl], serve })
   server.listen(cfg.port, '127.0.0.1', () => { if (!quiet) console.error('Praxis 已启动 ' + origin) })
-  server.on('close', () => { runner.close(); spaces.close(); gateway.close(); accounts.close() })
+  server.on('close', () => { requests.close(); submissions.close(); runner.close(); spaces.close(); gateway.close(); accounts.close() })
   return { server, demo, origin, localInterview: !!model && model.engine !== GLM }
 }
 

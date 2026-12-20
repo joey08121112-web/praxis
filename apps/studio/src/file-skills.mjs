@@ -1,5 +1,5 @@
 // 文件技能：卖家上传 PDF / Markdown / 任意文件（或直接写文字）并定价，买家经 Praxis 按次交易合约托管购买。
-// 合约与 ME 测试网 code 199 为同一份 Wasm，在本机交易库内执行，未广播：
+// 真实测试网版本由 me-file-orders 单独处理。以下流程仅用于原有模拟商品：
 //   上架 publish（登记版本、价格与文件指纹承诺）→ 买家 buy（精确托管）→ claim + deliver（文件已预先上传，
 //   由平台代卖家领取并登记交付摘要）→ 买家 accept 放款 / 验收期内 refund 退款 / 期满 release 结算给卖家。
 // 下架时 retire，已有订单照常履行。每笔订单可导出回执，用 `npm run me:verify` 离线重放合约。
@@ -13,6 +13,7 @@ import { QUOTE_MS, verifyLocalReceipt } from '../../../packages/exchange/message
 import { WASM_SHA256 } from '../../../packages/exchange/local-vm.mjs'
 import { CHAIN } from './ledger.mjs'
 import { PRICE_MIN, PRICE_MAX } from './trade.mjs'
+import { initMe, meFileOrders, meListing, meTerms, listingView } from './me-file-orders.mjs'
 
 export const FILE_MAX = 5 * 1024 * 1024
 export const CATEGORIES = ['产品', '工程', '设计', '运营增长', '销售', '投资', '职场', '生活', '其他']
@@ -26,6 +27,7 @@ const uploadInput = z.strictObject({
   title: z.string().trim().min(2).max(60),
   summary: z.string().trim().min(4).max(500),
   price: z.int().min(PRICE_MIN).max(PRICE_MAX),
+  me: meListing.optional(),
   category: z.enum(CATEGORIES).default('其他'),
   file: z.strictObject({ name: fileName, data: z.base64().min(1).max(UPLOAD_BODY_MAX) }).optional(),
   text: z.string().trim().min(10).max(200_000).optional()
@@ -35,6 +37,27 @@ const acceptInput = z.strictObject({ confirmed: z.literal(true), report: z.strin
 const refundInput = z.strictObject({ reason: z.string().trim().max(300).default('') })
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 
+// 检查 ZIP 中沿用的 Praxis 保留目录名。只看目录条目，不解压、不执行，不把路径交给文件系统。
+// 目录名可被修改，只有整个文件的 SHA-256 相同才是逐字节相同的证据。
+function packageNames(bytes) {
+  const names = new Set()
+  if (bytes.length < 4 || bytes.readUInt32LE(0) !== 0x04034b50) return names
+  let offset = 0
+  while ((offset = bytes.indexOf('PK\x01\x02', offset, 'latin1')) >= 0 && offset + 46 <= bytes.length) {
+    const length = bytes.readUInt16LE(offset + 28)
+    if (length >= 24 && length <= 512) {
+      const path = bytes.toString('latin1', offset + 46, offset + 46 + length)
+      const match = /(?:^|\/)(praxis-(call-)?(?:guide|returns|qa|choice)-[0-9a-f]{12,16})\/(?:SKILL\.md|references\/criteria\.json|scripts\/invoke\.mjs)$/.exec(path)
+      if (match) {
+        must(!match[2], '调用客户端免费提供，不能当作技能源包出售', 400)
+        names.add(match[1])
+      }
+    }
+    offset += 4
+  }
+  return names
+}
+
 function init(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS venue.skill_files (
@@ -42,6 +65,8 @@ function init(db) {
       title TEXT NOT NULL, summary TEXT NOT NULL, price INTEGER NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
       sha256 TEXT NOT NULL, data BLOB NOT NULL, terms TEXT NOT NULL, passport TEXT UNIQUE NOT NULL, listed TEXT NOT NULL, removed TEXT
     );
+    CREATE INDEX IF NOT EXISTS venue.skill_files_by_hash ON skill_files(sha256);
+    CREATE INDEX IF NOT EXISTS venue.skill_files_by_build ON skill_files(json_extract(terms,'$.build.name'));
     CREATE INDEX IF NOT EXISTS venue.skill_files_by_seller ON skill_files(seller);
     CREATE TABLE IF NOT EXISTS venue.skill_orders (
       id TEXT PRIMARY KEY, skill TEXT NOT NULL REFERENCES skill_files(id), buyer TEXT NOT NULL, seller TEXT NOT NULL,
@@ -54,23 +79,31 @@ function init(db) {
   `)
 }
 
-export function fileSkills(db, user, did, clock) {
+export function fileSkills(db, user, did, clock, network) {
   if (!db) {
     const off = () => { throw new Refused('交易库未连接', 503) }
     return { orders: () => [], sweep: () => {}, list: off, one: off, mine: off, upload: off, buy: off, unlist: off, download: off,
-      trades: off, trade: off, accept: off, refund: off, receipt: off, verify: off }
+      trades: off, trade: off, accept: off, refund: off, receipt: off, verify: off, copyToMe: off,
+      me: { prepare: off, refreshListing: off, reconcile: off, lookup: off } }
   }
   init(db)
+  initMe(db)
   const uid = user.id
+  const me = meFileOrders(db, uid, clock, network)
+  const source = 'venue.skill_files s LEFT JOIN venue.me_listings m ON m.skill=s.id'
   const columns = `s.id, s.seller, s.author, s.category, s.title, s.summary, s.price, s.name, s.size, s.sha256,
     s.passport, s.listed, s.removed, json_extract(s.terms, '$.build') AS build,
-    (SELECT count(*) FROM venue.skill_orders o WHERE o.skill=s.id AND o.status!='refunded') AS sales,
-    EXISTS (SELECT 1 FROM venue.skill_orders o WHERE o.skill=s.id AND o.buyer=? AND o.status IN ('delivered','completed')) AS owned`
+    m.status AS me_status, m.source AS me_source, m.snapshot AS me_snapshot, json_extract(s.terms,'$.author') AS me_address,
+    json_extract(s.terms,'$.commitment') AS me_version,
+    (SELECT count(*) FROM venue.skill_orders o WHERE o.skill=s.id AND o.status!='refunded') +
+    (SELECT count(*) FROM venue.me_orders o WHERE o.skill=s.id AND o.status='completed') AS sales,
+    (EXISTS (SELECT 1 FROM venue.skill_orders o WHERE o.skill=s.id AND o.buyer=? AND o.status IN ('delivered','completed')) OR
+     EXISTS (SELECT 1 FROM venue.me_orders o WHERE o.skill=s.id AND o.buyer=? AND o.status IN ('delivered','completed'))) AS owned`
   const view = r => ({
     id: r.id, title: r.title, summary: r.summary, category: r.category, price: r.price, author: r.author,
     file: { name: r.name, size: r.size, sha256: r.sha256 }, passport: r.passport, listedAt: r.listed, removed: !!r.removed,
     sales: r.sales, mine: r.seller === uid, owned: !!r.owned, build: r.build ? JSON.parse(r.build) : null,
-    sample: r.seller.startsWith('sample:')
+    sample: r.seller.startsWith('sample:'), ...(r.me_status ? { me: listingView(r) } : {})
   })
 
   // ── 订单 ──
@@ -122,47 +155,78 @@ export function fileSkills(db, user, did, clock) {
 
   // ── 市场 ──
   function list() {
-    return db.prepare(`SELECT ${columns} FROM venue.skill_files s WHERE s.removed IS NULL ORDER BY s.listed DESC`).all(uid).map(view)
+    return db.prepare(`SELECT ${columns} FROM ${source} WHERE s.removed IS NULL AND (m.status IS NULL OR m.status='listed')
+      ORDER BY s.listed DESC`).all(uid, uid).map(view)
   }
   // 公开的技能详情：已下架的只对卖家本人和已购买的买家可见。
   function one(skillId) {
     parse(id, skillId)
-    const r = db.prepare(`SELECT ${columns} FROM venue.skill_files s WHERE s.id=?`).get(uid, skillId)
-    must(r && (!r.removed || r.seller === uid || r.owned), '这项技能不存在或已下架', 404)
+    const r = db.prepare(`SELECT ${columns} FROM ${source} WHERE s.id=?`).get(uid, uid, skillId)
+    must(r && ((!r.removed && r.me_status !== 'pending') || r.seller === uid || r.owned), '这项技能不存在或已下架', 404)
+    if (r.me_status) return { ...view(r), order: me.open(skillId) ?? null }
     const open = db.prepare(`SELECT * FROM venue.skill_orders WHERE skill=? AND buyer=? AND status!='refunded'`).get(skillId, uid)
     return { ...view(r), order: open ? asParty(load(open), 'buy') : null }
   }
   function mine() {
     const selling = db.prepare(`SELECT ${columns},
-      (SELECT coalesce(sum(json_extract(o.body,'$.price')),0) FROM venue.skill_orders o WHERE o.skill=s.id AND o.status='completed') AS earned
-      FROM venue.skill_files s WHERE s.seller=? ORDER BY s.removed IS NOT NULL, s.listed DESC`).all(uid, uid)
+      (SELECT coalesce(sum(json_extract(o.body,'$.price')),0) FROM venue.skill_orders o WHERE o.skill=s.id AND o.status='completed') +
+      (SELECT coalesce(sum(json_extract(o.body,'$.price')),0) FROM venue.me_orders o WHERE o.skill=s.id AND o.status='completed') AS earned
+      FROM ${source} WHERE s.seller=? ORDER BY s.removed IS NOT NULL, s.listed DESC`).all(uid, uid, uid)
       .map(r => ({ ...view(r), earned: r.earned }))
     const bought = db.prepare(`SELECT o.body FROM venue.skill_orders o WHERE o.buyer=? AND o.status!='refunded' ORDER BY o.created DESC`).all(uid)
       .map(r => asParty(load(r), 'buy'))
-    return { selling, bought }
+    bought.push(...me.all().filter(o => o.side === 'buy' && ['delivered','completed'].includes(o.status)))
+    return { selling, bought: bought.sort((a,b) => b.createdAt.localeCompare(a.createdAt)) }
   }
   // build：AI 对话编译出的技能包 { name, digest, compiler }，由服务端传入，浏览器不能指定。
-  function upload(body, { build } = {}) {
+  function upload(body, { build, example } = {}) {
     const x = parse(uploadInput, body, '请填写 2–60 字的名称、4–500 字的简介、0.01–10.00 的价格，并上传一个文件或写下内容')
     const data = x.file ? Buffer.from(x.file.data, 'base64') : Buffer.from(x.text, 'utf8')
     must(data.length > 0 && data.length <= FILE_MAX, '文件需要小于 5 MB', 413)
     const name = x.file ? x.file.name : x.title.replace(/[\\/\u0000-\u001f]/g, ' ').trim() + '.md'
     const skillId = randomUUID(), at = clock(), digest = sha256(data)
+    const names = packageNames(data)
     // 文件名、大小和指纹加盐承诺进版本号，链上只出现摘要。
-    const terms = { id: 'fil-' + skillId, author: did, version: 1,
-      commitment: privateVersion('fil-' + skillId, 1, { name, size: data.length, sha256: digest, ...(build ? { build: build.digest } : {}) }, nonce()),
+    const salt = nonce()
+    const draft = { id: 'fil-' + skillId, author: did, version: 1,
+      commitment: privateVersion('fil-' + skillId, 1, { name, size: data.length, sha256: digest, ...(build ? { build: build.digest } : {}) }, salt),
       title: x.title, problem: x.summary, limits: LIMITS, execution: 'file', checks: 0, matched: 0, price: x.price, ...(build ? { build } : {}) }
+    const terms = x.me ? meTerms(draft, x.me.address) : draft
     const passport = termsDigest(terms)
     atomic(db, () => {
+      // 查重和占位同一写事务。换名、换号和退款不会改变文件指纹。项目示例只能走受控的复制入口。
+      if (!example) {
+        const other = db.prepare('SELECT 1 FROM venue.skill_files WHERE sha256=? AND seller!=? LIMIT 1').get(digest, uid)
+        must(!other, '已有其他账号登记了相同文件，请核对来源和转售授权')
+        if (names.size) {
+          const prior = db.prepare(`SELECT 1 FROM venue.skill_files WHERE seller!=?
+            AND json_extract(terms,'$.build.name') IN (SELECT value FROM json_each(?)) LIMIT 1`).get(uid, JSON.stringify([...names]))
+          must(!prior, '文件沿用了其他账号已登记的技能包目录，请核对来源和转售授权')
+        }
+      }
       db.prepare(`INSERT INTO venue.skill_files(id,seller,seller_did,author,category,title,summary,price,name,size,sha256,data,terms,passport,listed)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .run(skillId, uid, did, user.username, x.category, x.title, x.summary, x.price, name, data.length, digest, data, JSON.stringify(terms), passport, at)
-      registerVersion(db, terms, 'publish', at)
+      if (x.me) db.prepare("INSERT INTO venue.me_listings(skill,status,version_salt,source) VALUES (?,'pending',?,?)")
+        .run(skillId, salt, example ?? null)
+      else registerVersion(db, terms, 'publish', at)
     })
     return one(skillId)
   }
+  // Only a built-in example or the seller's own listing can be copied directly.
+  function copyToMe(skillId, body) {
+    const x = parse(z.strictObject({ me: meListing, price: z.int().min(PRICE_MIN).max(PRICE_MAX) }), body)
+    const r = db.prepare('SELECT * FROM venue.skill_files WHERE id=? AND removed IS NULL').get(parse(id, skillId))
+    must(r && !me.listing(skillId) && (r.seller === uid || r.seller.startsWith('sample:')), '只能发布自己的技能或内置示例', 403)
+    must(sha256(r.data) === r.sha256, '文件指纹不一致')
+    const { build } = JSON.parse(r.terms)
+    return upload({ ...x, title: r.title, category: r.category, summary: r.summary,
+      file: { name: r.name, data: Buffer.from(r.data).toString('base64') } },
+    { build, example: r.seller.startsWith('sample:') ? skillId : null })
+  }
   function buy(skillId, body, available, buyerDid) {
     parse(id, skillId)
+    if (me.listing(skillId)) return me.buy(skillId, body)
     const { price } = parse(buyInput, body, '请确认价格')
     return atomic(db, () => {
       const s = db.prepare('SELECT * FROM venue.skill_files WHERE id=?').get(skillId)
@@ -230,6 +294,7 @@ export function fileSkills(db, user, did, clock) {
   }
   function unlist(skillId) {
     parse(id, skillId)
+    must(!me.listing(skillId), '请由卖家在测试网签名下架')
     return atomic(db, () => {
       const s = db.prepare('SELECT * FROM venue.skill_files WHERE id=? AND seller=? AND removed IS NULL').get(skillId, uid)
       must(s, '技能不存在或已下架', 404)
@@ -242,6 +307,7 @@ export function fileSkills(db, user, did, clock) {
   // 卖家本人和有效订单的买家可以下载。下架后已购买的买家仍可下载；退款后不能再下载。
   function download(skillId) {
     parse(id, skillId)
+    if (me.listing(skillId)) return me.download(skillId)
     const r = db.prepare(`SELECT name, data FROM venue.skill_files s WHERE id=? AND (seller=? OR
       EXISTS (SELECT 1 FROM venue.skill_orders o WHERE o.skill=s.id AND o.buyer=? AND o.status IN ('delivered','completed')))`).get(skillId, uid, uid)
     must(r, '购买后才能下载', 403)
@@ -249,6 +315,7 @@ export function fileSkills(db, user, did, clock) {
   }
   // 回执格式与共享订单一致，可交给 `npm run me:verify` 离线重放。
   function receipt(orderId) {
+    if (me.has(orderId)) return me.receipt(orderId)
     const { o } = party(orderId)
     const { inputSalt, reportSalt, terms, parties, ...order } = o
     const doc = { terms, order, inputSalt, reportSalt, contract: orderProof(db, o) }
@@ -256,16 +323,21 @@ export function fileSkills(db, user, did, clock) {
     return doc
   }
   function verify(orderId) {
+    if (me.has(orderId)) return me.sync(orderId)
     const { contract, order } = receipt(orderId)
     return { id: order.id, status: order.status, verified: true, chain: CHAIN.id, wasmSha256: contract.wasmSha256,
       deployed: contract.wasmSha256 === WASM_SHA256, steps: contract.calls.map(c => Object.keys(c.msg)[0]), state: contract.state,
       recipient: contract.calls.at(-1).transfers[0]?.to_address ?? null }
   }
   const trades = () => db.prepare('SELECT body, buyer FROM venue.skill_orders WHERE buyer=? OR seller=? ORDER BY updated DESC').all(uid, uid)
-    .map(r => asParty(load(r), r.buyer === uid ? 'buy' : 'sell'))
-  const trade = orderId => { const { o, side } = party(orderId); return asParty(o, side) }
+    .map(r => asParty(load(r), r.buyer === uid ? 'buy' : 'sell')).concat(me.all()).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))
+  const trade = orderId => {
+    if (me.has(orderId)) return me.one(orderId)
+    const { o, side } = party(orderId)
+    return asParty(o, side)
+  }
   // 并入钱包：和其他共享订单一样按状态与入账事件计算。
   const orders = () => db.prepare('SELECT body, buyer FROM venue.skill_orders WHERE buyer=? OR seller=?').all(uid, uid)
     .map(r => ({ ...asParty(load(r), r.buyer === uid ? 'buy' : 'sell'), shared: true, file: true }))
-  return { orders, sweep, list, one, mine, upload, buy, unlist, download, trades, trade, accept, refund, receipt, verify }
+  return { orders, sweep, list, one, mine, upload, buy, unlist, download, trades, trade, accept, refund, receipt, verify, me, copyToMe }
 }

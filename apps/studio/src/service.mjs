@@ -18,6 +18,8 @@ import { must, parse, Refused } from './errors.mjs'
 import { catalog, hash, publicFields, publicationFor, publish, publishInput, removeReleases, withdraw } from './exchange/catalog.mjs'
 import { exchangeOrders } from './exchange/orders.mjs'
 import { fileSkills, CATEGORIES } from './file-skills.mjs'
+import { callSkills } from './call-skills.mjs'
+import { meCallOrders } from './me-call-orders.mjs'
 import { skillDraft, buildPackage, reviseField } from './ai-skill.mjs'
 export { Refused }
 
@@ -163,7 +165,7 @@ export function createService(store, links, clock = () => new Date().toISOString
 
   // ───────── 采访 ─────────
   // 技能包只回传清单和摘要，ZIP 留在服务端，上架时原样使用。
-  const packageView = p => ({ name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at })
+  const packageView = p => ({ name: p.name, digest: p.digest, compiler: p.compiler, files: p.files, size: p.size, at: p.at, perCall: enabled })
   function view(state) {
     const { package: pkg, ...rest } = state
     const out = { ...rest, progress: progress(state), turns: state.turns.map((t, i) => ({ ...t, i })) }
@@ -175,7 +177,7 @@ export function createService(store, links, clock = () => new Date().toISOString
       else out.localAI = ai
     }
     if (state.status === 'review') {
-      if (['open', 'topic'].includes(state.origin.type)) out.skill = skillDraft(state, clock())
+      if (['open', 'topic', 'agent'].includes(state.origin.type)) out.skill = skillDraft(state, clock())
       const draft = draftFromInterview(state, clock())
       out.draft = draft
       out.check = checkCapability(draft)
@@ -351,9 +353,11 @@ export function createService(store, links, clock = () => new Date().toISOString
   // 本机按次交易。手工交付需逐单确认，自动执行仅使用作者按版授权的答案。
   const me = localIdentity(store, clock)
   const uid = scope.user().id
-  const shared = exchangeOrders(store, uid, me.did, clock, scope.validGrant, enabled)
+  const shared = exchangeOrders(store, uid, me.did, clock, scope.validGrant, enabled, id => calls?.has(id))
   const sale = skillSale({ skills, clock, db: store.exchange, did: me.did, grantVersion, settings, submit })
-  const files = fileSkills(store.exchange, scope.user(), me.did, clock)
+  const files = fileSkills(store.exchange, scope.user(), me.did, clock, scope.meNetwork)
+  const live = store.exchange && meCallOrders(store, uid, clock, scope)
+  const calls = store.exchange && callSkills({ store, user: scope.user(), clock, did: me.did, shared, enabled, live })
   const trade = createTrade(store, clock, {
     shared, files,
     Refused, findItem: id => findItem(id), capability: id => capability(id),
@@ -724,6 +728,7 @@ export function createService(store, links, clock = () => new Date().toISOString
   function wipe(confirmed) {
     must(confirmed === true, '请确认删除', 400)
     store.transaction(() => {
+      calls?.beforeWipe()
       shared.clear()
       store.wipe()
       questions.clear()
@@ -736,10 +741,34 @@ export function createService(store, links, clock = () => new Date().toISOString
 
   return {
     meta: { FIELDS, STATUS, SCOPES, PROVENANCE, SLOTS, privateSkills: enabled },
+    calls,
     files: {
-      market: () => { files.sweep(); return { items: files.list(), balance: trade.wallet().available, categories: CATEGORIES } },
-      one: id => { files.sweep(); return { item: files.one(id), balance: trade.wallet().available } },
-      mine: () => { files.sweep(); return { ...files.mine(), wallet: trade.wallet() } },
+      me: {
+        lookup: files.me.lookup,
+        refreshListing: id => (calls.has(id) ? live : files.me).refreshListing(id),
+        prepare: (id, b, listing) => ((listing ? calls.has(id) : live.has(id)) ? live : files.me).prepare(id, b, listing),
+        async reconcile(b) {
+          parse(z.strictObject({}), b)
+          const [a, c] = await Promise.all([files.me.reconcile(b), live.reconcile()])
+          return { updated: a.updated + c.updated, failed: a.failed + c.failed }
+        }
+      },
+      copyToMe: files.copyToMe,
+      market: () => {
+        files.sweep()
+        const items = [...files.list(), ...calls.list()].sort((a,b) => b.listedAt.localeCompare(a.listedAt))
+        return { items, balance: trade.wallet().available, categories: CATEGORIES, perCall: enabled }
+      },
+      one: id => {
+        files.sweep()
+        return { item: calls.has(id) ? calls.one(id) : files.one(id), balance: trade.wallet().available }
+      },
+      mine: () => {
+        files.sweep()
+        const a = files.mine(), c = calls.mine()
+        return { selling: [...a.selling, ...c.selling].sort((a,b) => b.listedAt.localeCompare(a.listedAt)),
+          bought: [...a.bought, ...c.bought].sort((a,b) => b.createdAt.localeCompare(a.createdAt)), wallet: trade.wallet(), perCall: enabled }
+      },
       // 从 AI 对话上架时，服务端原样使用编译好的技能包，不接受浏览器另传的文件或正文。
       // 编译摘要随文件指纹一起承诺进版本号；上架后对话记下技能编号，草稿列表不再提示上架。
       upload: body => {
@@ -755,14 +784,41 @@ export function createService(store, links, clock = () => new Date().toISOString
         store.put('interview', source.id, { ...source, listedSkill: listed.id, updatedAt: clock() })
         return listed
       },
-      unlist: files.unlist, download: files.download,
-      buy: (id, body) => files.buy(id, body, () => trade.wallet().available, me.did),
-      orders: () => { files.sweep(); return files.trades() },
-      order: id => { files.sweep(); return files.trade(id) },
-      accept: files.accept, refund: files.refund, receipt: files.receipt, verify: files.verify
+      unlist: (id, b) => calls.has(id) ? calls.unlist(id, b) : files.unlist(id),
+      download: files.download,
+      buy: (id, body) => {
+        if (!calls.has(id)) return files.buy(id, body, () => trade.wallet().available, me.did)
+        if (calls.isLive(id)) return live.buy(id, body)
+        return shared.buy('cap-' + id, body, () => trade.wallet().available)
+      },
+      orders: () => { files.sweep(); return [...files.trades(), ...calls.orders()].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)) },
+      order: id => {
+        files.sweep()
+        return live.has(id) ? live.one(id) : calls.hasLocalOrder(id) ? calls.order(id) : files.trade(id)
+      },
+      accept: (id, b) => calls.hasLocalOrder(id) ? calls.accept(id, b) : files.accept(id, b),
+      refund: (id, b) => calls.hasLocalOrder(id) ? calls.refund(id, b) : files.refund(id, b),
+      receipt: id => live.has(id) ? live.receipt(id) : calls.hasLocalOrder(id) ? shared.receipt(id) : files.receipt(id),
+      verify: id => live.has(id) ? live.sync(id) : calls.hasLocalOrder(id) ? shared.verify(id) : files.verify(id)
     },
     skills, sale, localQuestion,
     home, discoveries, actDiscovery, agentDrafts, scan, memories: () => store.list('memory'), memory, addMemory, deleteMemory,
+    // 本人在网页核对并领取 Agent 提交的经验：存成一次已整理好的 AI 对话，之后同样在对话里修改、生成技能包、上架。
+    // 字段来源记为「授权资料」，本人改过的条目改记为本人表达。
+    importAgentSkill: ({ source, language, title, fields }) => {
+      const id = randomUUID(), now = clock(), en = language === 'en'
+      const agent = { 'claude-code': 'Claude Code', codex: 'Codex' }[source] ?? (en ? 'your agent' : '你的 Agent')
+      const known = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, Array.isArray(v) ? v.join('\n') : v]).filter(([, v]) => v))
+      const state = startInterview({ id, now, language, known, topic: { title, name: title, pack: 'generic' },
+        origin: { type: 'agent', source, label: agent + ' · ' + title } })
+      state.turns = [{ role: 'ai', kind: 'note', at: now, text: en
+        ? `${agent} summarized “${title}” from experience you confirmed with it. Check each item below. Tell me anything to add or change, or build the skill package if it looks right.`
+        : `${agent} 根据你和它确认过的经验，整理了「${title}」。请逐项核对下面的理解，要补充或修改直接告诉我；没问题就生成技能包。` }]
+      Object.assign(state, { status: 'review', cursor: null, revisedFields: structuredClone(fields), agentId: scope.user().agent.id, turnVersion: 1, updatedAt: now })
+      store.put('interview', id, state)
+      log((en ? 'Saved a draft from ' : '收下了 ' + agent + ' 整理的经验：') + (en ? agent + ': ' : '') + title, '#/create/' + id)
+      return { interviewId: id }
+    },
     skillDraft: id => {
       const s = interview(id)
       must(s.status === 'review', '请先结束这次对话', 409)

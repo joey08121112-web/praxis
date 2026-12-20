@@ -1,6 +1,6 @@
 import { t } from './i18n.js'
 import { apiError } from './errors.js'
-import { onlineDemo } from './demo.js'
+import { hosted } from './demo.js'
 
 // 每个标签页只持有本次登录的随机会话。永远不从 URL 接收账号、通用密钥或登录令牌。
 const slot = 'praxis.session'
@@ -15,6 +15,7 @@ function leave() {
   if (leaving) return
   leaving = true
   sessionStorage.removeItem(slot)
+  sessionStorage.removeItem('praxis.agent.request')
   document.body.replaceChildren()
   history.replaceState(null, '', '/')
   location.reload()
@@ -31,7 +32,7 @@ export async function api(path, body, { signal } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body)
     })
   } catch {
-    throw Error(onlineDemo
+    throw Error(hosted
       ? t('Can’t reach the server. Please try again shortly.', '暂时无法连接服务器，请稍后重试。')
       : t('Connection lost. Check that Praxis is running (npm run dev).', '连接中断，请确认 Praxis 仍在运行（npm run dev）'))
   }
@@ -44,7 +45,10 @@ export async function api(path, body, { signal } = {}) {
 export async function signIn(action, username, password) {
   const { token } = await api('auth/' + action, { username, password })
   sessionStorage.setItem(slot, token)
-  history.replaceState(null, '', '/')
+  sessionStorage.removeItem('praxis.agent.request')
+  // Only a bounded client request ID survives login. No redirect targets or bearer values.
+  const request = /^#\/(?:agent\/[a-f0-9]{32}|agents(?:\/[a-f0-9-]{36})?|(?:quote|order)\/[a-f0-9-]{36})$/.test(location.hash) ? location.hash : ''
+  history.replaceState(null, '', '/' + request)
   location.reload()
 }
 export async function signOut(passwordChange) {

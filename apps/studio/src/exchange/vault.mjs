@@ -17,7 +17,10 @@ function material(db, kind, create) {
   if (dbfile) {
     const path = join(dirname(dbfile), order ? 'orders.key' : 'releases.key')
     const existing = order ? 'SELECT 1 FROM venue.orders LIMIT 1' : "SELECT 1 FROM docs WHERE kind='release' LIMIT 1"
-    if (create && !db.prepare(existing).get()) {
+    const protectedOrders = order && ['me_call_orders','shop_requests'].some(table =>
+      db.prepare("SELECT 1 FROM venue.sqlite_master WHERE type='table' AND name=?").get(table) &&
+      db.prepare('SELECT 1 FROM venue.' + table + ' LIMIT 1').get())
+    if (create && !protectedOrders && !db.prepare(existing).get()) {
       let fd, fresh
       try {
         fd = openSync(path, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, 0o600)

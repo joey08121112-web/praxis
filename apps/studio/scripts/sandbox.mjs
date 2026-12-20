@@ -27,7 +27,7 @@ async function freePort() {
 
 export async function sandbox({ seed = true, quiet = false, fixture = quiet, demoOrigin, studioPort, patternSource, fieldUrl, clock,
   privateSkills = process.env.PRAXIS_PRIVATE_SKILLS !== '0', localInterview = !quiet && process.env.PRAXIS_LOCAL_INTERVIEW === '1',
-  questionModel, sampleSkills = false } = {}) {
+  questionModel, sampleSkills = false, meNetwork, meCalls, shopRelay } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'praxis-studio-'))
   chmodSync(dir, 0o700)
   const inboxData = join(dir, 'inbox'), studioData = join(dir, 'studio')
@@ -71,7 +71,7 @@ export async function sandbox({ seed = true, quiet = false, fixture = quiet, dem
   const port = studioPort || await freePort()
   const launch = () => {
     const instance = start({ port, demoOrigin, data: studioData, inboxData, inboxUrl, fieldUrl, privateSkills, localInterview, sampleSkills }, {
-      quiet: true, patternSource, clock, questionModel, onRegister: seed ? seedExamples : undefined
+      quiet: true, patternSource, clock, questionModel, meNetwork, meCalls, shopRelay, onRegister: seed ? seedExamples : undefined
     })
     // 本地沙盒会原端口重启。避免同进程的 fetch 复用上一次运行留下的 A2A 连接。
     if (!demoOrigin) instance.server.maxRequestsPerSocket = 1

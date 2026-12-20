@@ -3,6 +3,7 @@ import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'no
 import { constants, openSync, closeSync, fstatSync, readFileSync, writeFileSync, fsyncSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { must, Refused } from '../errors.mjs'
+import { skillDeployment, testnet } from '../../../../packages/exchange/testnet.mjs'
 import { publicationStatement, executionStatement } from '../../../../packages/exchange/commitments.mjs'
 
 const processKeys = new WeakMap()
@@ -15,6 +16,10 @@ function readKey(db, initialize) {
     if (initialize && !processKeys.has(db)) processKeys.set(db, generateKeyPairSync('ed25519').privateKey)
     return processKeys.get(db)
   }
+  return diskKey(file, initialize)
+}
+
+function diskKey(file, initialize) {
   if (initialize) {
     let fd, data
     try {
@@ -62,3 +67,35 @@ function attest(db, terms, bytes) {
 }
 export const certifyRelease = (db, terms) => attest(db, terms, publicationStatement(terms))
 export const certifyExecution = (db, order) => attest(db, order.terms, executionStatement(order, order.terms))
+
+// 测试网单独一把执行服务密钥。只有显式运行初始化脚本才会创建。它不能代替任何钱包。
+function meKey(dir, initialize = false) {
+  try {
+    const key = diskKey(join(dir, 'me-skill-service.key'), initialize)
+    if (key.asymmetricKeyType !== 'ed25519') throw Error()
+    const verifier = Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url').toString('base64')
+    return { key, verifier }
+  } catch { throw new Refused('ME 按次执行服务不可用，请核对服务身份', 503) }
+}
+export const initializeMeVerifier = dir => meKey(dir, true).verifier
+
+export function meExecution(dir, contract, verifier, options) {
+  const target = skillDeployment(contract, verifier)
+  const network = testnet({ ...options, target })
+  function checkedKey() {
+    const service = meKey(dir)
+    must(service.verifier === verifier, 'ME 按次执行服务不可用，请核对服务身份', 503)
+    return service.key
+  }
+  function check(t) {
+    must(t.contract === contract && t.chainId === target.chainId && t.execution === 'skill' &&
+      t.skill?.verifier === verifier, 'Skill 发布凭证与版本不符')
+    return checkedKey()
+  }
+  // 只接受内部构造、已复核的发布或运行数据。没有通用的消息签名接口。
+  return {
+    target, network, check: () => { checkedKey() },
+    publish: terms => sign(null, publicationStatement(terms), check(terms)).toString('base64'),
+    deliver: order => sign(null, executionStatement(order, order.terms), check(order.terms)).toString('base64')
+  }
+}

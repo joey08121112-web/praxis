@@ -1,5 +1,6 @@
-// ME 测试网上的公开部署记录（见 docs/deployments/me-testnet.md 与 me-testnet-skill.md）。只读展示，不访问网络。
+// Public examples under docs/deployments/. Each lookup fetches live ME data.
 import { WASM_SHA256 } from '../../../packages/exchange/local-vm.mjs'
+import { PLAIN, skillExample } from '../../../packages/exchange/testnet.mjs'
 
 const REST = 'https://beta-hub-1317.explorer-testnet.me/cosmos/tx/v1beta1/txs/'
 const tx = (step, signer, hash, height) => ({ step, signer, hash, height, url: REST + hash })
@@ -7,9 +8,14 @@ const tx = (step, signer, hash, height) => ({ step, signer, hash, height, url: R
 export const CHAIN_RECORD = {
   network: 'mechain_400-1', name: 'Meta Earth 测试网', denom: 'umec', unit: '1 MEC = 100,000,000 umec',
   contract: { version: '1.2.0', codeId: 199, checksum: '7fd72f025a58f99d2b53db1a1befaf296a02039fd743fde378b1b2b5b82f5d7c',
-    plain: 'me1877hqla3akmzluydvpjy8m7rm93upxqzdjeev37r9e35hn7vng7q85hunt',
-    skill: 'me1kvc8a7kt5e4myxwzrjqk6t9mg7lkurfwayg05m5e8hrwklej9q2q8kk87a', admin: null },
+    plain: PLAIN,
+    skill: skillExample.contract, admin: null },
   local: { wasmSha256: WASM_SHA256, broadcast: false },
+  skillExample: { buyer: 'me1vk3a5rzlux4elxyzauyg59408c7dt5xpp47zmu', orderId: '1dfbfed768b94bbcace244ea009ab20a' },
+  examples: [
+    { status: 'completed', buyer: 'me1vk3a5rzlux4elxyzauyg59408c7dt5xpp47zmu', orderId: '94516f4de20749928095080392dc74a9' },
+    { status: 'refunded', buyer: 'me1vk3a5rzlux4elxyzauyg59408c7dt5xpp47zmu', orderId: '342dbb8dcc1a4b3aa2010e8c38b327d9' }
+  ],
   transactions: [
     tx('上传合约代码 code 199', '作者', '7EC014A3CB7E1BD6801692F463A72D575388A15053B1A1485CB4BFC3C3CF8D43', 5928012),
     tx('创建合约实例（无管理员，不可升级）', '作者', 'F5A269022B11902C40933CE7F1C64B43C375F3666B5AE75CF5AFE926D4B4BFC7', 5928062),
